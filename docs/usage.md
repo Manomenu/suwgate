@@ -142,8 +142,8 @@ adds the repository's own (`{ "kinds": [{ "kind", "paths", "how" }] }`, optional
 | `banned API`                    | `dotnet`         | `BannedSymbols.txt`                 | in the message: `P:…;<id> use …`           |
 | `build rule`                    | `dotnet`         | `Directory.Build.props`             | `<!-- <id> -->` above the property         |
 | `e2e test (playwright)`         | `web`            | `src/**/*.e2e.ts`                   | in the title: `test("<id>: …")`            |
-| `web test (vitest)`             | `web`            | `src/**/*.test.ts(x)`               | in the title: `it("<id>: …")`              |
-| `unit test (vitest)`            | `library`        | `src/**/*.test.ts(x)`               | in the title: `it("<id>: …")`              |
+| `web test (vitest)`             | `web`            | `src/**/*.test.ts(x)`               | in the title: `it("<id>: …")` (unit)       |
+| `unit test (vitest)`            | `library`        | `src/**/*.test.ts(x)`               | in the title: `it("<id>: …")` (unit)       |
 | `story test (vitest, Chromium)` | `library`        | `src/**/*.stories.tsx`              | in the story's name: `name: "<id>: …"`     |
 | `visual test (playwright)`      | `library`        | `visual/*.visual.ts`                | in the title: `test("<id>: …")`            |
 | `consumer test (playwright)`    | `library`        | `gate/consumer/*.spec.ts`           | in the title: `test("<id>: …")`            |
@@ -153,6 +153,13 @@ adds the repository's own (`{ "kinds": [{ "kind", "paths", "how" }] }`, optional
 `criteria-ran`, after the test steps: every criterion a test names must have a test naming it that ran and passed in this run, by
 the reports of xUnit, Vitest and Playwright. A criterion named only by tests of a skipped step is not checked; one named only by
 tests that `excludeTraits` of `dotnet-test` keeps out of the gate fails with the fix: a gate test with a stand-in.
+
+`boundaryOnly` (opt-in, `steps.configure.criteria-ran.settings.boundaryOnly: true`, default `false`): an id may be named only by a
+test at the public boundary, never by a unit test. The kinds marked unit are `web test (vitest)` and `unit test (vitest)`; a kind of
+`criteria.json` joins them with `"unit": true`. `xunit` is not marked, since it cannot tell a unit test from a CLI, SDK or API test.
+Every file of a unit kind that names an id then fails, with the fix: guard the criterion with an e2e, API, CLI or consumer test and
+drop the id from the unit test, or move the promise out of the spec. Why: the boundary test is the one the PR proof records, so a
+criterion guarded only below it has no proof a reviewer can see.
 
 ## What the gate proves ran
 

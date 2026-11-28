@@ -653,6 +653,7 @@ describe("criteria", () => {
             "build rule",
         ]);
         expect(config.kinds.find((kind) => kind.kind === "test (xunit)")?.paths).toEqual(["Myapp.Server.Tests/**/*.cs"]);
+        expect(config.kinds.filter((kind) => kind.unit === true).map((kind) => kind.kind)).toEqual(["web test (vitest)"]);
         expect(config.kinds.find((kind) => kind.kind === "web test (vitest)")?.paths).toEqual([
             "Myapp.Web/src/**/*.test.ts",
             "Myapp.Web/src/**/*.test.tsx",

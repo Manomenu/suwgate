@@ -136,6 +136,48 @@ describe("criteria-ran", () => {
         expect(problemsOf(root)[0]).toContain("but no test naming it ran and passed");
     });
 
+    describe("boundaryOnly", () => {
+        const boundary = { "criteria-ran": { boundaryOnly: true } };
+        const files = {
+            "docs/visual/spec/notes.html": SPEC,
+            "src/notes.test.ts": `it("${SAVED}: saves", () => {});\n`,
+            "src/notes.e2e.ts": `test("${LISTED}: lists", () => {});\n`,
+            "run/unit-tests/vitest.json": vitest([`${SAVED}: saves`, "passed"]),
+            "run/e2e/playwright.json": JSON.stringify({
+                suites: [{ specs: [{ title: `${LISTED}: lists`, ok: true, tests: [{ results: [{ status: "passed" }] }] }] }],
+            }),
+        };
+
+        it("is off by default: a unit test may name an id", () => {
+            expect(problemsOf(folder(files))).toEqual([]);
+        });
+
+        it("refuses an id a unit test names, in that file only, and lets an e2e test name one", () => {
+            const problems = problemsOf(folder(files), [], boundary);
+
+            expect(problems).toEqual([
+                expect.stringMatching(
+                    new RegExp(`^src/notes\\.test\\.ts: ${SAVED} is named by a unit test: guard the criterion at the public boundary`),
+                ),
+            ]);
+        });
+
+        it("honours unit: true on a kind of criteria.json", () => {
+            const root = folder({
+                ...files,
+                "visual/notes.visual.ts": `test("${LISTED}: lists", () => {});\n`,
+                "criteria.json": JSON.stringify({
+                    kinds: [{ kind: "visual test (playwright)", paths: ["visual/*.visual.ts"], how: "x", unit: true }],
+                }),
+            });
+
+            expect(problemsOf(root, [], boundary).filter((problem) => problem.includes("is named by a unit test"))).toEqual([
+                expect.stringContaining(`src/notes.test.ts: ${SAVED} is named by a unit test`),
+                expect.stringContaining(`visual/notes.visual.ts: ${LISTED} is named by a unit test`),
+            ]);
+        });
+    });
+
     it("has nothing to check without a living spec", () => {
         expect(criteriaRanInput(context(folder({ "src/a.test.ts": "" })))).toBeNull();
     });

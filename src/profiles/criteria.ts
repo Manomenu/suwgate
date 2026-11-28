@@ -14,6 +14,7 @@ interface Kind {
     kind: string;
     paths: string[];
     how: string;
+    unit?: boolean;
 }
 
 interface Extras {
@@ -86,7 +87,12 @@ function webKinds(context: StepContext): Kind[] {
     const directory = prefix(context, "web");
     return [
         { kind: "e2e test (playwright)", paths: [`${directory}src/**/*.e2e.ts`], how: 'the id in the title: test("<id>: …")' },
-        { kind: "web test (vitest)", paths: [`${directory}src/**/*.test.ts`, `${directory}src/**/*.test.tsx`], how: TITLE },
+        {
+            kind: "web test (vitest)",
+            paths: [`${directory}src/**/*.test.ts`, `${directory}src/**/*.test.tsx`],
+            how: TITLE,
+            unit: true,
+        },
         ...scripts(directory),
     ];
 }
@@ -94,7 +100,12 @@ function webKinds(context: StepContext): Kind[] {
 function libraryKinds(context: StepContext): Kind[] {
     const directory = prefix(context, "library");
     return [
-        { kind: "unit test (vitest)", paths: [`${directory}src/**/*.test.ts`, `${directory}src/**/*.test.tsx`], how: TITLE },
+        {
+            kind: "unit test (vitest)",
+            paths: [`${directory}src/**/*.test.ts`, `${directory}src/**/*.test.tsx`],
+            how: TITLE,
+            unit: true,
+        },
         {
             kind: "story test (vitest, Chromium)",
             paths: [`${directory}src/**/*.stories.tsx`],
@@ -121,13 +132,34 @@ function merged(kinds: readonly Kind[]): Kind[] {
     const byName = new Map<string, Kind>();
     for (const kind of kinds) {
         const known = byName.get(kind.kind);
-        byName.set(kind.kind, known === undefined ? { ...kind } : { ...known, paths: [...new Set([...known.paths, ...kind.paths])] });
+        byName.set(
+            kind.kind,
+            known === undefined
+                ? { ...kind }
+                : {
+                      ...known,
+                      paths: [...new Set([...known.paths, ...kind.paths])],
+                      ...(known.unit === true || kind.unit === true ? { unit: true } : {}),
+                  },
+        );
     }
     return [...byName.values()];
 }
 
 function defaultKinds(context: StepContext): Kind[] {
     return merged(context.profiles.flatMap((profile) => KINDS_BY_PROFILE[profile](context)));
+}
+
+function vdocConfig(config: CriteriaConfig): CriteriaConfig {
+    return { ...config, kinds: config.kinds.map(({ unit: _unit, ...kind }) => kind) };
+}
+
+export function criteriaExtras(text: string | null): Extras {
+    try {
+        return text === null ? {} : (JSON.parse(text) as Extras);
+    } catch {
+        return {};
+    }
 }
 
 export function criteriaConfig(context: StepContext, extras: Extras): CriteriaConfig {
@@ -192,7 +224,7 @@ export function criteria(pin: ToolPin): (context: StepContext) => string | Skip 
         return script([
             `mkdir -p ${quoted(path.dirname(config))}`,
             `cat >${quoted(config)} <<'SUWGATE_CRITERIA'`,
-            JSON.stringify(criteriaConfig(context, extras), null, 2),
+            JSON.stringify(vdocConfig(criteriaConfig(context, extras)), null, 2),
             "SUWGATE_CRITERIA",
             `python3 ${quoted(tool)} criteria --root ${quoted(context.root)} --config ${quoted(config)}`,
         ]);
