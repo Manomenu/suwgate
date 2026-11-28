@@ -47,8 +47,10 @@ cannot see:
 
 - Set ids with `vdoc.py ids`, never by hand: a dropped id is never reused, an id is never renumbered.
 - A criterion no automated check can prove is a wrong criterion: ask the owner, never keep it unguarded.
-- A criterion gets the lightest check that can fail for it: a plain unit test before anything that needs a server, a browser or a
-  screenshot, which cover only what nothing lighter can.
+- A criterion is guarded by a test at the public boundary: the UI through a headless browser (a real browser only for how it looks),
+  the HTTP API, the CLI, or the public API of a library. That test is also what the PR proof records. A promise only a unit test
+  can reach is not a product criterion: it leaves the spec, and its unit test stays, without an id. Unit tests are the quick
+  checks of the quick gate. A repository makes this loud with `boundaryOnly` of the `criteria-ran` step once its criteria moved.
 - A criterion that promises something for every member of a set that grows (every event, role, page, component) is guarded by
   structure, not by examples: a type derived from the set's source, so a new member is a compile error until it is handled, or a
   test that walks every member, from the source or the rendered structure. A test that names the members it checks lets the next
