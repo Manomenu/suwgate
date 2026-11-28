@@ -33,7 +33,13 @@ export function e2eTests<Config extends PlaywrightConfig>(config: Config) {
         projects: [{ name: "chromium", use: { browserName: "chromium" as const, viewport: { width: 1440, height: 900 } } }],
         ...config,
         reporter: withGateReport(config.reporter ?? "list"),
-        use: { locale: "en-US", trace: "retain-on-failure" as const, screenshot: "only-on-failure" as const, ...config.use },
+        use: {
+            locale: "en-US",
+            trace: "retain-on-failure" as const,
+            screenshot: ci() ? ("on" as const) : ("only-on-failure" as const),
+            ...(ci() ? { video: "on" as const } : {}),
+            ...config.use,
+        },
     };
 }
 

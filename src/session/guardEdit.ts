@@ -7,6 +7,7 @@ export interface EditHookSettings {
     generated?: { path: string; command: string }[];
     recordings?: string[];
     migrations?: string[];
+    prCommands?: string[];
 }
 
 export interface EditHookProject {

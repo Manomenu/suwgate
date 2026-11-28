@@ -12,7 +12,7 @@ contract with every repository that installs them. `AGENTS.shared.md` here is th
 
 ## Commands
 
-- For agents: `node src/cli.ts check --quick` while working, `node src/cli.ts check` before calling a change done. Both
+- For agents: `node src/cli.ts check --quick` while working, `node src/cli.ts ship` where the shared rules say `suwgate ship`. Both
   run suwgate on itself, from the sources, with the profiles `library` and `dotnet` of `suwgate.yml`.
 - `node src/cli.ts step <id> [-- <args>]` runs one step with the steps it needs, e.g. `node src/cli.ts step unit-tests -- -t "name"`.
 - `node src/cli.ts --help` describes every command; `dotnet test` and `dotnet pack Suwgate.slnx -o .artifacts/nupkg` run the .NET side alone.

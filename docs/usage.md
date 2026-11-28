@@ -234,17 +234,26 @@ and only when the profile is on and the file is there:
             {
                 "matcher": "Edit|Write|MultiEdit|NotebookEdit",
                 "hooks": [{ "type": "command", "command": "\"${CLAUDE_PROJECT_DIR}/node_modules/.bin/suwgate\" hook guard-edit" }]
+            },
+            {
+                "matcher": "Bash",
+                "hooks": [{ "type": "command", "command": "\"${CLAUDE_PROJECT_DIR}/node_modules/.bin/suwgate\" hook guard-pr" }]
             }
         ]
     }
 }
 ```
 
-and `.githooks/pre-commit` (`git config core.hooksPath .githooks` enables it) the git hook:
+and `.githooks/pre-commit` and `.githooks/pre-push` (`git config core.hooksPath .githooks` enables them) the git hooks:
 
 ```sh
 #!/usr/bin/env bash
 exec node_modules/.bin/suwgate hook pre-commit
+```
+
+```sh
+#!/usr/bin/env bash
+exec node_modules/.bin/suwgate hook pre-push
 ```
 
 - `hook stop` runs the quick gate after an agent's turn, unless nothing changed since it last passed. Red, it hands the agent the
@@ -257,7 +266,12 @@ exec node_modules/.bin/suwgate hook pre-commit
   `settings.hooks` adds the repository's own: `protected` (globs), `generated` (`path` and `command`), `recordings`, `migrations`.
 - `hook pre-commit` runs gitleaks on the staged changes, then the quick gate, and refuses the commit if either fails
   ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)).
-- The `hooks` guard checks that these lines are there.
+- `suwgate ship` (on a clean tree) runs the quick gate and the e2e tests whose files changed on the branch, then records the
+  tree in the git directory. It is the only way to a push: `/suwagent:ship` runs it for an agent, a person runs it by hand.
+- `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
+- `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no
+  ship record, and always refuses `--no-verify` on `git push` or `git commit`.
+- The `hooks` guard checks that the lines it knows are there.
 
 ## The shared rules for agents
 

@@ -81,6 +81,11 @@ export const hooks: Guard = {
                 },
             },
             recordings: { ...stringList, description: "Globs of recorded tests: a file git tracks there is not edited by an agent." },
+            prCommands: {
+                ...stringList,
+                description:
+                    "More commands (whole words, e.g. just pr) that the guard-pr hook refuses until the HEAD tree has a ship record, besides gh pr create; a git push is checked by the pre-push hook.",
+            },
             migrations: { ...stringList, description: "Globs of migration scripts: one that exists is never edited, a new one is added." },
         },
     },

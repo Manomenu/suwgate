@@ -1,0 +1,104 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { changedFiles } from "../gate/repository.ts";
+import { ship } from "./ship.ts";
+
+let root = "";
+
+function git(...args: string[]): string {
+    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+}
+
+function commit(file: string): void {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), file);
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", file);
+}
+
+function record(): string {
+    return readFileSync(path.resolve(root, git("rev-parse", "--git-path", "suwgate-ship")), "utf8").trim();
+}
+
+const green = () => Promise.resolve({ exitCode: 0, text: "PASS" });
+
+beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), "suwgate-ship-"));
+    git("init", "-q", "-b", "master");
+    commit("a.txt");
+});
+
+afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+});
+
+describe("ship", () => {
+    it("refuses a working tree with uncommitted changes", async () => {
+        writeFileSync(path.join(root, "b.txt"), "new");
+
+        const verdict = await ship(root, { changedFiles: () => changedFiles(root), quickCheck: green, e2e: green });
+
+        expect(verdict.exitCode).toBe(1);
+        expect(verdict.message).toContain("commit your work first");
+    });
+
+    it("records the tree of HEAD when the quick gate is green", async () => {
+        const verdict = await ship(root, { changedFiles: () => changedFiles(root), quickCheck: green, e2e: green });
+
+        expect(verdict).toEqual({ exitCode: 0, message: `ship record written for tree ${git("rev-parse", "HEAD^{tree}")}` });
+        expect(record()).toBe(git("rev-parse", "HEAD^{tree}"));
+    });
+
+    it("writes nothing and shows the output when the quick gate is red", async () => {
+        const verdict = await ship(root, {
+            changedFiles: () => changedFiles(root),
+            quickCheck: () => Promise.resolve({ exitCode: 1, text: "FAIL lint" }),
+            e2e: green,
+        });
+
+        expect(verdict.exitCode).toBe(1);
+        expect(verdict.message).toContain("FAIL lint");
+        expect(() => record()).toThrow();
+    });
+
+    it("runs only the e2e tests that changed on the branch", async () => {
+        git("checkout", "-qb", "feature/x");
+        commit("web/e2e/notes.e2e.ts");
+        let received: readonly string[] = [];
+
+        const verdict = await ship(root, {
+            changedFiles: () => changedFiles(root),
+            quickCheck: green,
+            e2e: (files) => {
+                received = files;
+                return green();
+            },
+        });
+
+        expect(verdict.exitCode).toBe(0);
+        expect(received).toEqual(["web/e2e/notes.e2e.ts"]);
+    });
+
+    it("does not run e2e when no e2e test changed, and writes nothing when they fail", async () => {
+        let runs = 0;
+        await ship(root, { changedFiles: () => changedFiles(root), quickCheck: green, e2e: () => (runs++, green()) });
+        git("checkout", "-qb", "feature/x");
+        commit("a.e2e.ts");
+        rmSync(path.resolve(root, git("rev-parse", "--git-path", "suwgate-ship")));
+
+        const verdict = await ship(root, {
+            changedFiles: () => changedFiles(root),
+            quickCheck: green,
+            e2e: () => Promise.resolve({ exitCode: 1, text: "FAIL e2e" }),
+        });
+
+        expect(runs).toBe(0);
+        expect(verdict.exitCode).toBe(1);
+        expect(() => record()).toThrow();
+    });
+});
