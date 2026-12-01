@@ -6,7 +6,11 @@ const CHANGESET = script([
     'base=""',
     "if git rev-parse --verify -q origin/master >/dev/null; then base=origin/master; elif git rev-parse --verify -q master >/dev/null; then base=master; fi",
     'if [ -z "$base" ] || [ "$(git rev-parse HEAD 2>/dev/null)" = "$(git rev-parse "$base")" ]; then echo "on $base itself or no master yet: nothing to compare with"; exit 0; fi',
-    'pnpm exec changeset status --since "$base"',
+    "pending=\"$(find .changeset -maxdepth 1 -name '*.md' ! -name README.md 2>/dev/null | sort)\"",
+    'if [ -n "$pending" ]; then echo "$pending" >&2; echo "version these changesets in this branch: pnpm exec changeset version, then commit package.json and CHANGELOG.md; the merge publishes, with no Version Packages pull request" >&2; exit 1; fi',
+    'version() { node -p \'JSON.parse(require("fs").readFileSync(0, "utf8")).version\'; }',
+    'if [ "$(git show "$base:./package.json" | version)" != "$(version < package.json)" ]; then echo "the version moved since $base: the merge publishes it"; exit 0; fi',
+    'pnpm exec changeset status --since "$base" || { echo "add a changeset (pnpm exec changeset), version it (pnpm exec changeset version) and commit package.json and CHANGELOG.md" >&2; exit 1; }',
 ]);
 
 const PUBLINT = script([
@@ -144,7 +148,7 @@ export const librarySteps: readonly Step[] = [
     },
     {
         id: "changeset",
-        title: "a changeset for a change of the package since master (changeset status)",
+        title: "a change of the package since master carries its new version and CHANGELOG entry (changeset version, changeset status)",
         profile: "library",
         needs: ["pnpm"],
         after,

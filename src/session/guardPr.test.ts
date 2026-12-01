@@ -54,6 +54,25 @@ describe("the guard-pr hook", () => {
         expect(guardPr("not json", root, [])).toEqual({ exitCode: 0, message: "" });
     });
 
+    it("checks the ship record of the worktree the command changes into, not of the session's folder", () => {
+        const worktree = path.join(root, "wt");
+        git("worktree", "add", "-q", "-b", "feature/x", worktree);
+        writeShipRecord(worktree, treeOf(worktree, "HEAD"));
+        const outside = mkdtempSync(path.join(tmpdir(), "suwgate-guardpr-session-"));
+        const call = (command: string, cwd: string) =>
+            guardPr(JSON.stringify({ cwd, tool_name: "Bash", tool_input: { command } }), outside, []).exitCode;
+
+        try {
+            expect(call(`cd ${worktree} && gh pr create --fill`, root)).toBe(0);
+            expect(call(`cd "wt" && gh pr create --fill`, root)).toBe(0);
+            expect(call("gh pr create --fill", worktree)).toBe(0);
+            expect(call("gh pr create --fill", root)).toBe(2);
+            expect(call(`cd ${worktree} && cd ${root} && gh pr create`, root)).toBe(2);
+        } finally {
+            rmSync(outside, { recursive: true, force: true });
+        }
+    });
+
     it("lets gh pr create through once the tree of HEAD has a ship record", () => {
         writeShipRecord(root, treeOf(root, "HEAD"));
 

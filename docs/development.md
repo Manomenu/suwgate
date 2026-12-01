@@ -19,7 +19,7 @@ just check-quick      # node src/cli.ts check --quick: the guards, and what chan
 just check            # node src/cli.ts check: the whole gate, the same CI runs
 just dist check       # build dist/ and run the built CLI, as npm ships it
 just pack             # the .NET packages into .artifacts/nupkg
-just changeset        # describe a change of src/ or schema/ for the next release
+just changeset        # describe a change of src/ or schema/ and version it in this branch
 just fmt              # Prettier and CSharpier
 ```
 
@@ -35,7 +35,7 @@ as a local source in that repository's `nuget.config`. Neither a `link:` nor a l
 
 ## Releases
 
-The CLI: a changeset per change (the `changeset` step sees a new one only once git tracks it: `git add` it); on `master`, CI opens the "Version Packages" pull request, and once it is merged, publishes
+The CLI: every change of the package carries its new version and CHANGELOG entry, written by `just changeset` in its own branch (the `changeset` step refuses a changeset left unversioned); the merge into `master` publishes
 `@maniumek/suwgate` with npm trusted publishing (provenance included). The .NET packages are not published yet (TODO.md).
 
 ## Merging a branch
