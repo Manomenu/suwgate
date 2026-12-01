@@ -1,5 +1,13 @@
 # @maniumek/suwgate
 
+## 0.13.0
+
+### Minor Changes
+
+- e3b1d48: New opt-in setting `steps.configure.criteria-ran.settings.boundaryOnly` (default `false`): when `true`, `criteria-ran` fails a unit test that names an acceptance criterion id, so a criterion is guarded at the public boundary (an e2e, API, CLI or consumer test). The kinds marked unit are `web test (vitest)` and `unit test (vitest)`; a kind of `criteria.json` joins them with `"unit": true`. `criteria-ran` now also reads the kinds of `criteria.json`. A repository adopts it by setting `boundaryOnly: true` and moving each id from its unit tests to a boundary test, or out of the spec.
+- 51adc25: The e2e preset records a video and a screenshot of every test in CI, and gate.yml keeps the Playwright output folder `e2e/test-results` as the artifact `proof-media` when the gate passes. A repository whose Playwright config is not in `e2e/` must set `outputDir` there.
+- 51adc25: New `suwgate ship`: on a clean tree it runs the quick gate and the e2e tests whose files changed on the branch, then records the tree. New hooks `suwgate hook pre-push` (git, add `.githooks/pre-push` running it) and `suwgate hook guard-pr` (Claude Code PreToolUse for Bash) refuse a push or a pull request whose tree has no ship record; guard-pr also refuses `--no-verify`. A repository adopts it with `.githooks/pre-push` and a PreToolUse entry for Bash in `.claude/settings.json`; a person without the agent plugin runs `suwgate ship` before pushing. `settings.hooks.prCommands` lists more commands guard-pr refuses.
+
 ## 0.12.1
 
 ### Patch Changes
