@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import * as prettierApi from "prettier";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { knip } from "./knip.ts";
 import { e2eTests, visualTests } from "./playwright.ts";
@@ -105,6 +105,7 @@ describe("the Vitest preset", () => {
 
 describe("the Playwright presets", () => {
     it("run the e2e tests next to the sources, one worker, and keep the app's own settings", () => {
+        vi.stubEnv("CI", "");
         const config = e2eTests({ use: { baseURL: "http://127.0.0.1:3301" }, webServer: [] });
 
         expect(config).toMatchObject({ testDir: "../src", testMatch: "**/*.e2e.ts", workers: 1, webServer: [] });
@@ -114,6 +115,7 @@ describe("the Playwright presets", () => {
             screenshot: "only-on-failure",
             baseURL: "http://127.0.0.1:3301",
         });
+        vi.unstubAllEnvs();
     });
 
     it("record a video and a screenshot of every e2e test in CI only", () => {
