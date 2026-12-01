@@ -26,10 +26,11 @@ dist *args:
 pack:
     dotnet pack Suwgate.slnx --nologo -o .artifacts/nupkg
 
-# Describe a change of the CLI for the next release (a changeset); every change of src/ or schema/ needs one
+# Describe a change of the CLI and version it in this branch (changeset, then changeset version); the merge publishes it
 [group('dev')]
 changeset:
     pnpm changeset
+    pnpm changeset version
 
 # Format the code: Prettier for TypeScript, JSON, YAML and Markdown, CSharpier for C#
 [group('maintenance')]

@@ -19,9 +19,10 @@ contract with every repository that installs them. `AGENTS.shared.md` here is th
 
 ## Releases
 
-- Every change of `src/`, `schema/` or `AGENTS.shared.md` carries a changeset (`just changeset`): patch for a fix, minor for something
-  new, and while the version is 0.x also minor for a breaking change, with what a repository must change written in it.
-- CI publishes the CLI with npm trusted publishing after the "Version Packages" pull request is merged, and the .NET packages with
+- Every change of `src/`, `schema/` or `AGENTS.shared.md` carries its new version: `just changeset` writes a changeset and versions
+  it in the branch (`package.json` and the changelog): patch for a fix, minor for something new, and while the version is 0.x also
+  minor for a breaking change, with what a repository must change written in it.
+- The merge publishes the CLI with npm trusted publishing, with no further pull request or click, and CI publishes the .NET packages with
   NuGet trusted publishing after the tag `nuget-v<version>` is pushed ([docs/ci.md](docs/ci.md), [docs/first-release.md](docs/first-release.md)).
 
 ## Rules

@@ -1,5 +1,13 @@
 # @maniumek/suwgate
 
+## 0.14.0
+
+### Minor Changes
+
+- A merge is the release: the `changeset` step asks a branch to carry its new version (`changeset version`: `package.json` and `CHANGELOG.md`) and refuses a changeset left unversioned, so `release-npm.yml` publishes on the merge with no "Version Packages" pull request. What a repository changes: version each change in its branch, e.g. `pnpm changeset && pnpm changeset version`.
+  
+  The guard-pr hook checks the ship record of the folder the command runs in (its `cd`, or the session's folder), so a push from a worktree is no longer refused for the main checkout's record.
+
 ## 0.13.0
 
 ### Minor Changes

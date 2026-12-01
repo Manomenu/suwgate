@@ -1,3 +1,6 @@
+import { homedir } from "node:os";
+import path from "node:path";
+
 import { hasShipRecord, treeOf } from "./shipRecord.ts";
 
 const BUILT_IN = ["gh pr create"];
@@ -12,14 +15,28 @@ export interface GuardPrVerdict {
 const NO_RECORD =
     "No ship record for this commit: run /suwagent:ship first; it simplifies, checks the changed tests, then pushes and opens the pull request.";
 
-function commandOf(input: string): string {
+interface BashCall {
+    command: string;
+    cwd: string;
+}
+
+function callOf(input: string, root: string): BashCall {
     try {
-        const parsed = JSON.parse(input) as { tool_input?: { command?: unknown } };
+        const parsed = JSON.parse(input) as { cwd?: unknown; tool_input?: { command?: unknown } };
         const command = parsed.tool_input?.command;
-        return typeof command === "string" ? command : "";
+        return { command: typeof command === "string" ? command : "", cwd: typeof parsed.cwd === "string" ? parsed.cwd : root };
     } catch {
-        return "";
+        return { command: "", cwd: root };
     }
+}
+
+const CD = /(?:^|[;&|(]\s*)cd\s+("[^"]+"|'[^']+'|[^\s;&|)]+)/g;
+
+function directoryOf(call: BashCall): string {
+    const last = [...call.command.matchAll(CD)].at(-1)?.[1];
+    if (last === undefined) return call.cwd;
+    const unquoted = last.replace(/^(["'])(.*)\1$/, "$2").replace(/^~(?=\/|$)/, homedir());
+    return path.resolve(call.cwd, unquoted);
 }
 
 function pattern(words: string): RegExp {
@@ -33,9 +50,10 @@ function pattern(words: string): RegExp {
 const SKIPPING = "An agent never skips git hooks: drop --no-verify. A push needs a ship record: run /suwagent:ship, which pushes for you.";
 
 export function guardPr(input: string, root: string, prCommands: readonly string[]): GuardPrVerdict {
-    const command = commandOf(input);
-    if (SKIPPED_HOOKS.test(command)) return { exitCode: 2, message: SKIPPING };
-    const guarded = [...BUILT_IN, ...prCommands].filter((words) => words.trim() !== "").some((words) => pattern(words).test(command));
-    if (!guarded || hasShipRecord(root, treeOf(root, "HEAD"))) return { exitCode: 0, message: "" };
+    const call = callOf(input, root);
+    if (SKIPPED_HOOKS.test(call.command)) return { exitCode: 2, message: SKIPPING };
+    const guarded = [...BUILT_IN, ...prCommands].filter((words) => words.trim() !== "").some((words) => pattern(words).test(call.command));
+    const directory = directoryOf(call);
+    if (!guarded || hasShipRecord(directory, treeOf(directory, "HEAD"))) return { exitCode: 0, message: "" };
     return { exitCode: 2, message: NO_RECORD };
 }

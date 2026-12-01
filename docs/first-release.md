@@ -27,7 +27,7 @@ The first publish is manual, because npm lets you attach a trusted publisher onl
 5. Same Settings page, "Publishing access": choose "Require two-factor authentication and disallow tokens". From now on only
    trusted publishing (the `publish` job of `ci.yml`) and a person with 2FA can publish.
 
-Afterwards a merged "Version Packages" pull request publishes by itself, with provenance.
+Afterwards the merge of a branch that moved the version publishes by itself, with provenance.
 
 ## B) NuGet: `Suwgate.Architecture` and `Suwgate.Database`
 
