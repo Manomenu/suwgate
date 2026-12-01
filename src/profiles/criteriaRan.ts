@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Step, StepContext } from "../gate/contract.ts";
-import { CRITERIA_FILE, criteriaConfig } from "./criteria.ts";
+import { CRITERIA_FILE, criteriaConfig, criteriaExtras } from "./criteria.ts";
 import { excludedTraits } from "./dotnet.ts";
 import { readRun, type ReportFormat, type TestRun } from "./reports.ts";
-import { quoted, read, tracked, verdictCommand } from "./shell.ts";
+import { quoted, read, settingsOf, tracked, verdictCommand } from "./shell.ts";
 
 interface TestSource {
     step: string;
@@ -15,6 +15,7 @@ interface TestSource {
     patterns: string[];
     skipped?: string;
     excludeTraits?: string[];
+    unit?: boolean;
 }
 
 export interface CriteriaRanInput {
@@ -22,7 +23,24 @@ export interface CriteriaRanInput {
     run: string;
     specs: string[];
     sources: TestSource[];
+    boundaryOnly?: boolean;
 }
+
+interface CriteriaRanSettings {
+    boundaryOnly: boolean;
+}
+
+const CRITERIA_RAN_SETTINGS = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+        boundaryOnly: {
+            description:
+                "Refuse an acceptance criterion id named by a unit test (the kinds marked unit: web test (vitest), unit test (vitest), or a criteria.json kind with unit: true): the criterion is guarded at the public boundary (an e2e, API, CLI or consumer test). Default false.",
+            type: "boolean",
+        },
+    },
+};
 
 const REPORTED: Readonly<Record<string, { step: string; format: ReportFormat }>> = {
     "test (xunit)": { step: "dotnet-test", format: "xunit" },
@@ -123,27 +141,41 @@ export function criteriaRan(input: CriteriaRanInput): string[] {
         source,
         files: listed(input.root, source.patterns).map((file) => ({ file, text: readFileSync(path.join(input.root, file), "utf8") })),
     }));
-    return ids.flatMap((id) => {
-        const naming = texts.flatMap(({ source, files }) =>
-            files
-                .filter((file) => names(file.text, id, source.format))
-                .map((file) => ({ source, file: file.file, outside: outsideTheGate(file.text, id, source.excludeTraits ?? []) })),
+    return ids.flatMap((id) => [...(input.boundaryOnly === true ? unitFindings(texts, id) : []), ...ranFindings(texts, runs, id)]);
+}
+
+type Texts = { source: TestSource; files: { file: string; text: string }[] }[];
+
+function unitFindings(texts: Texts, id: string): string[] {
+    return texts
+        .filter(({ source }) => source.unit === true)
+        .flatMap(({ source, files }) => files.filter((file) => names(file.text, id, source.format)))
+        .map(
+            (file) =>
+                `${file.file}: ${id} is named by a unit test: guard the criterion at the public boundary (an e2e, API, CLI or consumer test) and drop the id here, or move the promise out of the spec and keep this test without an id`,
         );
-        const checked = naming.filter((entry) => entry.source.skipped === undefined);
-        if (checked.length === 0) return [];
-        if (checked.every((entry) => entry.outside)) {
-            const traits = [...new Set(checked.flatMap((entry) => entry.source.excludeTraits ?? []))].join(", ");
-            return [
-                `${id}: named only by tests outside the gate (${traits}, excludeTraits of dotnet-test in suwgate.yml): ${checked.map((entry) => entry.file).join(", ")}. The gate never runs them, so nothing in it proves the criterion: add a test the gate runs that names it, with a stand-in for the outside service (a fake model or server), and keep the outside test for the real one`,
-            ];
-        }
-        if (checked.some((entry) => proven(runs.get(entry.source.step)?.passed ?? [], id))) return [];
-        const unreported = [...new Set(checked.filter((entry) => runs.get(entry.source.step) === null).map((entry) => entry.source.step))];
-        const why = unreported.length > 0 ? `${unreported.join(", ")} wrote no report` : "skipped, filtered out, or failed";
+}
+
+function ranFindings(texts: Texts, runs: ReadonlyMap<string, TestRun | null>, id: string): string[] {
+    const naming = texts.flatMap(({ source, files }) =>
+        files
+            .filter((file) => names(file.text, id, source.format))
+            .map((file) => ({ source, file: file.file, outside: outsideTheGate(file.text, id, source.excludeTraits ?? []) })),
+    );
+    const checked = naming.filter((entry) => entry.source.skipped === undefined);
+    if (checked.length === 0) return [];
+    if (checked.every((entry) => entry.outside)) {
+        const traits = [...new Set(checked.flatMap((entry) => entry.source.excludeTraits ?? []))].join(", ");
         return [
-            `${id}: named by ${checked.map((entry) => `${entry.file} (${entry.source.step})`).join(", ")}, but no test naming it ran and passed in this gate run (${why}): make that test run and pass, or skip its step in suwgate.yml (steps.skip) with a reason`,
+            `${id}: named only by tests outside the gate (${traits}, excludeTraits of dotnet-test in suwgate.yml): ${checked.map((entry) => entry.file).join(", ")}. The gate never runs them, so nothing in it proves the criterion: add a test the gate runs that names it, with a stand-in for the outside service (a fake model or server), and keep the outside test for the real one`,
         ];
-    });
+    }
+    if (checked.some((entry) => proven(runs.get(entry.source.step)?.passed ?? [], id))) return [];
+    const unreported = [...new Set(checked.filter((entry) => runs.get(entry.source.step) === null).map((entry) => entry.source.step))];
+    const why = unreported.length > 0 ? `${unreported.join(", ")} wrote no report` : "skipped, filtered out, or failed";
+    return [
+        `${id}: named by ${checked.map((entry) => `${entry.file} (${entry.source.step})`).join(", ")}, but no test naming it ran and passed in this gate run (${why}): make that test run and pass, or skip its step in suwgate.yml (steps.skip) with a reason`,
+    ];
 }
 
 function specsFolder(context: StepContext): string {
@@ -160,7 +192,7 @@ export function criteriaRanInput(context: StepContext): Omit<CriteriaRanInput, "
     const root = { ...context, cwd: context.root };
     const specs = tracked(root, [`${specsFolder(context)}/*.html`]);
     if (specs.length === 0) return null;
-    const sources = criteriaConfig(context, {}).kinds.flatMap((kind) => {
+    const sources = criteriaConfig(context, criteriaExtras(read(root, CRITERIA_FILE))).kinds.flatMap((kind) => {
         const reported = REPORTED[kind.kind];
         if (reported === undefined) return [];
         return [
@@ -168,12 +200,14 @@ export function criteriaRanInput(context: StepContext): Omit<CriteriaRanInput, "
                 ...reported,
                 report: path.posix.join(reported.step, REPORT_FILE[reported.format]),
                 patterns: kind.paths,
+                ...(kind.unit === true ? { unit: true } : {}),
                 ...(context.skippedSteps.includes(reported.step) ? { skipped: "skipped in suwgate.yml" } : {}),
                 ...(reported.format === "xunit" && excludedTraits(context).length > 0 ? { excludeTraits: excludedTraits(context) } : {}),
             },
         ];
     });
-    return { root: context.root, specs, sources };
+    const boundaryOnly = settingsOf<CriteriaRanSettings>(context, "criteria-ran").boundaryOnly === true;
+    return { root: context.root, specs, sources, ...(boundaryOnly ? { boundaryOnly } : {}) };
 }
 
 export const criteriaRanStep: Step = {
@@ -184,5 +218,6 @@ export const criteriaRanStep: Step = {
         const input = criteriaRanInput(context);
         return input === null ? null : verdictCommand(`criteria "\${SUWGATE_RUN:-/no-run-folder}" ${quoted(JSON.stringify(input))}`);
     },
+    settingsSchema: CRITERIA_RAN_SETTINGS,
     limitSeconds: 60,
 };

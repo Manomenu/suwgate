@@ -7,14 +7,17 @@ import type { ApiDiscovery } from "./dev/apiTypes.ts";
 import { dev, realEnvironment } from "./dev/index.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { PROFILES } from "./gate/contract.ts";
-import { repositoryRoot } from "./gate/repository.ts";
+import { changedFiles, repositoryRoot } from "./gate/repository.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
 import { discoverApiIn, dotnetGuards, stepsFor, verdict } from "./profiles/index.ts";
+import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
+import { prePush } from "./session/prePush.ts";
+import { ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|stop|pre-commit> | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -27,8 +30,13 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate hook guard-edit  Claude Code PreToolUse hook: refuses an agent's edit of the gate and of generated files
                            (ALLOW_GATE_EDIT=1 lifts the gate part for one session); only files of its own project
                            (CLAUDE_PROJECT_DIR, else the git checkout it runs in), with the lists of its profiles
+  suwgate hook guard-pr    Claude Code PreToolUse hook for Bash: refuses gh pr create and the commands of
+                           settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always
   suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
   suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate
+  suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
+  suwgate ship             needs a clean working tree: runs the quick gate and the e2e tests whose files changed on the
+                           branch, then records the tree (the pre-push and guard-pr hooks let a push of it through)
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
@@ -140,6 +148,28 @@ async function main(argv: readonly string[]): Promise<number> {
     if (command === "hook" && rest.length === 0 && hook === "pre-commit") {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
         const verdict = await preCommit(root, runTool, () => runCheck(root, true, false));
+        if (verdict.message !== "") console.error(verdict.message);
+        return verdict.exitCode;
+    }
+    if (command === "ship" && hook === undefined) {
+        const root = repositoryRoot(process.cwd()) ?? process.cwd();
+        const verdict = await ship(root, {
+            changedFiles: () => changedFiles(root),
+            quickCheck: () => runCheck(root, true, false),
+            e2e: (files) => step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, env: process.env, catalog }),
+        });
+        (verdict.exitCode === 0 ? console.log : console.error)(verdict.message);
+        return verdict.exitCode;
+    }
+    if (command === "hook" && rest.length === 0 && hook === "pre-push") {
+        const root = repositoryRoot(process.cwd()) ?? process.cwd();
+        const verdict = prePush(readInput(), root);
+        if (verdict.message !== "") console.error(verdict.message);
+        return verdict.exitCode;
+    }
+    if (command === "hook" && rest.length === 0 && hook === "guard-pr") {
+        const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
+        const verdict = guardPr(readInput(), root, editHookProject(root).settings.prCommands ?? []);
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
     }

@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec node "$(git rev-parse --show-toplevel)/src/cli.ts" hook pre-push

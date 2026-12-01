@@ -206,12 +206,13 @@ The schema ships in the package (`schema/suwgate.schema.json`); VS Code checks t
 <details>
 <summary>The settings of the steps</summary>
 
-| Step           | Setting                               | What it does                                                                                                                                                                            |
-| :------------- | :------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `e2e`          | `before: [<command>, …]`              | commands run in the repository root, in order, after the database is fresh and before Playwright (clear a folder the server keeps, build what the `webServer` runs with `--no-build`)   |
-| `dotnet-test`  | `excludeTraits: [live=true]`          | tests with one of these traits are outside the gate (they call a real model or service): `--filter-not-trait`, and `criteria-ran` names a criterion only they name, with the fix        |
-| `api-contract` | `contract: Myapp.Server/openapi.json` | where the contract is, relative to the dotnet directory (default `contract/openapi.json`); `api-version` compares the same file and reads its version from the `package.json` beside it |
-| `api-version`  | `breaking: never`                     | every breaking change fails; the default, `major`, lets one through with a new major version                                                                                            |
+| Step           | Setting                               | What it does                                                                                                                                                                                           |
+| :------------- | :------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e`          | `before: [<command>, …]`              | commands run in the repository root, in order, after the database is fresh and before Playwright (clear a folder the server keeps, build what the `webServer` runs with `--no-build`)                  |
+| `dotnet-test`  | `excludeTraits: [live=true]`          | tests with one of these traits are outside the gate (they call a real model or service): `--filter-not-trait`, and `criteria-ran` names a criterion only they name, with the fix                       |
+| `criteria-ran` | `boundaryOnly: true`                  | opt-in: a criterion id may be named only by a test at the public boundary; a unit test (`web test (vitest)`, `unit test (vitest)`, or a `criteria.json` kind with `"unit": true`) that names one fails |
+| `api-contract` | `contract: Myapp.Server/openapi.json` | where the contract is, relative to the dotnet directory (default `contract/openapi.json`); `api-version` compares the same file and reads its version from the `package.json` beside it                |
+| `api-version`  | `breaking: never`                     | every breaking change fails; the default, `major`, lets one through with a new major version                                                                                                           |
 
 </details>
 
