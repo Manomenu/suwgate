@@ -92,8 +92,6 @@ export function xunitRun(xml: string): TestRun {
 
 const MILLISECONDS = 1000;
 
-const XUNIT_TEST_TAG = /<test\b([^>]*)>/g;
-
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 function unescaped(value: string): string {
@@ -119,7 +117,7 @@ export function playwrightTimes(report: PlaywrightReport): TestTime[] {
 }
 
 export function xunitTimes(xml: string): TestTime[] {
-    return Array.from(xml.matchAll(XUNIT_TEST_TAG), (tag) => {
+    return Array.from(xml.matchAll(XUNIT_TEST), (tag) => {
         const attribute = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag[1] ?? "")?.[1];
         return { name: attribute("name"), time: attribute("time"), result: attribute("result") };
     }).flatMap(({ name, time, result }) =>

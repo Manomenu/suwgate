@@ -25,11 +25,13 @@ export interface TestTime {
     name: string;
 }
 
+type Format = "xunit" | "playwright" | "vitest";
+
 export interface SlowTestsSteps {
     root: string;
     available: readonly string[];
     run: (id: string, runFolder: string) => Promise<{ exitCode: number; text: string }>;
-    times: (format: "xunit" | "playwright" | "vitest", location: string) => TestTime[] | null;
+    times: (format: Format, location: string) => TestTime[] | null;
 }
 
 export interface SlowTestsEnvironment {
@@ -44,7 +46,7 @@ export interface SlowTestsArguments {
 
 interface Category {
     step: string;
-    format: "xunit" | "playwright" | "vitest";
+    format: Format;
     report: string;
 }
 
@@ -81,30 +83,27 @@ export function slowest(category: string, times: readonly TestTime[], count: num
     ];
 }
 
-function chosenCategories(category: string | null, available: readonly string[]): string[] {
-    const present = Object.entries(CATEGORIES)
-        .filter(([, found]) => available.includes(found.step))
-        .map(([name]) => name);
-    const has = present.length === 0 ? "none of dotnet, e2e, unit" : present.join(", ");
+function chosenCategories(category: string | null, available: readonly string[]): [string, Category][] {
+    const present = Object.entries(CATEGORIES).filter(([, found]) => available.includes(found.step));
+    const names = present.map(([name]) => name);
+    const has = names.length === 0 ? "none of dotnet, e2e, unit" : names.join(", ");
     if (category === null) {
         if (present.length === 0) throw new Failure(`suwgate dev slow-tests: this repository has no test steps to measure: ${has}`, 2);
         return present;
     }
-    if (!present.includes(category)) {
+    if (!names.includes(category)) {
         throw new Failure(
             `suwgate dev slow-tests: this repository has no ${category} tests (step ${CATEGORIES[category]?.step ?? ""}); it has: ${has}`,
             2,
         );
     }
-    return [category];
+    return present.filter(([name]) => name === category);
 }
 
 export async function runSlowTests(parsed: SlowTestsArguments, environment: SlowTestsEnvironment): Promise<number> {
     const { io, steps } = environment;
     const failed: string[] = [];
-    for (const name of chosenCategories(parsed.category, steps.available)) {
-        const found = CATEGORIES[name];
-        if (found === undefined) continue;
+    for (const [name, found] of chosenCategories(parsed.category, steps.available)) {
         const folder = path.join(steps.root, RESULTS_FOLDER, name);
         rmSync(folder, { recursive: true, force: true });
         mkdirSync(folder, { recursive: true });
