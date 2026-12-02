@@ -26,6 +26,12 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
   `AGENTS.md` only for what none of these can check.
 - A guard's message states the fix. Never weaken a guard to make a change pass: fix the change.
 - Mutation tests run only when a person asks for them: an agent neither runs nor proposes them on its own.
+- `suwgate stats` shows what the gate caught and how long it took: read it before proposing a new guard or calling one useless.
+- `suwgate doctor` checks that the main branch takes only a change whose gate passed in CI. It is read-only: the owner fixes what
+  it reports.
+- Holdout scenarios live outside the repository and run in CI only. A red `holdout` step names the scenarios that failed: fix the
+  behaviour, never ask to see or change a scenario, and never write a test meant to stand in for one.
+- `guardSets`: the guards of no set always run, and a set is taken in `suwgate.yml`, which an agent never edits.
 
 ## Git
 
