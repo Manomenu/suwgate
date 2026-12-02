@@ -34,6 +34,7 @@ export const scriptsHelp: Guard = {
     id: "scripts-help",
     description: "Every shell script but the hooks answers --help with a usage text, so an agent asks it instead of reading it",
     profiles: "every",
+    set: "stack",
     quick: false,
     check(context) {
         return context.files

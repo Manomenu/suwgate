@@ -29,6 +29,7 @@ export const suwbackkitWiring: Guard = {
     description:
         "A web server that references Suwbackkit.Server calls AddServerDefaults and MapServerDefaults, so the kit is wired, not only installed",
     profiles: ["dotnet"],
+    set: "stack",
     check: (context) =>
         dotnetFiles(context, PROJECT)
             .filter((project) => {

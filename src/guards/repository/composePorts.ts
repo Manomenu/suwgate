@@ -48,6 +48,7 @@ export const composePorts: Guard = {
     id: "compose-ports",
     description: "Every compose file publishes its ports on the loopback (127.0.0.1) only, never on every network interface",
     profiles: "every",
+    set: "stack",
     check(context) {
         return context.files
             .filter((file) => COMPOSE_FILE.test(baseName(file)))

@@ -89,6 +89,7 @@ export const dependencyDirection: Guard = {
     description:
         "Dependencies point one way: a library never depends at runtime on an application (named in settings, or taken from a local path), and no repository depends on a package its settings forbid",
     profiles: "every",
+    set: "stack",
     settingsSchema: {
         type: "object",
         additionalProperties: false,

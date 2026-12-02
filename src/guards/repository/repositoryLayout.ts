@@ -90,6 +90,7 @@ export const repositoryLayout: Guard = {
     description:
         "Every top-level folder has a short line in the map (the section ## The map) of docs/architecture.md, no two files differ only in letter case, and every shell script is executable in git",
     profiles: "every",
+    set: "stack",
     check(context) {
         return [
             ...(context.files.includes(MAP) ? mapFindings(context) : []),

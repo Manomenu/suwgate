@@ -31,6 +31,7 @@ export const bannedNugetPackages: Guard = {
     description:
         "No project references or versions a NuGet package that hides calls from grep, mocks the real thing or duplicates the platform",
     profiles: ["dotnet"],
+    set: "stack",
     settingsSchema: {
         type: "object",
         additionalProperties: false,

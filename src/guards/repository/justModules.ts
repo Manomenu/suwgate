@@ -29,6 +29,7 @@ export const justModules: Guard = {
     description:
         "Every just module is <name>.just beside the justfile, <folder>/mod.just, or the file a mod line names by its path (mod <name> '<path>'), and the justfile names each one",
     profiles: "every",
+    set: "stack",
     check(context) {
         const modules = context.files.filter((file) => file.endsWith(".just"));
         const mods: Mod[] = context.files.includes("justfile")

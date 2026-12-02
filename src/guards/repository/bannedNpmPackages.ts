@@ -31,6 +31,7 @@ export const bannedNpmPackages: Guard = {
     description:
         "No package.json depends on a banned package (component kits, CSS-in-JS, lodash, moment, jQuery, classnames, and what settings add)",
     profiles: ["web", "library"],
+    set: "stack",
     settingsSchema: {
         type: "object",
         additionalProperties: false,

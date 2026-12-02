@@ -92,5 +92,6 @@ export const commentsEslint: Guard = {
     id: "comments-eslint",
     description: `ESLint lints every TypeScript and JavaScript file but the web app's generated API types and refuses its comments with ${RULE} as an error`,
     profiles: LINTED_PROFILES,
+    set: "stack",
     check: async (context) => (await Promise.all(lintedDirectories(context).map((directory) => findingsIn(context, directory)))).flat(),
 };

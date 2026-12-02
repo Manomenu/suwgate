@@ -13,6 +13,7 @@ export const connectionHost: Guard = {
     id: "connection-host",
     description: "No connection string names the host by its name instead of its address (write Host=127.0.0.1)",
     profiles: ["database"],
+    set: "stack",
     check(context) {
         const findings: Finding[] = [];
         for (const file of context.files.filter(scanned)) {

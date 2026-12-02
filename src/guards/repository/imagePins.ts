@@ -53,6 +53,7 @@ export const imagePins: Guard = {
     description:
         "Every container image (Dockerfile FROM, image: in YAML, IMAGE= in a script) is pinned to a version, never latest, and the Playwright image matches the installed @playwright/test",
     profiles: "every",
+    set: "stack",
     check(context) {
         const found = context.files.flatMap((file) =>
             isDockerfile(baseName(file)) || /\.(ya?ml|sh)$/.test(file) ? references(file, context.read(file)) : [],

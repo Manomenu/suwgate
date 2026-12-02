@@ -17,6 +17,7 @@ export const openApiVersions: Guard = {
     id: "openapi-versions",
     description: `${TOOL}, which writes the OpenAPI contract at build, is pinned in Directory.Packages.props to the same version as ${LIBRARY}, whose OpenAPI library it loads`,
     profiles: ["dotnet"],
+    set: "stack",
     check(context) {
         const file = centralPackagesFile(context);
         if (!context.files.includes(file)) return [];
