@@ -83,7 +83,14 @@ function mergedOnceExceptions(root: string, config: Config): GuardException[] {
 async function run(
     command: string,
     prepared: Exclude<Prepared, CheckResult>,
-    options: { quick: boolean; verbose: boolean; env: NodeJS.ProcessEnv; catalog: Catalog; target?: Target; runFolder?: string },
+    options: {
+        quick: boolean;
+        verbose: boolean;
+        env: NodeJS.ProcessEnv;
+        catalog: Catalog;
+        target?: Target;
+        runFolder?: string;
+    },
 ): Promise<CheckResult> {
     const { root, config } = prepared;
     let changed: readonly string[] | undefined;
@@ -119,6 +126,7 @@ async function run(
         exceptions: config.exceptions.length,
         mergedOnce: merged.length,
         verbose: options.verbose,
+        passedLogs: options.verbose && options.target !== undefined,
     });
     return { exitCode: passed ? 0 : 1, text };
 }

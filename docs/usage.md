@@ -23,8 +23,9 @@ pnpm exec suwgate step e2e -- --headed -g notes   # one step and the steps it ne
 - Every step has a ceiling (300 seconds unless the step says otherwise; `SUWGATE_STEP_LIMIT` overrides them all). A step whose
   tool is missing is SKIP and the report ends with `NOT VERIFIED: <steps>`; when `CI` is set a SKIP fails the gate.
 - A green gate prints one line; a red one the last lines of each failed step and one line per failed or skipped step.
-  `--verbose` lists every step with its time and shows the whole output of every step, the passed ones too (`suwgate step criteria
---verbose` shows the table of the criteria).
+  `--verbose` lists every step with its time and shows the whole output of each failed step; `suwgate step <id> --verbose` also
+  shows the output of the passed step (`suwgate step criteria --verbose` shows the table of the criteria). `check --verbose`
+  leaves passed output out, so a CI log stays readable.
 - Exit code: 0 green, 1 red, 2 a usage problem or an invalid `suwgate.yml` (every problem as `suwgate.yml:<line>:<column>`).
 
 ### One step

@@ -11,6 +11,7 @@ export interface ReportInput {
     exceptions: number;
     mergedOnce?: number;
     verbose: boolean;
+    passedLogs?: boolean;
 }
 
 export interface Report {
@@ -57,7 +58,7 @@ export function report(input: ReportInput): Report {
             passedCount++;
             if (input.verbose) {
                 rows.push(row("PASS", result.seconds, step.title));
-                if (result.log.trim() !== "") {
+                if (input.passedLogs === true && result.log.trim() !== "") {
                     const shown = shownLog(result.log, true);
                     logs.push(`==================== passed: ${step.title} (${shown.heading}) ====================\n${shown.text}`);
                 }

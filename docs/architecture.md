@@ -42,7 +42,7 @@ Each step has a ceiling (`limitSeconds`, `SUWGATE_STEP_LIMIT` overrides all); ab
 
 The report is quiet: a green gate prints one line with the step count, the time and the number of exceptions. Otherwise it
 prints the last 25 lines of each failed step's output, then one line per failed or skipped step. `--verbose` lists every step
-and prints the whole output of every step, passed or failed.
+and prints the whole output of each failed step; `suwgate step <id> --verbose` also of the passed one.
 
 `--quick` runs the guards (all but those marked `quick: false`) and only the steps with a `quick` run, which usually look at
 the files changed since the branch left `master` (committed or not, plus untracked files); a step with nothing to look at

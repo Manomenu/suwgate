@@ -25,7 +25,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
-  --verbose                list every step with its time, also when all pass, and the whole output of every step, passed or failed
+  --verbose                list every step with its time, also when all pass, and the whole output of a failed step; suwgate step also of a passed one
   suwgate step             the steps of this repository, with their titles and the tool that takes -- arguments
   suwgate step <id>        one step and the steps it needs (after, transitively), with the same report; not a gate
                            pass: the Stop hook does not count it. --only: that step alone. After --, arguments for the

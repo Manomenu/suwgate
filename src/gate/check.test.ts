@@ -108,9 +108,7 @@ describe("suwgate check", () => {
         const result = await check({ cwd: root, quick: true, verbose: true, env: { PATH: process.env["PATH"] }, catalog });
 
         expect(result.exitCode).toBe(0);
-        expect(result.text).toContain("passed: build (all 1 lines) ====================\nbuilding");
-        const rows = result.text.split("\n").filter((line) => line.startsWith("  PASS"));
-        expect(rows.map((line) => line.replace(/\s+\d+s/, "").trim())).toEqual([
+        expect(result.text.split("\n").map((line) => line.replace(/\s+\d+s/, "").trim())).toEqual([
             "PASS  repository guards (1)",
             "PASS  build",
             "PASS  lint changed",
