@@ -8,6 +8,8 @@ One line per top-level folder (at most 300 characters each).
 - `schema/` — `suwgate.schema.json`, the JSON Schema of `suwgate.yml`; shipped in the npm package, read by the CLI and by VS Code (`yaml.schemas`).
 - `dotnet/` — the .NET guards: `Suwgate.Architecture` (with the contract in `Verification/`), `Suwgate.Database`, and `Suwgate.Tests` (xUnit v3, one folder per package).
 - `docs/` — for users: `usage.md`, `dev.md`, `ci.md`; for people working on suwgate: this map and the contracts, `development.md`, `inventory.md`, decisions in `adr/`, specs in `visual/spec/`, drafts in `draft/spec/`, the README's pictures in `visual/board/`.
+- `.claude-plugin/` — `marketplace.json`: the marketplace `suwgate` with the one plugin `suwgate` (`source: ./claude-plugin`), installed from git, not from npm.
+- `claude-plugin/` — the Claude Code plugin: `.claude-plugin/plugin.json`, eight skills in `skills/`, two agents in `agents/`, one SessionStart hook that prints `suwgate context`; `src/plugin.test.ts` keeps its skills equal to the CLI.
 - `.changeset/` — the changesets config (base branch `master`, only `src/` and `schema/` need one); a changeset is versioned in its own branch, so none waits here.
 - `ci/` — CI infrastructure for the repositories that call suwgate's workflows: `renovate-holds.sh`, the check of the preset's version holds; `self-hosted/`, the switch that moves private repositories onto local runners while the account's Actions minutes are used up, its systemd units and setup.
 - `.github/` — `workflows/ci.yml`: the gate on every push and pull request (suwgate checks itself from the sources), then on `master` the release of the CLI with changesets and npm trusted publishing.
@@ -26,10 +28,10 @@ Files at the root: `suwgate.yml` (this repository's own gate), `package.json`, `
 
 `suwgate check` finds the repository root (git), reads and validates `suwgate.yml`, and plans the steps:
 
-1. the guards step first, which runs every repository guard whose profiles the repository has, in-process;
+1. the guards step first, which runs every repository guard whose profiles the repository has and whose set it takes, in-process;
 2. then the steps of each profile in the fixed order `web`, `library`, `dotnet`, `database`, then those of every repository
    (shellcheck, gitleaks), each step once even when two profiles bring it (web and library share the Node steps);
-3. then the steps `steps.add` adds. `steps.skip` marks a step skipped with its reason, and `steps.configure` changes a step's
+3. then, when `suwgate.yml` has the key `holdout`, the step `holdout`, then the steps `steps.add` adds. `steps.skip` marks a step skipped with its reason, and `steps.configure` changes a step's
    ceiling, adds to its `after`, sets its environment and hands it its validated `settings`.
 
 `suwgate step <id>` plans the same way but keeps only that step and the steps its `after` reaches (or the step alone with
@@ -49,6 +51,29 @@ the files changed since the branch left `master` (committed or not, plus untrack
 passes. The quick gate fails above its budget, `SUWGATE_QUICK_LIMIT` seconds (20 by default): the Stop hook runs it after
 every turn of an agent, and a gate that takes minutes gets switched off.
 
+Every run through `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to `suwgate-runs.jsonl` in the
+git common directory (`src/gate/history.ts`), so every worktree of a repository shares one history and nothing is committed; `suwgate step` does
+not record. The line holds the mode, the verdict, the times, the steps, the ids of the guards that ran and the number of findings per guard that
+failed the run or that an exception let through, which the guards step hands over as data next to its text. A write error is swallowed, so
+recording never changes a verdict, and a file above 5 MB loses its oldest half; `suwgate stats` reads it.
+
+`suwgate dashboard` (`src/gate/dashboardFile.ts`) reads the same history, the configuration and `suwgate doctor`'s checks and writes one
+read-only HTML page: `src/gate/breakdown.ts` aggregates the runs (what stopped the gate, branches, trends against the previous period),
+`src/gate/dashboard.ts` collects every figure from injected inputs, `src/gate/dashboardPage.ts` renders it (pure, no script, no
+resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes
+from the hooks' side (the checks of `suwgate doctor`, the installed suwagent in `src/session/suwagentInfo.ts`, the cleaning trace of
+`suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run.
+
+`suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`stoppers`, `hookRows`, `attentionOf`) and local data only; the plugin's hook prints it at session start.
+
+`suwgate dashboard --json` prints `dashboardJson()` (`src/gate/dashboardJson.ts`), the collected data with a `schemaVersion`, instead of rendering it.
+
+`suwgate dashboard --serve` (`src/gate/dashboardServer.ts`, sources in `liveSources` of `dashboardFile.ts`) serves the same page with Node's
+`http`, bound to 127.0.0.1 only: `/` builds the page from the data of that moment, `/version` returns a fingerprint of the sizes and mtimes
+of the files the page reads (history, cleaning trace, `suwgate.yml`, the settings, the specs, the installed plugins), of the age of the
+cached wall result (the doctor is asked at most once per 5 minutes, with an injected clock in tests) and of the UTC date. The live page
+carries one inline script that polls `/version` and swaps the page's content in place, keeping the opened parts.
+
 Exit codes: 0 green, 1 red, 2 a usage problem or an invalid `suwgate.yml`, with every problem listed as `suwgate.yml:<line>:<column>`.
 
 ## The contract of a repository guard
@@ -60,6 +85,7 @@ A guard is a value of type `Guard` (`src/gate/contract.ts`), exported from its w
 | `id`             | kebab-case, unique, stable: `suwgate.yml` names it in `exceptions` and `settings`; renaming it breaks repositories |
 | `description`    | one sentence: what the guard keeps true                                                                            |
 | `profiles`       | the profiles it runs for, or `"every"`                                                                             |
+| `set`            | optional name of the guard set it belongs to (`stack`); absent means core: it always runs                          |
 | `quick`          | `false` keeps it out of `--quick` (default: it runs there too, so keep it fast)                                    |
 | `settingsSchema` | optional JSON Schema of its `settings.<id>` in `suwgate.yml`; without it the guard takes no settings               |
 | `check(context)` | returns the findings (or a promise of them); it never throws on purpose, never prints, never exits                 |
@@ -74,6 +100,9 @@ message states the fix. The gate, not the guard, applies the exceptions: a findi
 that master's `suwgate.yml` already has excepts nothing and is never stale, every other finding fails the guards step as `<id>: <target>[:<line>]: <message>`, and an exception that
 matches no finding fails it too, until it is deleted. A guard that throws becomes a finding of its own, so one broken guard does
 not hide the others.
+
+A guard is core or in a set. A core guard keeps the gate honest or checks a contract of suwgate itself, and always runs; a guard of a
+set encodes the owner's stack or taste, and runs only when `guardSets` in `suwgate.yml` takes that set (absent: every set).
 
 To add a guard: write it with its test in your package's folder, add it to the array that folder's `index.ts` exports. Nothing in
 `src/gate/` changes. `required-files` (`src/guards/repository/requiredFiles.ts`) is the example, end to end: a list per profile,
@@ -99,6 +128,13 @@ A step is a value of type `Step` (`src/gate/contract.ts`) in a profile's list in
 
 `StepContext` gives `root`, `cwd`, `quick`, `profiles`, `directories` (as a guard gets them), `skippedSteps` and `skippedGuards` (the ids `steps.skip` and `guards.skip` name), `settings` (the validated settings of `steps.configure`, by step id, so `api-version` reads the contract `api-contract` names) and `changed()`, the changed files relative to the root (`src/profiles/shell.ts` has the
 helpers that filter them to a step's directory and quote them). A step's output is kept and shown only when it fails.
+
+## Holdout scenarios
+
+The key `holdout` of `suwgate.yml` makes the catalog's `holdoutStep` add the step `holdout`, which has the contract of any step and is full gate only. Because the scenarios live in
+another repository and arrive through `SUWGATE_HOLDOUT`, the step is SKIP without that directory, and its command keeps the runner's
+output in the run folder and calls `suwgate verdict holdout`, so the gate's report carries only the names of the failed scenarios. The
+step reads a JUnit XML report that the command writes to `SUWGATE_HOLDOUT_REPORT`; `src/gate/` only carries the key and asks the catalog for the step.
 
 ## The contract of a .NET guard
 

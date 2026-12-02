@@ -5,6 +5,7 @@ export const unusedNugetVersions: Guard = {
     id: "unused-nuget-versions",
     description: "Every package version of Directory.Packages.props is referenced by a project",
     profiles: ["dotnet"],
+    set: "stack",
     check(context) {
         const central = centralPackagesFile(context);
         if (!context.files.includes(central)) {

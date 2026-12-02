@@ -1,9 +1,9 @@
 import { accessSync, constants } from "node:fs";
 import path from "node:path";
 
-import type { Catalog, Config, Environment } from "./config.ts";
+import { takesGuard, type Catalog, type Config, type Environment } from "./config.ts";
 import type { GuardException, Run, Step, StepContext } from "./contract.ts";
-import { runGuards } from "./guardsStep.ts";
+import { runGuards, type GuardTally } from "./guardsStep.ts";
 
 const DEFAULT_LIMIT_SECONDS = 300;
 
@@ -12,6 +12,7 @@ export const GUARDS_STEP = "guards";
 export interface Outcome {
     passed: boolean;
     log: string;
+    guards?: GuardTally;
 }
 
 export interface PlannedStep {
@@ -72,7 +73,8 @@ function addedSteps(config: Config): Step[] {
 }
 
 export function allSteps(config: Config, catalog: Catalog): Step[] {
-    return [...catalog.stepsFor(config.profiles), ...addedSteps(config)];
+    const holdout = config.holdout === undefined ? [] : [catalog.holdoutStep?.(config.holdout)].filter((found) => found !== undefined);
+    return [...catalog.stepsFor(config.profiles), ...holdout, ...addedSteps(config)];
 }
 
 function chosenRun(step: Step, quick: boolean): Run | undefined {
@@ -85,6 +87,7 @@ function activeGuards(input: PlanInput) {
     const skipped = input.config.skippedGuards.map((entry) => entry.guard);
     return input.catalog.guards.filter(
         (guard) =>
+            takesGuard(input.config, guard) &&
             (guard.profiles === "every" || guard.profiles.some((profile) => input.config.profiles.includes(profile))) &&
             (!input.quick || guard.quick !== false) &&
             !skipped.includes(guard.id),
@@ -113,7 +116,7 @@ function guardsStep(input: PlanInput): PlannedStep {
                 config: input.config,
                 merged: input.merged ?? [],
             });
-            return { passed: summary.passed, log: summary.log };
+            return { passed: summary.passed, log: summary.log, guards: summary.tally };
         },
     };
 }

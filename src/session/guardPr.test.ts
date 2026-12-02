@@ -35,7 +35,7 @@ describe("the guard-pr hook", () => {
         const expected = {
             exitCode: 2,
             message:
-                "No ship record for this commit: run /suwagent:ship first; it simplifies, checks the changed tests, then pushes and opens the pull request.",
+                "No ship record for this commit: run /suwgate:ship first; it simplifies, checks the changed tests, then pushes and opens the pull request.",
         };
 
         expect(run("gh pr create --fill")).toEqual(expected);

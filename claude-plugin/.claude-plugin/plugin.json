@@ -1,0 +1,13 @@
+{
+    "name": "suwgate",
+    "displayName": "Suwgate",
+    "description": "Work with suwgate, the one quality gate of a repository, from Claude Code: the main skill lists every command and the rules an agent keeps, insights answers questions about the gate's state from data, and dashboard, dashboard-open, doctor and update are one command each.",
+    "author": {
+        "name": "Piotr Gugnowski"
+    },
+    "homepage": "https://github.com/Manomenu/suwgate",
+    "repository": "https://github.com/Manomenu/suwgate",
+    "license": "MIT",
+    "keywords": ["quality-gate", "guards", "ci", "cli"],
+    "hooks": "./context/hooks.json"
+}

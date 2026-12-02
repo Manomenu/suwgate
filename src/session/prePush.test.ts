@@ -39,7 +39,7 @@ describe("the pre-push hook", () => {
 
         expect(verdict.exitCode).toBe(1);
         expect(verdict.message).toBe(
-            "pre-push: refs/heads/feature/x has no ship record for its tree: run /suwagent:ship (an agent) or `suwgate ship`, then push again; push refused",
+            "pre-push: refs/heads/feature/x has no ship record for its tree: run /suwgate:ship (an agent) or `suwgate ship`, then push again; push refused",
         );
     });
 

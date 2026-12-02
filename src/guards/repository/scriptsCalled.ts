@@ -62,6 +62,7 @@ export const scriptsCalled: Guard = {
     description:
         "Every script (*.sh, and the files of a scripts/ folder) is called by a recipe, another script, a hook (also a Claude Code plugin's hooks/hooks.json), the workflow or a command of suwgate.yml (steps.add run, steps.configure, env, dev)",
     profiles: "every",
+    set: "stack",
     check(context) {
         const callers = callersOf(context);
         return context.files

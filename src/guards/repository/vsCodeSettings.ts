@@ -47,6 +47,7 @@ export const vsCodeSettings: Guard = {
     id: "vscode-settings",
     description: "The VS Code settings hold glue and no style rules, and every recommended extension id is well formed and listed once",
     profiles: "every",
+    set: "stack",
     check(context) {
         return [
             ...(context.files.includes(SETTINGS) ? settingsFindings(context.read(SETTINGS)) : []),

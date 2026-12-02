@@ -87,6 +87,7 @@ export const humanDocs: Guard = {
     description:
         "The docs for people (README.md, docs/development.md and the README of a profile's directory) never tell a person to run a script meant for agents (scripts/.internal/, <name>.Gate/scripts/): people run just recipes",
     profiles: "every",
+    set: "stack",
     check(context) {
         const agentNames = new Set(context.files.filter((file) => AGENT_SCRIPT.test(file)).map(baseName));
         return documentsOf(context).flatMap((document) =>

@@ -98,6 +98,7 @@ export function commentGuard(guard: CommentGuard): Guard {
         id: guard.id,
         description: guard.description,
         profiles: guard.profiles,
+        set: "stack",
         check: (context) =>
             context.files
                 .filter((file) => isScanned(file) && guard.scans(file))

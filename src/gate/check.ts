@@ -7,10 +7,11 @@ import { parse } from "yaml";
 import { loadConfig, MAX_ALIASES, type Catalog, type Config } from "./config.ts";
 import type { GuardException } from "./contract.ts";
 import { sameException } from "./guardsStep.ts";
+import { branchOf, recordRun, type RunMode, type RunRecord, type RunSource } from "./history.ts";
 import { allSteps, GUARDS_STEP, listSteps, plan, type Target } from "./plan.ts";
 import { report } from "./report.ts";
 import { changedFiles, fileOnMaster, repositoryFiles, repositoryRoot } from "./repository.ts";
-import { runSteps } from "./runner.ts";
+import { runSteps, type StepResult } from "./runner.ts";
 
 const DEFAULT_QUICK_LIMIT_SECONDS = 20;
 
@@ -20,6 +21,8 @@ export interface CheckOptions {
     verbose: boolean;
     env: NodeJS.ProcessEnv;
     catalog: Catalog;
+    mode?: RunMode;
+    source?: RunSource;
 }
 
 export interface StepOptions {
@@ -90,6 +93,7 @@ async function run(
         catalog: Catalog;
         target?: Target;
         runFolder?: string;
+        recorded?: { mode: RunMode; source: RunSource };
     },
 ): Promise<CheckResult> {
     const { root, config } = prepared;
@@ -127,14 +131,63 @@ async function run(
         verbose: options.verbose,
         ...(options.verbose && options.target !== undefined ? { passedLogOf: options.target.id } : {}),
     });
+    if (options.recorded !== undefined) {
+        const quickLimit = options.quick ? (prepared.quickLimit ?? config.quickLimitSeconds ?? DEFAULT_QUICK_LIMIT_SECONDS) : null;
+        recordRun(
+            root,
+            runRecord({
+                ...options.recorded,
+                root,
+                results,
+                passed,
+                elapsed: (performance.now() - began) / 1000,
+                overBudget: quickLimit !== null && totalSeconds > quickLimit && results.every((result) => result.status !== "fail"),
+                ci: (options.env["CI"] ?? "") !== "",
+            }),
+        );
+    }
     return { exitCode: passed ? 0 : 1, text };
+}
+
+function runRecord(input: {
+    mode: RunMode;
+    source: RunSource;
+    root: string;
+    results: readonly StepResult[];
+    passed: boolean;
+    elapsed: number;
+    overBudget: boolean;
+    ci: boolean;
+}): RunRecord {
+    const tally = input.results.find((result) => result.guards !== undefined)?.guards;
+    return {
+        at: new Date().toISOString(),
+        mode: input.mode,
+        source: input.source,
+        branch: branchOf(input.root),
+        verdict: input.passed ? "green" : "red",
+        seconds: tenths(input.elapsed),
+        overBudget: input.overBudget,
+        steps: input.results.map((result) => ({ id: result.step.id, verdict: result.status, seconds: tenths(result.elapsed ?? 0) })),
+        ran: tally?.ran ?? [],
+        guards: tally?.failed ?? {},
+        excepted: tally?.excepted ?? {},
+        ci: input.ci,
+    };
+}
+
+function tenths(seconds: number): number {
+    return Math.round(seconds * 10) / 10;
 }
 
 export async function check(options: CheckOptions): Promise<CheckResult> {
     const command = `suwgate check${options.quick ? " --quick" : ""}`;
     const prepared = prepare(command, options.cwd, options.env, options.catalog);
     if ("exitCode" in prepared) return prepared;
-    return run(command, prepared, options);
+    return run(command, prepared, {
+        ...options,
+        recorded: { mode: options.mode ?? (options.quick ? "quick" : "full"), source: options.source ?? "cli" },
+    });
 }
 
 function listing(config: Config, root: string, catalog: Catalog): string {

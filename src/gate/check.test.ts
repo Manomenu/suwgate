@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -35,6 +35,14 @@ const slowGuard: Guard = {
     profiles: ["dotnet"],
     quick: false,
     check: () => [{ target: "x", message: "slow finding" }],
+};
+
+const styleGuard: Guard = {
+    id: "style",
+    description: "",
+    profiles: "every",
+    set: "stack",
+    check: () => [{ target: "x", message: "style finding" }],
 };
 
 const steps: readonly Step[] = [
@@ -177,6 +185,24 @@ describe("suwgate check", () => {
             exitCode: 2,
             text: 'suwgate check: suwgate.yml is not valid:\n  suwgate.yml:3:5: exceptions[0] has no "reason": every exception says why (reason: <why>)',
         });
+    });
+
+    it("runs a guard of a set when guardSets is absent or names it, and not when the set is not taken", async () => {
+        const setCatalog: Catalog = { guards: [readme, styleGuard], dotnetGuards: [], stepsFor: () => [] };
+        const ran = async (guardSets: string) =>
+            check({
+                cwd: repository({ "suwgate.yml": `profiles: [web]\n${guardSets}`, "README.md": "x" }),
+                quick: false,
+                verbose: false,
+                env: { PATH: process.env["PATH"] },
+                catalog: setCatalog,
+            });
+
+        expect((await ran("")).text).toContain("style: x: style finding");
+        expect((await ran("guardSets: [stack]\n")).text).toContain("style: x: style finding");
+        const mechanism = await ran("guardSets: []\n");
+        expect(mechanism.exitCode).toBe(0);
+        expect(mechanism.text).not.toContain("style finding");
     });
 
     it("exits 2 outside a repository with suwgate.yml", async () => {
@@ -322,5 +348,104 @@ describe("one-time exceptions", () => {
         expect(afterTheMerge.text).toContain("has-readme: README.md: missing: add it");
         expect(readmeAdded.exitCode).toBe(0);
         expect(readmeAdded.text).toContain("1 one-time exception is on master now: delete it");
+    });
+});
+
+describe("the run history", () => {
+    const history = (root: string) =>
+        readFileSync(path.join(root, ".git", "suwgate-runs.jsonl"), "utf8")
+            .split("\n")
+            .filter((line) => line !== "")
+            .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+    it("appends one line for a green run with its steps, the guards that ran and the mode", async () => {
+        const root = repository({
+            "suwgate.yml": "profiles: [web]\nsteps:\n  skip:\n    - { step: absent, reason: none here }\n",
+            "README.md": "x",
+        });
+
+        const result = await run(root, true);
+
+        expect(result.exitCode).toBe(0);
+        const [line, ...others] = history(root);
+        expect(others).toEqual([]);
+        expect(line).toMatchObject({
+            mode: "quick",
+            source: "cli",
+            verdict: "green",
+            overBudget: false,
+            ran: ["has-readme"],
+            guards: {},
+            excepted: {},
+            ci: false,
+            steps: [
+                { id: "guards", verdict: "pass" },
+                { id: "build", verdict: "pass" },
+                { id: "lint", verdict: "pass" },
+            ],
+        });
+        expect(line?.["branch"]).toBe("master");
+        expect(typeof line?.["at"]).toBe("string");
+        expect(typeof line?.["seconds"]).toBe("number");
+    });
+
+    it("records a red run with the findings that failed it and the ones an exception let through", async () => {
+        const root = repository({
+            "suwgate.yml": ["profiles: [web]", "exceptions:", "  - { guard: style, target: x, reason: the owner accepts it }"].join("\n"),
+        });
+        const stack: Catalog = { ...catalog, guards: [readme, styleGuard] };
+
+        const result = await check({
+            cwd: root,
+            quick: false,
+            verbose: false,
+            env: { PATH: process.env["PATH"], CI: "1" },
+            catalog: stack,
+            source: "stop",
+        });
+
+        expect(result.exitCode).toBe(1);
+        expect(history(root)[0]).toMatchObject({
+            mode: "full",
+            source: "stop",
+            verdict: "red",
+            guards: { "has-readme": 1 },
+            excepted: { style: 1 },
+            ci: true,
+        });
+    });
+
+    it("records a quick run that failed only for its budget as over budget", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        const slow: Catalog = { ...catalog, stepsFor: () => [{ id: "slow", title: "slow", run: "sleep 2", quick: true }] };
+
+        const result = await check({
+            cwd: root,
+            quick: true,
+            verbose: false,
+            env: { PATH: process.env["PATH"], SUWGATE_QUICK_LIMIT: "1" },
+            catalog: slow,
+            mode: "ship",
+        });
+
+        expect(result.exitCode).toBe(1);
+        expect(history(root)[0]).toMatchObject({ mode: "ship", verdict: "red", overBudget: true });
+    });
+
+    it("does not record suwgate step", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+
+        await step({ cwd: root, id: "build", only: false, args: [], verbose: false, env: { PATH: process.env["PATH"] }, catalog });
+
+        expect(existsSync(path.join(root, ".git", "suwgate-runs.jsonl"))).toBe(false);
+    });
+
+    it("keeps its verdict when the history cannot be written", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        mkdirSync(path.join(root, ".git", "suwgate-runs.jsonl"));
+
+        const result = await run(root, true);
+
+        expect(result.exitCode).toBe(0);
     });
 });

@@ -87,6 +87,8 @@ exceptions:
       master stays green; the report asks to delete it with the next change.
 - A reason shared by many exceptions can be a YAML anchor (`reason: &sdk the SDK implements it`, then `reason: *sdk`), up to
   10 000 aliases.
+- `guardSets` names the sets of guards the repository takes (below). Absent, it takes every set; `[]` takes the mechanism only.
+- `holdout` adds the step `holdout`, run in CI only: end-to-end scenarios kept outside the repository ([Holdout scenarios](#holdout-scenarios)).
 - `guards.skip` turns one whole guard off, always with a `reason`: a repository guard, or a .NET guard (`architecture/*`,
   `database/*`), which `SuwgateGuards.VerifyAll` then does not run and the `dotnet-test` step does not ask evidence for:
   `guards: { skip: [{ guard: architecture/endpoints, reason: a library has no server }] }`.
@@ -163,6 +165,151 @@ Every file of a unit kind that names an id then fails, with the fix: guard the c
 drop the id from the unit test, or move the promise out of the spec. Why: the boundary test is the one the PR proof records, so a
 criterion guarded only below it has no proof a reviewer can see.
 
+## What the gate caught: suwgate stats
+
+Every run of `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to
+`suwgate-runs.jsonl` in the git common directory (`git rev-parse --git-common-dir`), so every worktree of the repository shares
+one history and nothing is committed. `suwgate step` does not record, and a write error never changes a run's verdict. A file
+above 5 MB loses its oldest half. `suwgate stats [--days <n>] [--json]` (30 days by default) reads it:
+
+```text
+The gate in the last 30 days: 41 runs
+
+  quick    35 runs, 6 red (17%)
+  full      4 runs, 1 red (25%)
+  ship      2 runs, 0 red (0%)
+
+Quick gate: median 5.1s, slowest 21.4s, 1 over budget
+
+Slowest steps (median seconds):
+    74.0s  e2e
+    12.3s  unit-tests
+     4.7s  lint
+
+Guards by findings (failed, excepted):
+      9     0  comments-hash
+      2    14  docs-paths
+
+Guards with no finding in 30 days:
+  compose-ports
+  image-pins
+Candidates for review: a quiet guard may still be worth keeping when it guards something rare.
+```
+
+The quiet guards are those that ran in the period with no finding and no excepted finding; each line records the ids of the guards
+that ran. `--json` prints the same numbers as one JSON object. With no history it says so and exits 0.
+
+## Is the wall up: suwgate doctor
+
+The local hooks are speed bumps: an agent with a shell can get around them. The wall is on GitHub: the main branch takes only a
+pull request whose gate was green. `suwgate doctor` reads the active rules and the branch protection of the default branch with
+`gh` (`GET /repos/{owner}/{repo}/rules/branches/{branch}`, which needs read access to metadata, and
+`GET /repos/{owner}/{repo}/branches/{branch}/protection`, which needs read access to administration) and reports, as `target: message
+with the fix`, what is missing: a pull request required before merging (or direct pushes blocked), status checks required and the
+gate's check among them (the caller's job name and the `gate` job of `gate.yml`, read from `.github/workflows/`), force pushes and
+deletion blocked, and `core.hooksPath` set to `.githooks` with the hooks of the `hooks` guard wired. It never changes a setting.
+
+Exit 0: the wall is up. 1: findings. 2: it cannot check (no `gh`, not logged in, no GitHub remote, a login that cannot read the
+protection), with what to do. It needs the network and the owner's login, so it is not a step of the gate and never runs in it.
+
+## Everything on one page: suwgate dashboard
+
+`suwgate dashboard [--days <n>] [--out <path>]` writes one self-contained HTML file and prints its absolute path. It shows the whole
+method for this repository at a glance: a panel of what needs the owner (a broken check of the wall, a guard or a step that stopped the
+gate in the period), then eight parts, each closed to one line with its conclusion: the wall (every check of `suwgate doctor` as holds,
+broken with its fix, or not checked), runs (as `suwgate stats`, with the previous period beside the red share, the quick gate median and
+the budget overruns), what broke and on which branches, the branches, what the repository has (steps, guards with their set and state,
+exceptions with the findings they covered in the latest run, hooks), the acceptance criteria of `docs/visual/spec/*.html` with the test
+files that name them, the installed suwagent (read from the plugin's own files) and the last cleaning.
+
+- The file is `suwgate-dashboard.html` in the git common directory, next to `suwgate-runs.jsonl`, so the working tree stays clean;
+  `--out <path>` writes it elsewhere. `--days` (30 by default) sets the period of every number.
+- It is read-only: the page has no script, no form and no button, asks for nothing outside itself and opens without a server or a
+  network. Generating it is not a gate run: nothing is checked and no line is added to the history. Only `gh` is called, as `suwgate
+doctor` does; when it cannot answer, the wall says not checked with the reason and the command still exits 0.
+- The numbers come from the history of this machine: runs of CI and of other computers are not on the page. The page holds branch names,
+  the reasons of exceptions and the repository's name, so think before publishing it on an open host.
+- Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
+
+### What an agent is told at session start: suwgate context
+
+`suwgate context` prints at most 1,800 characters of plain text for an agent: how work reaches a pull request here (the quick gate after every turn
+and before a commit, never the full gate, never `--no-verify`, `/suwgate:ship` and its three sizes), this repository now (version, profiles, guard
+sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, how many things the runs and the hooks raise)
+and where to look. It reads local data only, with no network and no gate run, and prints nothing without a valid `suwgate.yml`; the exit code is 0.
+The `suwgate` plugin's SessionStart hook runs it with the repository's own binary and prints the result as context; the wall is left to `/suwgate:doctor`.
+
+### The data for a program: --json
+
+`suwgate dashboard --json [--days <n>]` prints what the page shows as one JSON object on stdout and writes no file (exit codes as the page;
+`--json` with `--serve` or `--out` exits 2). The `insights` skill of the plugin says how an agent reads it.
+
+| Field                                    | What it holds                                                                                                                                                                                |
+| :--------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`                          | `1`; it changes when a field is renamed or removed                                                                                                                                           |
+| `repository`, `days`, `generated`        | the repository's name, the period and when the data was read (ISO, UTC)                                                                                                                      |
+| `attention`                              | what needs the owner: `kind` (`wall`, `broken`, `have`), `text`, `detail`, `part`                                                                                                            |
+| `wall`                                   | `checkedAt` and `checks[]` with `name`, `state` (`holds`, `broken`, `unchecked`) and `detail` (the fix, or why it was not checked)                                                           |
+| `runs`                                   | the numbers of `suwgate stats` (`runs`, `modes`, `quick`, `slowestSteps`, `guards`), `trends` (`redShare`, `quickMedian`, `overBudget`, each `now`, `before` and six `buckets`) and `perDay` |
+| `stopped`                                | the guards and steps that stopped the gate: `id`, `kind`, `runs`, `last`, `branches`, newest first                                                                                           |
+| `branches`                               | `branch`, `runs`, `red`, `lastRed` (`at`, `cause`)                                                                                                                                           |
+| `steps`, `guards`, `exceptions`, `hooks` | what the repository has: steps; guards with `set` and `state`; exceptions with `reason` and `covered`; hooks with `where` and `wired`                                                        |
+| `quietGuards`                            | guards with no finding in the period, as in `suwgate stats`                                                                                                                                  |
+| `criteria`                               | each acceptance criterion with its `spec` and `tests` (`file`, `kind`); `null` without a spec                                                                                                |
+| `plugin`, `garden`                       | the installed suwagent and the last cleaning trace, or `null`                                                                                                                                |
+| `about`                                  | one sentence for every part, as the page shows on hover                                                                                                                                      |
+
+### Keep it open beside the work: --serve
+
+`suwgate dashboard --serve [--port <n>] [--days <n>]` serves the same page live instead of writing a file. It prints
+`http://127.0.0.1:<port>/` (port 4780; when it is taken, the next free one up to +20, and the address printed is the one in use) and runs
+until interrupted (Ctrl-C), so start it in its own terminal or in the background. Leave the tab open: every 3 seconds it asks
+`/version`, a fingerprint of what the page shows, and when it changes (a new gate run, a new cleaning trace, a change of `suwgate.yml`,
+`.claude/settings.json`, the specs or the installed plugin, or a new day) it loads the page again in place. Opened parts stay open and
+the scroll position stays.
+
+- Local only: it listens on 127.0.0.1, answers only GET and only requests addressed to this machine, and writes no file, runs no gate
+  and records no run. The file written without `--serve` still has no script; only the live page carries a small one.
+- The wall is asked of GitHub at most once per 5 minutes, whatever the number of tabs or loads; the wall part says when it was checked.
+- `--serve` cannot be combined with `--out`.
+
+`suwgate garden-ran <kind>=<count> [<kind>=<count> ...]` (for example `suwgate garden-ran docs=3 guards=2`) is the trace of a cleaning
+run: it appends one line `{at, branch, found}` to `suwgate-garden.jsonl` in the git common directory, and the dashboard shows the last
+one. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwgate:garden` ends with it.
+
+## Holdout scenarios: tests the agent cannot see or edit
+
+An agent writes the code and the tests that guard its criteria, so it can fit one to the other. A holdout scenario is an end-to-end
+test kept in another repository, checked out only in CI, so the agent learns of it only that it failed. The key `holdout` of
+`suwgate.yml` adds the step `holdout` to the full gate (never to `--quick` or `suwgate ship`):
+
+```yaml
+holdout:
+    run: cd "$SUWGATE_HOLDOUT" && pnpm install --frozen-lockfile && APP_DIR="$SUWGATE_ROOT" PLAYWRIGHT_JUNIT_OUTPUT_FILE="$SUWGATE_HOLDOUT_REPORT" pnpm exec playwright test --reporter=junit
+    after: [pnpm-install]
+    limitSeconds: 900
+```
+
+- `run` (required) is a bash command, run in the repository root. It finds the scenarios in `$SUWGATE_HOLDOUT`, runs them and must
+  write a JUnit XML report to `$SUWGATE_HOLDOUT_REPORT` (Playwright's `junit` reporter does, through
+  `PLAYWRIGHT_JUNIT_OUTPUT_FILE`). In the example the holdout repository's `playwright.config.ts` starts the app from `APP_DIR` with
+  its `webServer` and reaches it through `baseURL`. `after` and `limitSeconds` (600 by default) are those of any step.
+- `SUWGATE_HOLDOUT` is the directory where the scenarios are checked out: `gate.yml` sets it from its `holdout-repository` input
+  ([ci.md](ci.md#holdout-scenarios-tests-the-agent-cannot-see)). Without a directory the step is SKIP, with the reason that CI
+  provides it: not verified on a laptop, a failure in CI, so a caller that sets `holdout` and forgets `holdout-repository` fails with
+  the fix in the message. A person who has the scenarios runs them here by checking them out and setting `SUWGATE_HOLDOUT`.
+- JUnit XML because `src/profiles/reports.ts` reads Vitest, Playwright and xUnit reports of those tools only, and nearly every
+  other runner writes JUnit.
+
+What the agent sees: the command's output is never shown, because it would leak the scenarios. A red step prints the count and the
+names of the failed scenarios, and "fix the behaviour; the scenarios are not in this repository and are never changed to pass".
+Zero scenarios run is a failure; so is a missing or unreadable report (the command must write `$SUWGATE_HOLDOUT_REPORT`), and so is
+an exit status other than 0 with no failed scenario in the report.
+
+The owner adds a scenario in the holdout repository, never here: a person writes it, or an agent in a separate session that has no
+access to the product code's branch (it may read the spec, never the implementation). The scenarios name behaviour a user sees, in
+the words of the spec, and an agent that develops the product never asks to see or change one.
+
 ## What the gate proves ran
 
 A check counts only when the tool shows it ran, not because a file or a line of text is there:
@@ -189,24 +336,48 @@ A check counts only when the tool shows it ran, not because a file or a line of 
 
 `suwgate check` runs them in-process as its first step, `guards`, and `--quick` runs them too (all but `scripts-help`). Each
 reports every finding with the fix in its message; `suwgate.yml` holds the exceptions. The guard's one-line description is in its
-source; the ones a person meets most:
+source. Every guard of this table is listed, with its set:
 
-| Guard                                                                  | Keeps true                                                                                                                                        |
-| :--------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `agents-shared`                                                        | `AGENTS.shared.md` is the copy this suwgate ships, and `AGENTS.md` tells every agent to read it first (below)                                     |
-| `agents-file`                                                          | `AGENTS.md` stays short, draws no directory tree and does not shout; `CLAUDE.md` only points to it                                                |
-| `docs-paths`                                                           | every file and folder the Markdown docs name, in backticks or as a link, exists                                                                   |
-| `human-docs`                                                           | the docs for people never tell a person to run a script meant for agents (`scripts/.internal/`); people run `just` recipes                        |
-| `hooks`                                                                | the Claude Code hooks and the git hook are wired (below)                                                                                          |
-| `forbidden-names`                                                      | no folder, project or file is named by a vague word (utils, helpers, common) or by the kind of thing it holds (services, components)              |
-| `repository-layout`                                                    | every top-level folder has a line in the map of `docs/architecture.md`, no two files differ only in letter case, every shell script is executable |
-| `required-files`, `config-contents`                                    | the files each profile needs are there and say what the gate relies on (below)                                                                    |
-| `scripts-called`, `scripts-help`                                       | every script is called by something, and answers `--help` with a usage text                                                                       |
-| `image-pins`, `compose-ports`                                          | every container image is pinned to a version, and compose publishes ports on the loopback only                                                    |
-| `test-timing`                                                          | no test measures, sleeps on, waits for or limits real time: tests drive a fake clock                                                              |
-| `migrations-unchanged`, `connection-host`                              | a migration on master is never changed; a connection string names the host by its address                                                         |
-| `banned-npm-packages`, `banned-nuget-packages`, `dependency-direction` | no banned package, and a library never depends on an application                                                                                  |
-| `comments-*`, `no-in-place-switches`                                   | no comment in code and config files but the ones a tool reads, and no in-place switch-off of a type checker, lint rule or analyzer                |
+| Guard                                | Set   | Keeps true                                                                                                                                        |
+| :----------------------------------- | :---- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `agents-shared`                      | core  | `AGENTS.shared.md` is the copy this suwgate ships, and `AGENTS.md` tells every agent to read it first (below)                                     |
+| `agents-file`                        | core  | `AGENTS.md` stays short, draws no directory tree and does not shout; `CLAUDE.md` only points to it                                                |
+| `hooks`                              | core  | the Claude Code hooks and the git hook are wired (below)                                                                                          |
+| `required-files`                     | core  | the files each profile needs are there (below)                                                                                                    |
+| `config-contents`                    | core  | the config files say what the gate relies on (below)                                                                                              |
+| `docs-paths`                         | core  | every file and folder the Markdown docs name, in backticks or as a link, exists                                                                   |
+| `criteria-kinds`                     | core  | a repository's own kinds of guardrail are explained                                                                                               |
+| `migrations-unchanged`               | core  | a migration on master is never changed                                                                                                            |
+| `test-timing`                        | core  | no test measures, sleeps on, waits for or limits real time: tests drive a fake clock, so the quick gate keeps its budget                          |
+| `suwfrontkit-wiring`                 | stack | a web app that depends on suwfrontkit loads its theme                                                                                             |
+| `suwbackkit-wiring`                  | stack | a server that depends on suwbackkit wires it                                                                                                      |
+| `no-raw-colors`                      | stack | no raw colour in the web app's code: the tokens of the theme are used                                                                             |
+| `banned-npm-packages`                | stack | no banned npm package                                                                                                                             |
+| `banned-nuget-packages`              | stack | no banned NuGet package                                                                                                                           |
+| `forbidden-names`                    | stack | no folder, project or file is named by a vague word (utils, helpers, common) or by the kind of thing it holds (services, components)              |
+| `repository-layout`                  | stack | every top-level folder has a line in the map of `docs/architecture.md`, no two files differ only in letter case, every shell script is executable |
+| `just-modules`                       | stack | the `justfile` is split into modules the way the stack does it                                                                                    |
+| `vscode-settings`                    | stack | the VS Code settings hold glue and no style rules                                                                                                 |
+| `scripts-called`                     | stack | every script is called by something                                                                                                               |
+| `scripts-help`                       | stack | every script answers `--help` with a usage text                                                                                                   |
+| `human-docs`                         | stack | the docs for people never tell a person to run a script meant for agents (`scripts/.internal/`); people run `just` recipes                        |
+| `image-pins`                         | stack | every container image is pinned to a version                                                                                                      |
+| `compose-ports`                      | stack | compose publishes ports on the loopback only                                                                                                      |
+| `dependency-direction`               | stack | a library never depends on an application, and no repository depends on a package its settings forbid                                             |
+| `connection-host`                    | stack | a connection string names the host by its address                                                                                                 |
+| `appsettings-bound`                  | stack | every section of `appsettings*.json` is read by the code                                                                                          |
+| `openapi-versions`                   | stack | the tool that writes the OpenAPI contract is pinned to the version of the library it loads                                                        |
+| `unused-nuget-versions`              | stack | every package version of `Directory.Packages.props` is referenced by a project                                                                    |
+| `comments-*`, `no-in-place-switches` | stack | no comment in code and config files but the ones a tool reads, and no in-place switch-off of a type checker, lint rule or analyzer                |
+
+### Guard sets
+
+A guard keeps the gate itself honest (the mechanism: it always runs, the `core` rows) or encodes the owner's taste and stack (an
+opinion: it belongs to a set, the `stack` rows). `guardSets` in `suwgate.yml` lists the sets a repository takes: `guardSets: [stack]`
+takes the owner's stack rules, `guardSets: []` only the mechanism, and a repository without the key takes every set, so an upgrade
+changes nothing. An unknown set name is a problem (exit 2) that lists the known sets, and so is an `exceptions` or `guards.skip`
+entry for a guard of a set the repository does not take: delete it, or take the set. The `comments-*` guards are `stack` as well, and the
+.NET guards (`architecture/*`, `database/*`) are in no set.
 
 ### What the config files must say
 
@@ -277,7 +448,7 @@ exec node_modules/.bin/suwgate hook pre-push
 - `hook pre-commit` runs gitleaks on the staged changes, then the quick gate, and refuses the commit if either fails
   ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)).
 - `suwgate ship` (on a clean tree) runs the quick gate and the e2e tests whose files changed on the branch, then records the
-  tree in the git directory. It is the only way to a push: `/suwagent:ship` runs it for an agent, a person runs it by hand.
+  tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
 - `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no
   ship record, and always refuses `--no-verify` on `git push` or `git commit`.

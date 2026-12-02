@@ -1,0 +1,14 @@
+{
+    "name": "suwgate",
+    "description": "suwgate for Claude Code: drive the quality gate and read what it knows about a repository.",
+    "owner": {
+        "name": "Piotr Gugnowski"
+    },
+    "plugins": [
+        {
+            "name": "suwgate",
+            "source": "./claude-plugin",
+            "description": "Drive the suwgate CLI from Claude Code: the main skill lists every command, insights answers questions about a repository from suwgate dashboard --json, and the dashboard, dashboard-open, doctor and update skills do one thing each."
+        }
+    ]
+}

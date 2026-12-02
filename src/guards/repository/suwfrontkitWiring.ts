@@ -41,6 +41,7 @@ export const suwfrontkitWiring: Guard = {
     id: "suwfrontkit-wiring",
     description: `A web app (an index.html with a module script) that depends on ${KIT} loads ${THEME} from its main module or a stylesheet that module imports`,
     profiles: PROFILES,
+    set: "stack",
     check(context) {
         const directories = [
             ...new Set(

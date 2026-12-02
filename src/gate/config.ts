@@ -4,7 +4,16 @@ import path from "node:path";
 import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js";
 import { isNode, LineCounter, parseDocument, type Document } from "yaml";
 
-import { PROFILES, type DotnetGuard, type Guard, type GuardException, type Profile, type Step } from "./contract.ts";
+import {
+    HOLDOUT_STEP,
+    PROFILES,
+    type DotnetGuard,
+    type Guard,
+    type GuardException,
+    type Holdout,
+    type Profile,
+    type Step,
+} from "./contract.ts";
 
 export const CONFIG_FILE = "suwgate.yml";
 
@@ -47,6 +56,8 @@ interface ConfiguredStep extends Environment {
 export interface Config {
     profiles: Profile[];
     directories: Partial<Record<Profile, string>>;
+    guardSets?: string[];
+    holdout?: Holdout;
     add: AddedStep[];
     skip: SkippedStep[];
     configure: Record<string, ConfiguredStep>;
@@ -60,6 +71,8 @@ export interface Config {
 interface RawConfig {
     profiles: Profile[];
     directories?: Partial<Record<Profile, string>>;
+    guardSets?: string[];
+    holdout?: Holdout;
     steps?: { add?: AddedStep[]; skip?: SkippedStep[]; configure?: Record<string, ConfiguredStep> };
     guards?: { skip?: SkippedGuard[] };
     env?: Environment["env"];
@@ -73,6 +86,7 @@ export interface Catalog {
     guards: readonly Guard[];
     dotnetGuards: readonly DotnetGuard[];
     stepsFor(profiles: readonly Profile[]): readonly Step[];
+    holdoutStep?(holdout: Holdout): Step;
 }
 
 export type Loaded = { config: Config } | { problems: string[] };
@@ -114,7 +128,12 @@ function describe(error: ErrorObject): string {
         case "required": {
             const missing = String(params["missingProperty"]);
             const what = parts[0] === "exceptions" ? "exception" : parts[0] === "guards" ? "skipped guard" : "skipped step";
-            const fix = missing === "reason" ? `: every ${what} says why (reason: <why>)` : "";
+            const fix =
+                missing === "reason"
+                    ? `: every ${what} says why (reason: <why>)`
+                    : parts[0] === "holdout" && missing === "run"
+                      ? ": give the bash command that runs the scenarios and writes a JUnit XML report to $SUWGATE_HOLDOUT_REPORT (run: <command>)"
+                      : "";
             return `${where} has no "${missing}"${fix}`;
         }
         case "additionalProperties":
@@ -136,6 +155,27 @@ function relevant(errors: readonly ErrorObject[]): ErrorObject[] {
     return errors.filter(
         (error) => error.keyword !== "if" && !(error.keyword === "enum" && errors.some((other) => other.keyword === "propertyNames")),
     );
+}
+
+export function takesGuard(config: Pick<Config, "guardSets">, guard: Pick<Guard, "set">): boolean {
+    return guard.set === undefined || config.guardSets === undefined || config.guardSets.includes(guard.set);
+}
+
+function knownSets(catalog: Catalog): string[] {
+    return [...new Set(catalog.guards.flatMap((guard) => (guard.set === undefined ? [] : [guard.set])))];
+}
+
+function untakenSet(raw: RawConfig, catalog: Catalog, id: string, what: string): string | null {
+    const set = catalog.guards.find((guard) => guard.id === id)?.set;
+    if (set === undefined || raw.guardSets === undefined || raw.guardSets.includes(set)) return null;
+    return `"${id}" is a guard of the set "${set}", which this repository does not take: delete the ${what}, or add "${set}" to guardSets`;
+}
+
+function checkGuardSets(raw: RawConfig, catalog: Catalog, problem: (parts: (string | number)[], text: string) => void): void {
+    const known = knownSets(catalog);
+    (raw.guardSets ?? []).forEach((set, index) => {
+        if (!known.includes(set)) problem(["guardSets", index], `no guard set "${set}": the sets are ${known.join(", ")}`);
+    });
 }
 
 function guardProfile(id: string, guards: readonly Guard[]): readonly Profile[] | "every" | "dotnet-guard" | null {
@@ -168,9 +208,36 @@ function checkExceptions(raw: RawConfig, catalog: Catalog, problem: (parts: (str
                 `"${exception.guard}" runs only for ${profiles.join(", ")}, which this repository does not have: delete the exception`,
             );
         }
+        const untaken = untakenSet(raw, catalog, exception.guard, "exception");
+        if (untaken !== null) problem(where, untaken);
         const key = `${exception.guard}\u0000${exception.target}\u0000${exception.message ?? ""}`;
         if (seen.has(key)) problem(where, `the same exception (${exception.guard}, ${exception.target}) is listed twice: keep one`);
         seen.add(key);
+    });
+}
+
+function checkHoldout(raw: RawConfig, catalog: Catalog, problem: (parts: (string | number)[], text: string) => void): void {
+    if (raw.holdout === undefined) return;
+    const known = catalog.stepsFor(raw.profiles).map((step) => step.id);
+    const added = (raw.steps?.add ?? []).map((step) => step.name);
+    (raw.holdout.after ?? []).forEach((after, at) => {
+        if (!known.includes(after) && !added.includes(after)) {
+            problem(["holdout", "after", at], `no step "${after}": the steps are ${[...known, ...added].join(", ")}`);
+        }
+    });
+    added.forEach((name, index) => {
+        if (name === HOLDOUT_STEP)
+            problem(
+                ["steps", "add", index, "name"],
+                `"${HOLDOUT_STEP}" is the step of the holdout key: pick another name, or delete the holdout key`,
+            );
+    });
+    (raw.steps?.skip ?? []).forEach((skipped, index) => {
+        if (skipped.step === HOLDOUT_STEP)
+            problem(
+                ["steps", "skip", index, "step"],
+                `"${HOLDOUT_STEP}" is the step of the holdout key, not of a profile: delete the holdout key to run no holdout scenarios`,
+            );
     });
 }
 
@@ -244,6 +311,7 @@ function circle(raw: RawConfig, catalog: Catalog): string[] | null {
         waits.set(step.id, [...(step.after ?? []), ...(step.orderAfter ?? []), ...(raw.steps?.configure?.[step.id]?.after ?? [])]);
     }
     for (const step of raw.steps?.add ?? []) waits.set(step.name, step.after ?? []);
+    if (raw.holdout !== undefined) waits.set(HOLDOUT_STEP, raw.holdout.after ?? []);
     const done = new Set<string>();
     const visit = (id: string, path: readonly string[]): string[] | null => {
         if (path.includes(id)) return [...path.slice(path.indexOf(id)), id];
@@ -279,6 +347,8 @@ function checkSkippedGuards(raw: RawConfig, catalog: Catalog, problem: (parts: (
         } else if (profiles !== "every" && !profiles.some((profile) => raw.profiles.includes(profile))) {
             problem(where, `"${entry.guard}" runs only for ${profiles.join(", ")}, which this repository does not have: delete the entry`);
         }
+        const untaken = untakenSet(raw, catalog, entry.guard, "entry");
+        if (untaken !== null) problem(where, untaken);
         if (skipped.indexOf(entry.guard) !== index) problem(where, `"${entry.guard}" is skipped twice: keep one entry`);
     });
     (raw.exceptions ?? []).forEach((exception, index) => {
@@ -345,8 +415,10 @@ export function parseConfig(text: string, catalog: Catalog): Loaded {
         problems.push(`${locate(document, lineCounter, parts)}: ${shownPath(parts)}: ${text}`);
     };
     checkDirectories(data, problem);
+    checkGuardSets(data, catalog, problem);
     checkExceptions(data, catalog, problem);
     checkSteps(data, catalog, problem);
+    checkHoldout(data, catalog, problem);
     checkSkippedGuards(data, catalog, problem);
     checkSettings(data, catalog, problem);
     checkConfigure(data, catalog, problem);
@@ -360,6 +432,8 @@ export function parseConfig(text: string, catalog: Catalog): Loaded {
         config: {
             profiles: PROFILES.filter((profile) => data.profiles.includes(profile)),
             directories: data.directories ?? {},
+            ...(data.guardSets === undefined ? {} : { guardSets: data.guardSets }),
+            ...(data.holdout === undefined ? {} : { holdout: data.holdout }),
             add: data.steps?.add ?? [],
             skip: data.steps?.skip ?? [],
             configure: data.steps?.configure ?? {},

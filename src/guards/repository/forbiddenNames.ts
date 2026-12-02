@@ -61,6 +61,7 @@ export const forbiddenNames: Guard = {
     description:
         "No folder, project or file is named by a vague word (utils, helpers, common), and no folder or project by the kind of thing it holds (services, components), instead of what it is",
     profiles: "every",
+    set: "stack",
     settingsSchema: { type: "object", additionalProperties: false, properties: { words: stringList, ignore: stringList } },
     check(context) {
         const settings = (context.settings ?? {}) as Settings;

@@ -4,9 +4,16 @@ import path from "node:path";
 import { CONFIG_FILE, type Config } from "./config.ts";
 import type { Finding, Guard, GuardException } from "./contract.ts";
 
+export interface GuardTally {
+    ran: string[];
+    failed: Record<string, number>;
+    excepted: Record<string, number>;
+}
+
 interface GuardsSummary {
     passed: boolean;
     log: string;
+    tally: GuardTally;
 }
 
 interface GuardsInput {
@@ -54,6 +61,10 @@ export async function runGuards(input: GuardsInput): Promise<GuardsSummary> {
     const lines: string[] = [];
     let excepted = 0;
     let failed = false;
+    const tally: GuardTally = { ran: input.guards.map((guard) => guard.id), failed: {}, excepted: {} };
+    const count = (counts: Record<string, number>, id: string) => {
+        counts[id] = (counts[id] ?? 0) + 1;
+    };
     for (const guard of input.guards) {
         const own = input.config.exceptions.filter((exception) => exception.guard === guard.id);
         const merged = own.filter((exception) => (input.merged ?? []).some((done) => sameException(done, exception)));
@@ -64,8 +75,10 @@ export async function runGuards(input: GuardsInput): Promise<GuardsSummary> {
             if (exception === undefined) {
                 lines.push(shown(guard, finding));
                 failed = true;
+                count(tally.failed, guard.id);
             } else {
                 used.add(exception);
+                count(tally.excepted, guard.id);
             }
         }
         excepted += used.size;
@@ -74,6 +87,7 @@ export async function runGuards(input: GuardsInput): Promise<GuardsSummary> {
                 `${guard.id}: ${stale.target}: the exception in ${CONFIG_FILE}${stale.message === undefined ? "" : ` (message: ${stale.message})`} matches nothing any more: delete it`,
             );
             failed = true;
+            count(tally.failed, guard.id);
         }
         for (const done of merged) {
             lines.push(
@@ -87,5 +101,5 @@ export async function runGuards(input: GuardsInput): Promise<GuardsSummary> {
         );
     }
     const header = `${input.guards.length} guard${input.guards.length === 1 ? "" : "s"}, ${excepted} findings excepted in ${CONFIG_FILE}`;
-    return { passed: !failed, log: [header, ...lines].join("\n") };
+    return { passed: !failed, log: [header, ...lines].join("\n"), tally };
 }

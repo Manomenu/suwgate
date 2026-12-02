@@ -1,5 +1,19 @@
 # @maniumek/suwgate
 
+## 0.17.0
+
+### Minor Changes
+
+- Guard sets, the run history, `suwgate doctor` and holdout scenarios.
+  
+  - `guardSets` in `suwgate.yml` names the sets of guards a repository takes. The guards of no set always run; the owner's stack rules form the set `stack`. An absent key takes every set, so nothing changes for a repository that does not set it.
+  - Every run of `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook is recorded in `suwgate-runs.jsonl` in the git common directory, and `suwgate stats [--days <n>] [--json]` shows what the gate caught and how long it took.
+  - `suwgate doctor` checks through `gh` that the main branch takes only a pull request whose gate passed in CI. It is read-only and never part of the gate.
+  - The key `holdout` in `suwgate.yml` adds the step `holdout` to the full gate: end-to-end scenarios kept outside the repository, found through `SUWGATE_HOLDOUT`, reporting JUnit XML to `SUWGATE_HOLDOUT_REPORT`; a red step names only the failed scenarios. `gate.yml` takes the inputs `holdout-repository` and `holdout-ref` and the optional secret `holdout-token`.
+  - `suwgate dashboard [--days <n>] [--out <path>]` writes one self-contained, read-only HTML page with the whole method of the repository (the wall, runs, what broke and where, what the repository has, the acceptance criteria with their tests, the installed suwagent, the last cleaning) and prints its path; `suwgate garden-ran <kind>=<count> ...` records a cleaning run for it. The page is `suwgate-dashboard.html` in the git common directory, so nothing is committed. `suwgate dashboard --serve [--port <n>]` serves it live at `http://127.0.0.1:<port>/` (local only, follows new runs, cleaning traces and configuration changes within seconds, asks GitHub for the wall at most every 5 minutes) until interrupted. `suwgate dashboard --json` prints the same data as one JSON object. `suwgate context` prints a short plain-text map for an agent (how work reaches a pull request, version, unwired hooks, the last run on the branch), from local data only, and the plugin's one SessionStart hook injects it into every session. `suwgate doctor` prints and exits as before.
+  - The Claude Code plugin `suwgate` is installed from this repository (`/plugin marketplace add Manomenu/suwgate`, then `/plugin install suwgate@suwgate`; the README has the whole instruction, auto-update included). Its skills: `suwgate` (every command and the rules for an agent), `insights`, `dashboard`, `dashboard-open`, `doctor`, `ship`, `garden` and `update`, and the agents `shipper` and `simplifier`, each with its own context; the review and the PR proof of `/suwgate:ship` are the skills of the suwagent plugin, which the plugin assumes. `/suwgate:ship` and `/suwgate:garden` replace the ones of the suwagent plugin, so the messages of the pre-push and guard-pr hooks name `/suwgate:ship`.
+  - `AGENTS.shared.md` has new lines about `suwgate stats`, `suwgate doctor`, holdout scenarios and `guardSets`: run `suwgate agents-shared` after upgrading and commit the copy.
+
 ## 0.16.0
 
 ### Minor Changes

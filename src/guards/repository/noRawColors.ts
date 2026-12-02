@@ -14,6 +14,7 @@ export const noRawColors: Guard = {
     description:
         "Components use the theme's tokens, never a colour value of their own; it reads the src/ folder of a web app, and the folders settings name, but not the tests",
     profiles: ["web", "library"],
+    set: "stack",
     settingsSchema: {
         type: "object",
         additionalProperties: false,

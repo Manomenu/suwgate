@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 
 import type { Environment } from "./config.ts";
+import type { GuardTally } from "./guardsStep.ts";
 import type { Outcome, PlannedStep } from "./plan.ts";
 
 const KILL_GRACE_MS = 10_000;
@@ -12,6 +13,8 @@ export interface StepResult {
     status: Status;
     seconds: number;
     log: string;
+    elapsed?: number;
+    guards?: GuardTally;
 }
 
 function killGroup(pid: number | undefined, signal: NodeJS.Signals): void {
@@ -93,12 +96,15 @@ export async function runSteps(steps: readonly PlannedStep[], env: NodeJS.Proces
             const outcome =
                 step.command !== undefined
                     ? await runCommand(step.command, limit, stepEnv(env, step.environment))
-                    : await (step.inline ?? (() => Promise.resolve({ passed: true, log: "" })))();
+                    : await (step.inline ?? (() => Promise.resolve<Outcome>({ passed: true, log: "" })))();
+            const elapsed = (performance.now() - began) / 1000;
             return {
                 step,
                 status: outcome.passed ? "pass" : "fail",
-                seconds: Math.round((performance.now() - began) / 1000),
+                seconds: Math.round(elapsed),
+                elapsed,
                 log: outcome.log,
+                ...(outcome.guards === undefined ? {} : { guards: outcome.guards }),
             };
         })();
         running.set(step.id, result);

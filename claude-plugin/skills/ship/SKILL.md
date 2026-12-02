@@ -1,0 +1,122 @@
+---
+name: ship
+description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. It simplifies the change, runs `suwgate ship` (the quick gate and the changed e2e tests, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, has a separate subagent simplify and review the diff when the size of the change calls for it, and writes the PR proof page with before/after recordings (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
+when_to_use: The change is built and committed on its feature branch; or a push or `gh pr create` was refused for a missing ship record; or the user says "ship", "shipuj", "wypchnij", "zrób PR".
+argument-hint: "[the owner's own words about this ship, e.g. without review, bez upraszczania; empty: the current branch, the size rule decides]"
+context: fork
+agent: suwgate:shipper
+---
+
+# Ship
+
+The user's whole process is a prompt that ends in a pull request or in a page. Ship is the
+part between "the code is written" and "the pull request is ready to approve", and the user
+never watches it: not the tests, not CI.
+
+You run in a fork: you do not see the conversation. Everything comes from the repository:
+the branch, its diff against `master`, the living specs in `docs/visual/spec/`, the
+snapshots of the `visual` step, `AGENTS.md`.
+
+## Size of the change, computed first
+
+Before anything else, compute the size from the diff against the merge-base with `master`. It decides
+whether steps 3 (simplify) and 7 (review) run. The gate does not depend on it: `suwgate ship` and the
+full gate in CI always run.
+
+| Size    | When                                                                                                                                                                                       | Simplify | Review                                                                      |
+| :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------- | :-------------------------------------------------------------------------- |
+| small   | only documentation or configuration files changed, or at most 50 changed lines of code, and no spec in `docs/visual/spec/` added or edited, and nothing on the always-careful list touched | skipped  | skipped                                                                     |
+| normal  | a spec added or edited (a new feature or a behaviour change), or more than 50 changed lines of code                                                                                        | runs     | runs                                                                        |
+| careful | the change touches the always-careful list: login and permissions, payments, data migrations, code without characterization tests, and what the project's `AGENTS.md` adds under Review    | runs     | runs, and the hand-back tells the owner to read the diff of the named files |
+
+Careful wins over normal, and normal over small.
+
+How to count, so that two runs give the same answer: take `git diff --numstat <merge-base>...HEAD` and add the
+added and the removed lines of every file that is code. Leave out test files (by the repository's test naming),
+lock files, generated files (the `generated` list of the hooks settings in `suwgate.yml` when there is one) and
+snapshots. Documentation is `*.md` and everything under `docs/`; configuration is a file with no code extension
+of the repository's languages. 50 is a starting threshold: the owner changes it by saying so in the request;
+there is no setting for it in `suwgate.yml`.
+
+The owner overrides in the words of the request, which reach you only as the arguments of this skill (the conversation that starts ship passes the owner's words on unchanged): "without review" or "bez review", "with review" or "z review",
+"without simplify" or "bez upraszczania", "with simplify". An override can add a phase to any size and can
+remove one from a small or a normal change. It can not remove the review from a careful change: say so in one
+line and run it.
+
+The hand-back always carries one line with the size, the numbers, and which phases ran or were skipped and why,
+for example `small change (12 lines of code, no spec): no simplify, no review`. A skipped phase is never silent.
+The PR proof follows the kind of change (step 2), whatever the size.
+
+## The suwagent plugin is required for the review and the PR proof
+
+This skill assumes the suwagent plugin, which writes the review page (`/suwagent:agent-review`) and the PR proof
+(`/suwagent:pr-proof`). Check at the start, before step 3, that it is installed: `claude plugin list` shows
+`suwagent@...`. When it is not, and the size calls for a review or the kind calls for a PR proof, stop before
+pushing, change nothing, and say in one message: suwagent is required for the review and the PR proof; install it
+with `/plugin marketplace add Manomenu/suwalski-agent-plugin` and `/plugin install suwagent@suwalski-agent-plugin`;
+for a normal change the owner may instead say "ship without review" (never for a careful one). A small change that
+needs neither goes through without suwagent.
+
+## Steps
+
+1. **Check the start.** On a feature branch, never `master`; the work is committed. If the tree
+   is dirty, commit what belongs to the change with the project's commit convention
+   (`CLAUDE.local.md` or `AGENTS.md` say how); if it is unclear what belongs, stop and report.
+2. **Kind of change**, read from the diff against the merge-base with `master`:
+
+    | The diff                                          | Kind                                           | PR proof                            |
+    | :------------------------------------------------ | :--------------------------------------------- | :---------------------------------- |
+    | a spec in `docs/visual/spec/` added               | new feature                                    | after only                          |
+    | a spec edited                                     | behaviour                                      | one scenario, before and after      |
+    | snapshots of the `visual` step changed, specs not | UI                                             | screenshots and video, before/after |
+    | neither                                           | refactor, optimisation, performance, stability | none: "behaviour unchanged"         |
+
+    Code that visibly changes behaviour while no spec changed is a contradiction: stop and
+    report it, with the files, instead of shipping.
+
+3. **Simplify**, when the size says so. Start the agent `suwgate:simplifier`, a subagent with a clean context. Give it
+   the repository, the branch and the diff range against the merge-base with `master`. Its brief
+   (in its own file): make the change simpler without changing its behaviour; it may read any code
+   around the change (callers, existing helpers that could replace new code) but edits only
+   what the diff touches; remove what the change made unused; no new features, no unrelated
+   refactors. It commits its result as its own commit when it changed something, and never pushes.
+4. **`suwgate ship`.** A package released with changesets carries its new version: when
+   `.changeset/` holds a changeset, run `pnpm changeset version` and commit, so the merge
+   publishes with no second pull request. Then run `suwgate ship`. Red: fix it, rerun only the failed step with
+   `suwgate step <id>`, then `suwgate ship` again. Green writes the ship record; only then
+   push. `suwgate check` is for CI, not for you (the rules for an agent in the `suwgate` skill).
+5. **Push and open the pull request** with the repository's tools (`gh pr create` or what
+   `AGENTS.md` names). Every new commit needs `suwgate ship` again before the next push.
+6. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
+   failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
+   The same failure twice after a real fix: stop and report with the log lines.
+7. **Review**, when the size says so: run `/suwagent:agent-review` on the branch. It starts suwagent's own
+   read-only reviewer in a clean context and writes the review page. A blocker or should-fix finding:
+   fix it and go back to step 4. Keep the page's guard candidates (finding and guard) for the hand-back.
+8. **PR proof.** The recordings are where this repository's CI puts them, which only this skill knows, so hand
+   them over before calling the proof skill:
+    1. The "after" recordings are the `proof-media` artifact of the green CI run of the pull request that step 6
+       just waited for (you know its run id).
+    2. The "before" recordings are the `proof-media` artifact of the run that stamped the tree of the head of
+       `master`: `gh api repos/{owner}/{repo}/commits/<sha>/statuses` lists the statuses of that commit, the one
+       with the context ci/tree and the state `success` whose description is the tree has the run in its
+       target URL (when the commit has none, the same on the head of the pull request that was merged into it).
+       A test that is new in this pull request has no "before".
+    3. Download both into a scratch folder outside the repository:
+       `gh run download <id> -n proof-media -D <folder>/after` and `gh run download <id> -n proof-media -D <folder>/before`.
+       Then run `/suwagent:pr-proof` with the pull request number, the kind from step 2 and the folders in the request:
+       "the recordings are in <folder>/after and <folder>/before". When a run has no `proof-media` artifact (no
+       end-to-end test recorded anything), say so in the request instead of naming a folder; the proof skill then
+       follows its own rule for a screen without a recording. A refactor gets no page:
+       add "Behaviour unchanged: <kind>, CI green" to the pull request description instead.
+9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
+   change, what simplify removed, the review's guard candidates (finding · guard, or "none"), and
+   anything that waits on the user. Do not merge: the user approves the pull request.
+
+## Stop and report instead of guessing
+
+- a secret, an account or a permission is missing (`gh` not logged in, no CI access);
+- the kind of change contradicts the specs (step 2);
+- the same CI failure comes back after a real fix;
+- the change needs a decision about what to build: hand back a page (a spec delta or an
+  explanation) instead of a pull request.

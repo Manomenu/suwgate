@@ -53,6 +53,7 @@ export const appsettingsBound: Guard = {
     description:
         "Every section of appsettings*.json is read by the code (an options class bound to it, by a string or a const string), so no setting is dead",
     profiles: ["dotnet"],
+    set: "stack",
     check(context) {
         const read = sectionsRead(dotnetFiles(context, CSHARP).map((file) => context.read(file)));
         const problems: Finding[] = [];

@@ -36,5 +36,6 @@ export const noInPlaceSwitches: Guard = {
     description:
         "No source file switches the type checker, a lint rule or an analyzer off in place (@ts-ignore, @ts-nocheck, eslint-disable, an eslint config comment, #pragma warning disable)",
     profiles: ["web", "library", "dotnet"],
+    set: "stack",
     check: (context) => context.files.filter(isScanned).flatMap((file) => switchesIn(file, context.read(file))),
 };

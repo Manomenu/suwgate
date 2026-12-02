@@ -36,6 +36,7 @@ export interface Guard {
     id: string;
     description: string;
     profiles: readonly Profile[] | "every";
+    set?: string;
     quick?: boolean;
     settingsSchema?: object;
     check(context: GuardContext): readonly Finding[] | Promise<readonly Finding[]>;
@@ -51,6 +52,14 @@ export interface StepContext {
     skippedGuards: readonly string[];
     settings: Readonly<Record<string, unknown>>;
     changed(): readonly string[];
+}
+
+export const HOLDOUT_STEP = "holdout";
+
+export interface Holdout {
+    run: string;
+    after?: string[];
+    limitSeconds?: number;
 }
 
 export interface Skip {

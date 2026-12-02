@@ -3,11 +3,11 @@
 A repository calls these workflows instead of copying a `ci.yml`, so a pinned action, a tool version or a checksum changes in one place.
 They are `workflow_call` workflows in `.github/workflows/` of this repository.
 
-| Workflow            | Does                                                                                                                                                                                                                                                                                                                                               | Inputs                                                                                                                                                 |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `gate.yml`          | `proof` (has this push's tree already passed?), then the gate: checkout, pnpm, Node, .NET when there is a `global.json`, the browser, gitleaks and shellcheck (and oasdiff when an `openapi.json` is tracked) with checksums, `suwgate check`; the stack smoke test when asked; `stamp`; on failure keeps `gate-failure`, on success `proof-media` | `runs-on`, `command`, `node-version`, `working-directory`, `browser`, `smoke`, `smoke-env`, `consumer`, `consumer-ref`, `package`, `failure-artifacts` |
-| `release-npm.yml`   | changesets: select the mode, build and pack the version a merge moved (or, for changesets left unversioned, open the "Version Packages" pull request); outputs `mode` and `pack-dir-artifact-id`                                                                                                                                                   | `runs-on`, `node-version`, `build-command`; secret `release-app-private-key`                                                                           |
-| `release-nuget.yml` | checkout with the full history and tags, `dotnet pack` in Release with the SDK of `global.json`, keeps the packages as the artifact `nupkg`                                                                                                                                                                                                        | `runs-on`, `pack-target`                                                                                                                               |
+| Workflow            | Does                                                                                                                                                                                                                                                                                                                                               | Inputs                                                                                                                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gate.yml`          | `proof` (has this push's tree already passed?), then the gate: checkout, pnpm, Node, .NET when there is a `global.json`, the browser, gitleaks and shellcheck (and oasdiff when an `openapi.json` is tracked) with checksums, `suwgate check`; the stack smoke test when asked; `stamp`; on failure keeps `gate-failure`, on success `proof-media` | `runs-on`, `command`, `node-version`, `working-directory`, `browser`, `smoke`, `smoke-env`, `consumer`, `consumer-ref`, `package`, `failure-artifacts`, `holdout-repository`, `holdout-ref`; secret `holdout-token` |
+| `release-npm.yml`   | changesets: select the mode, build and pack the version a merge moved (or, for changesets left unversioned, open the "Version Packages" pull request); outputs `mode` and `pack-dir-artifact-id`                                                                                                                                                   | `runs-on`, `node-version`, `build-command`; secret `release-app-private-key`                                                                                                                                        |
+| `release-nuget.yml` | checkout with the full history and tags, `dotnet pack` in Release with the SDK of `global.json`, keeps the packages as the artifact `nupkg`                                                                                                                                                                                                        | `runs-on`, `pack-target`                                                                                                                                                                                            |
 
 Inputs exist only for what differs between repositories and cannot be read from the repository. Everything else (timeouts, action
 pins, tool versions) is fixed here. `gate.yml` derives the rest: the runner is `runs-on`, else the caller's repository variable
@@ -17,6 +17,10 @@ pins, tool versions) is fixed here. `gate.yml` derives the rest: the runner is `
 where a repository has its own script).
 
 `gate.yml` outputs `proven`: `true` when the push's tree had already passed and the gate was skipped.
+
+The main branch of a repository that calls `gate.yml` must require the gate's check (the caller's job name, then `/ gate`, e.g. `gate / gate`)
+in a ruleset or branch protection that also requires a pull request and blocks force pushes and deletion: the local hooks can be walked around, this
+cannot. `suwgate doctor` verifies it with `gh` and says where to set what is missing ([usage.md](usage.md#is-the-wall-up-suwgate-doctor)).
 
 ## The consumer test: a package proven in a real app before it is released
 
@@ -59,6 +63,38 @@ cannot adopt a version that is not released yet. So the consumer adopts it first
 version pin still the old one), and the kit's pull request sets `consumer-ref: <that branch>` on its consumer job. The consumer test
 then proves the new package against the adapted app, the release goes out, the consumer's branch bumps the version and merges, and
 the kit's next pull request drops `consumer-ref`. Never drop the consumer job from the release's `needs` instead.
+
+## Holdout scenarios: tests the agent cannot see
+
+A repository whose `suwgate.yml` has a `holdout` key ([usage.md](usage.md#holdout-scenarios-tests-the-agent-cannot-see-or-edit)) keeps
+its scenarios in a second repository and passes it to `gate.yml`:
+
+- `holdout-repository` (`owner/name`) and `holdout-ref` (a branch, tag or commit; empty is the default branch);
+- the secret `holdout-token`, optional: a token that can read that repository, e.g. a fine-grained personal access token with read
+  access to the contents of that one repository. Without it the workflow's own token is used, which reads only the calling repository,
+  so a private holdout repository needs it.
+
+```yaml
+jobs:
+    gate:
+        permissions:
+            contents: read
+            statuses: write
+            pull-requests: read
+        uses: Manomenu/suwgate/.github/workflows/gate.yml@<sha>
+        with:
+            browser: chromium
+            holdout-repository: Manomenu/myapp-holdout
+        secrets:
+            holdout-token: ${{ secrets.HOLDOUT_TOKEN }}
+```
+
+The gate job checks the scenarios out with `actions/checkout` (`persist-credentials: false`) and moves them to
+`$RUNNER_TEMP/suwgate-holdout`, outside the workspace, then exports `SUWGATE_HOLDOUT` for the gate. The move exists because
+`actions/checkout` refuses a `path` that is not under the workspace; the scenarios are gone from the workspace before any guard looks
+at it. A call without `holdout-repository` leaves `SUWGATE_HOLDOUT` unset, and the `holdout` step is SKIP, which fails in CI. The
+inputs are ignored with `consumer`. Keep the token out of the product repository's reach: the agent never edits workflows, and only
+the gate job sees the secret.
 
 ## Full history for the gate
 

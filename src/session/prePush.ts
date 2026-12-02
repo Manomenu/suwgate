@@ -14,7 +14,7 @@ export function prePush(input: string, root: string): PrePushVerdict {
         if (localRef === undefined || localSha === undefined || !localRef.startsWith("refs/heads/") || NO_COMMIT.test(localSha)) continue;
         if (!hasShipRecord(root, treeOf(root, localSha))) {
             refused.push(
-                `pre-push: ${localRef} has no ship record for its tree: run /suwagent:ship (an agent) or \`suwgate ship\`, then push again; push refused`,
+                `pre-push: ${localRef} has no ship record for its tree: run /suwgate:ship (an agent) or \`suwgate ship\`, then push again; push refused`,
             );
         }
     }

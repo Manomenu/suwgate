@@ -13,7 +13,7 @@ export interface GuardPrVerdict {
 }
 
 const NO_RECORD =
-    "No ship record for this commit: run /suwagent:ship first; it simplifies, checks the changed tests, then pushes and opens the pull request.";
+    "No ship record for this commit: run /suwgate:ship first; it simplifies, checks the changed tests, then pushes and opens the pull request.";
 
 interface BashCall {
     command: string;
@@ -47,7 +47,7 @@ function pattern(words: string): RegExp {
     return new RegExp(`(?<![\\w-])${escaped.join("\\s+")}(?![\\w-])`);
 }
 
-const SKIPPING = "An agent never skips git hooks: drop --no-verify. A push needs a ship record: run /suwagent:ship, which pushes for you.";
+const SKIPPING = "An agent never skips git hooks: drop --no-verify. A push needs a ship record: run /suwgate:ship, which pushes for you.";
 
 export function guardPr(input: string, root: string, prCommands: readonly string[]): GuardPrVerdict {
     const call = callOf(input, root);

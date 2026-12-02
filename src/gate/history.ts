@@ -1,0 +1,98 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+export const HISTORY_FILE = "suwgate-runs.jsonl";
+const MAX_HISTORY_BYTES = 5 * 1024 * 1024;
+
+export type RunMode = "quick" | "full" | "ship";
+export type RunSource = "cli" | "stop" | "pre-commit";
+
+interface StepRecord {
+    id: string;
+    verdict: "pass" | "fail" | "skip";
+    seconds: number;
+}
+
+export interface RunRecord {
+    at: string;
+    mode: RunMode;
+    source: RunSource;
+    branch: string;
+    verdict: "green" | "red";
+    seconds: number;
+    overBudget: boolean;
+    steps: StepRecord[];
+    ran: string[];
+    guards: Record<string, number>;
+    excepted: Record<string, number>;
+    ci: boolean;
+}
+
+function git(root: string, args: readonly string[]): string {
+    try {
+        return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch {
+        return "";
+    }
+}
+
+export function inCommonDir(root: string, file: string): string | null {
+    const common = git(root, ["rev-parse", "--git-common-dir"]);
+    return common === "" ? null : path.join(path.resolve(root, common), file);
+}
+
+export function historyFile(root: string): string | null {
+    return inCommonDir(root, HISTORY_FILE);
+}
+
+export function branchOf(root: string): string {
+    return git(root, ["symbolic-ref", "-q", "--short", "HEAD"]) || "HEAD";
+}
+
+function dropOldestHalf(file: string): void {
+    const lines = readFileSync(file, "utf8")
+        .split("\n")
+        .filter((line) => line !== "");
+    writeFileSync(
+        file,
+        lines
+            .slice(Math.ceil(lines.length / 2))
+            .map((line) => `${line}\n`)
+            .join(""),
+    );
+}
+
+export function recordRun(root: string, record: RunRecord, maxBytes: number = MAX_HISTORY_BYTES): void {
+    try {
+        const file = historyFile(root);
+        if (file === null) return;
+        try {
+            if (statSync(file).size > maxBytes) dropOldestHalf(file);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
+        appendFileSync(file, `${JSON.stringify(record)}\n`);
+    } catch {
+        return;
+    }
+}
+
+export function readRuns(root: string): RunRecord[] {
+    const file = historyFile(root);
+    if (file === null) return [];
+    let text: string;
+    try {
+        text = readFileSync(file, "utf8");
+    } catch {
+        return [];
+    }
+    return text.split("\n").flatMap((line) => {
+        try {
+            const parsed: unknown = JSON.parse(line);
+            return typeof parsed === "object" && parsed !== null && "at" in parsed ? [parsed as RunRecord] : [];
+        } catch {
+            return [];
+        }
+    });
+}

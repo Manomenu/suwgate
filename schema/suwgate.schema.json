@@ -23,6 +23,32 @@
                 "^": { "$ref": "#/$defs/relativePath" }
             }
         },
+        "guardSets": {
+            "description": "The sets of guards this repository takes; the guards of no set always run. Absent: every set. []: only the guards of no set. Known sets: stack (the owner's stack rules: libraries, naming, layout, style, the kits).",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/id" }
+        },
+        "holdout": {
+            "description": "Holdout scenarios: end-to-end tests kept outside this repository, run only in CI (the step holdout, never in the quick gate or ship). CI checks them out and names the directory in SUWGATE_HOLDOUT; without it the step is skipped, which fails in CI. The command runs there with $SUWGATE_HOLDOUT and must write a JUnit XML report to $SUWGATE_HOLDOUT_REPORT. The gate shows only the names of the failed scenarios, never the command's output.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run"],
+            "properties": {
+                "run": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A bash command, run in the repository root, that runs the scenarios in $SUWGATE_HOLDOUT and writes a JUnit XML report to $SUWGATE_HOLDOUT_REPORT."
+                },
+                "after": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "$ref": "#/$defs/id" },
+                    "description": "Steps that must finish first (e.g. the build the scenarios run against)."
+                },
+                "limitSeconds": { "type": "integer", "minimum": 1, "description": "The step is killed above this (default 600)." }
+            }
+        },
         "quick": {
             "description": "The quick gate (suwgate check --quick).",
             "type": "object",

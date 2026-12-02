@@ -27,4 +27,24 @@ describe("the registry of guards", () => {
                 .map((guard) => guard.id),
         ).toEqual([]);
     });
+
+    it("puts a guard in no set or in the stack set, the one set there is", () => {
+        expect(guards.filter((guard) => guard.set !== undefined && guard.set !== "stack").map((guard) => guard.id)).toEqual([]);
+    });
+
+    it("keeps the guards that keep the gate honest in no set", () => {
+        const mechanism = [
+            "agents-shared",
+            "agents-file",
+            "hooks",
+            "required-files",
+            "config-contents",
+            "docs-paths",
+            "criteria-kinds",
+            "migrations-unchanged",
+            "test-timing",
+        ];
+
+        expect(guards.filter((guard) => mechanism.includes(guard.id) && guard.set !== undefined).map((guard) => guard.id)).toEqual([]);
+    });
 });

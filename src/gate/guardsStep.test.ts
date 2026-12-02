@@ -49,7 +49,7 @@ describe("the guards step", () => {
             ]),
         });
 
-        expect(summary).toEqual({ passed: true, log: "1 guard, 2 findings excepted in suwgate.yml" });
+        expect(summary).toMatchObject({ passed: true, log: "1 guard, 2 findings excepted in suwgate.yml" });
     });
 
     it("fails on an exception that no longer matches anything", async () => {
@@ -101,7 +101,7 @@ describe("the guards step", () => {
         const again = await runGuards({ root: "/", guards: [interfaces], files: [], config: config([once]), merged: [once] });
         const onItsBranch = await runGuards({ root: "/", guards: [{ ...interfaces, check: () => [] }], files: [], config: config([once]) });
 
-        expect(merged).toEqual({
+        expect(merged).toMatchObject({
             passed: true,
             log: "1 guard, 0 findings excepted in suwgate.yml\ntwo-implementations: Sdk.IClock: the one-time exception is on master now and excepts nothing: delete it from suwgate.yml",
         });
@@ -130,5 +130,24 @@ describe("the guards step", () => {
 
         expect(summary.passed).toBe(false);
         expect(summary.log).toContain("two-implementations: two-implementations: the guard itself failed: Error: cannot read");
+    });
+});
+
+describe("the guards step tally", () => {
+    it("counts per guard the findings that failed, the ones excepted and the guards that ran", async () => {
+        const quiet: Guard = { id: "quiet", description: "", profiles: "every", check: () => [] };
+
+        const summary = await runGuards({
+            root: "/",
+            guards: [interfaces, quiet],
+            files: [],
+            config: config([{ guard: "two-implementations", target: "Sdk.IClock", reason: "the SDK takes it" }]),
+        });
+
+        expect(summary.tally).toEqual({
+            ran: ["two-implementations", "quiet"],
+            failed: { "two-implementations": 1 },
+            excepted: { "two-implementations": 1 },
+        });
     });
 });
