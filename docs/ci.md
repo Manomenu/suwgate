@@ -18,6 +18,10 @@ where a repository has its own script).
 
 `gate.yml` outputs `proven`: `true` when the push's tree had already passed and the gate was skipped.
 
+The main branch of a repository that calls `gate.yml` must require the gate's check (the caller's job name, then `/ gate`, e.g. `gate / gate`)
+in a ruleset or branch protection that also requires a pull request and blocks force pushes and deletion: the local hooks can be walked around, this
+cannot. `suwgate doctor` verifies it with `gh` and says where to set what is missing ([usage.md](usage.md#is-the-wall-up-suwgate-doctor)).
+
 ## The consumer test: a package proven in a real app before it is released
 
 A kit's own gate proves the package in its own small app (the `consumer-app` step: `vite build`, `vite preview`). That missed

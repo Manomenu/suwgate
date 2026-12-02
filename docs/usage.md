@@ -198,6 +198,19 @@ Candidates for review: a quiet guard may still be worth keeping when it guards s
 The quiet guards are those that ran in the period with no finding and no excepted finding; each line records the ids of the guards
 that ran. `--json` prints the same numbers as one JSON object. With no history it says so and exits 0.
 
+## Is the wall up: suwgate doctor
+
+The local hooks are speed bumps: an agent with a shell can get around them. The wall is on GitHub: the main branch takes only a
+pull request whose gate was green. `suwgate doctor` reads the active rules and the branch protection of the default branch with
+`gh` (`GET /repos/{owner}/{repo}/rules/branches/{branch}`, which needs read access to metadata, and
+`GET /repos/{owner}/{repo}/branches/{branch}/protection`, which needs read access to administration) and reports, as `target: message
+with the fix`, what is missing: a pull request required before merging (or direct pushes blocked), status checks required and the
+gate's check among them (the caller's job name and the `gate` job of `gate.yml`, read from `.github/workflows/`), force pushes and
+deletion blocked, and `core.hooksPath` set to `.githooks` with the hooks of the `hooks` guard wired. It never changes a setting.
+
+Exit 0: the wall is up. 1: findings. 2: it cannot check (no `gh`, not logged in, no GitHub remote, a login that cannot read the
+protection), with what to do. It needs the network and the owner's login, so it is not a step of the gate and never runs in it.
+
 ## What the gate proves ran
 
 A check counts only when the tool shows it ran, not because a file or a line of text is there:

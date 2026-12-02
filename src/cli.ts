@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { parseArgs } from "node:util";
 
 import { check, step } from "./gate/check.ts";
@@ -12,10 +13,11 @@ import { allSteps } from "./gate/plan.ts";
 import { readRuns, type RunMode, type RunSource } from "./gate/history.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
-import { changedFiles, repositoryRoot } from "./gate/repository.ts";
+import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
 import { discoverApiIn, dotnetGuards, stepsFor, verdict } from "./profiles/index.ts";
 import { readTimes, reportLocation } from "./profiles/reports.ts";
+import { doctor } from "./session/doctor.ts";
 import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
@@ -23,7 +25,7 @@ import { prePush } from "./session/prePush.ts";
 import { ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -47,6 +49,10 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, the Stop and pre-commit hooks appends a line there; step does not)
                            --days <n> the period (30 by default), --json the same numbers as one JSON object
+  suwgate doctor           is the wall up: reads the rules and the branch protection of the main branch through gh and fails
+                           when it needs no pull request, requires no status check or not the gate's, allows force pushes or
+                           deletion, or when core.hooksPath and the hooks are not wired here; exit 2 when gh cannot answer
+                           (not installed, not logged in, no GitHub remote); read-only, needs the network, never part of the gate
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
@@ -166,6 +172,27 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     const runCheck = (cwd: string, quick: boolean, verbose: boolean, label: { mode?: RunMode; source?: RunSource } = {}) =>
         check({ cwd, quick, verbose, env: process.env, catalog, ...label });
+    if (command === "doctor" && hook === undefined) {
+        const root = repositoryRoot(process.cwd()) ?? process.cwd();
+        const hooksGuard = guards.find((guard) => guard.id === "hooks");
+        const verdict = await doctor(root, runTool, {
+            hookFindings: async () => {
+                if (hooksGuard === undefined) return [];
+                const files = repositoryFiles(root);
+                return await hooksGuard.check({
+                    root,
+                    files,
+                    profiles: PROFILES,
+                    directories: {},
+                    exceptions: [],
+                    settings: undefined,
+                    read: (file) => readFileSync(path.join(root, file), "utf8"),
+                });
+            },
+        });
+        (verdict.exitCode === 0 ? console.log : console.error)(verdict.text);
+        return verdict.exitCode;
+    }
     if (command === "stats" && hook === undefined) {
         const days = values.days === undefined ? 30 : Number(values.days);
         if (!Number.isInteger(days) || days < 1) {
