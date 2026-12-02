@@ -1,5 +1,13 @@
 # @maniumek/suwgate
 
+## 0.15.0
+
+### Minor Changes
+
+- `suwgate step <id> --verbose` also prints the whole output of the passed step, under `passed: <step> (all N lines)`, so `suwgate step criteria --verbose` shows the table of the criteria. `suwgate check --verbose` still leaves passed output out, so the log of `gate.yml` stays as it was.
+  
+  `suwgate dev slow-tests [dotnet|e2e|unit] [-n <count>]` reports the slowest tests of every category the repository has, or of the one named. It no longer builds and runs `dotnet test` itself: it runs the gate's own step of the category (`dotnet-test`, `e2e`, `unit-tests`) with its run folder kept in `.artifacts/slow-tests/<category>` and reads the durations from the reports (xUnit XML, Playwright JSON, Vitest JSON). It needs no `dev` section for `unit`; an absent category exits 2 and names the ones the repository has.
+
 ## 0.14.0
 
 ### Minor Changes

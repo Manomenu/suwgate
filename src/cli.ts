@@ -3,13 +3,17 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { check, step } from "./gate/check.ts";
+import type { SlowTestsSteps } from "./dev/slowTests.ts";
 import type { ApiDiscovery } from "./dev/apiTypes.ts";
 import { dev, realEnvironment } from "./dev/index.ts";
+import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
+import { allSteps } from "./gate/plan.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryRoot } from "./gate/repository.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
 import { discoverApiIn, dotnetGuards, stepsFor, verdict } from "./profiles/index.ts";
+import { readTimes, reportLocation } from "./profiles/reports.ts";
 import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
@@ -21,7 +25,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
-  --verbose                list every step with its time, also when all pass, and the whole output of a failed step
+  --verbose                list every step with its time, also when all pass, and the whole output of a failed step; suwgate step also of a passed one
   suwgate step             the steps of this repository, with their titles and the tool that takes -- arguments
   suwgate step <id>        one step and the steps it needs (after, transitively), with the same report; not a gate
                            pass: the Stop hook does not count it. --only: that step alone. After --, arguments for the
@@ -40,7 +44,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
-                           from the server, and a report of the slowest .NET tests; suwgate dev --help
+                           from the server, and a report of the slowest tests; suwgate dev --help
   suwgate agents-shared    writes AGENTS.shared.md, the rules every repository shares, as this suwgate ships it, into the
                            repository root (the agents-shared guard fails until the copy is current)
   suwgate verdict <tests|guards|tsconfig|eslint> ...
@@ -70,6 +74,22 @@ function discoverApi(cwd: string): ApiDiscovery {
     const { profiles, directories, configure } = loaded.config;
     const layout = discoverApiIn({ root, profiles, directories, contractSettings: configure["api-contract"]?.settings });
     return "problem" in layout ? layout : { root, layout };
+}
+
+function slowTestsSteps(cwd: string): SlowTestsSteps {
+    const root = repositoryRoot(cwd) ?? cwd;
+    const loaded = loadConfig(root, catalog);
+    if (!("config" in loaded)) throw new Failure(`suwgate dev slow-tests: suwgate.yml is not valid: ${loaded.problems.join("; ")}`, 2);
+    const { config } = loaded;
+    const skipped = config.skip.map((entry) => entry.step);
+    return {
+        root,
+        available: allSteps(config, catalog)
+            .map((found) => found.id)
+            .filter((id) => !skipped.includes(id)),
+        run: (id, runFolder) => step({ cwd: root, id, only: false, args: [], verbose: false, runFolder, env: process.env, catalog }),
+        times: (format, id, runFolder) => readTimes(format, reportLocation(runFolder, id, format)),
+    };
 }
 
 function readInput(): string {
@@ -109,7 +129,7 @@ async function runStep(argv: readonly string[]): Promise<number> {
 }
 
 async function main(argv: readonly string[]): Promise<number> {
-    if (argv[0] === "dev") return dev(argv.slice(1), realEnvironment(discoverApi));
+    if (argv[0] === "dev") return dev(argv.slice(1), realEnvironment(discoverApi, slowTestsSteps));
     if (argv[0] === "step") return runStep(argv.slice(1));
     if (argv[0] === "verdict") {
         const result = verdict(argv.slice(1));

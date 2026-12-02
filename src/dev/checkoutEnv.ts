@@ -108,7 +108,7 @@ export function gitCheckout(root: string): GitCheckout {
     return { repository: commonDir, linked: gitDir !== commonDir };
 }
 
-export function checkoutEnvOf(settings: DevSettings, env: Readonly<Record<string, string | undefined>>): CheckoutEnv {
+function checkoutEnvOf(settings: DevSettings, env: Readonly<Record<string, string | undefined>>): CheckoutEnv {
     const ci = (env["CI"] ?? "") !== "";
     const checkout = ci ? { repository: settings.root, linked: false } : gitCheckout(settings.root);
     return checkoutEnv({ checkoutName: path.basename(settings.root), ...checkout, ci, env, settings });

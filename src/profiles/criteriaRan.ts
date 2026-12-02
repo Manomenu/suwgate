@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Step, StepContext } from "../gate/contract.ts";
 import { CRITERIA_FILE, criteriaConfig, criteriaExtras } from "./criteria.ts";
 import { excludedTraits } from "./dotnet.ts";
-import { readRun, type ReportFormat, type TestRun } from "./reports.ts";
+import { readRun, REPORT_FILE, type ReportFormat, type TestRun } from "./reports.ts";
 import { quoted, read, settingsOf, tracked, verdictCommand } from "./shell.ts";
 
 interface TestSource {
@@ -51,8 +51,6 @@ const REPORTED: Readonly<Record<string, { step: string; format: ReportFormat }>>
     "visual test (playwright)": { step: "visual", format: "playwright" },
     "consumer test (playwright)": { step: "consumer-app", format: "playwright" },
 };
-
-const REPORT_FILE: Readonly<Record<ReportFormat, string>> = { vitest: "vitest.json", playwright: "playwright.json", xunit: "results" };
 
 const ACCEPTANCE = /data-role="acceptance"[\s\S]*?(?=data-role="|$)/g;
 

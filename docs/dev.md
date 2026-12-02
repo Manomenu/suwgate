@@ -14,7 +14,7 @@ suwgate dev server [dotnet run arguments]
 suwgate dev tmux start [--restart] | stop
 suwgate dev sibling [<name> image | up | rebuild | down | status]
 suwgate dev api-types                           # the API contract and the web app's types, regenerated from the server
-suwgate dev slow-tests [-n <count>]             # a report: which .NET tests take the longest
+suwgate dev slow-tests [dotnet|e2e|unit] [-n <count>]  # a report: which tests take the longest, per category
 eval "$(suwgate dev checkout-env)"
 ```
 
@@ -101,11 +101,14 @@ and suwageval -70.
   path and, with a web app, writes `src/api/openapi.d.ts`: a first line naming the contract and its sha256, then what
   `openapi-typescript` generates. It needs no `dev` section. It prints the paths written, relative to the root. A repository that
   kept `scripts/.internal/api-types.sh` deletes it and points its recipe at this command.
-- `slow-tests` is a report, never a check: which .NET tests take the longest. It sets the environment of `checkout-env`, starts the
-  database like `db up`, builds the solution (the one `*.slnx` or `*.sln` in `directories.dotnet`, or in the root; none or several:
-  exit 2), runs `dotnet test --no-build` with an xunit TRX report in `.artifacts/slow-tests` (its output in `run.log` there), and
-  prints `<n> tests, the <k> slowest:` and a line per test with its seconds (`-n` sets `k`, default 10). It exits 1 when a test
-  failed, after the list. A repository that kept `scripts/.internal/slow-tests.sh` deletes it and points its recipe at this command.
+- `slow-tests [dotnet|e2e|unit] [-n <count>]` is a report, never a check: which tests take the longest. It runs the gate's own step of
+  each category (`dotnet-test`, `e2e`, `unit-tests`) through the step runner, so the fresh database, the build and the servers are
+  the ones the gate sets up, with the run folder kept in `.artifacts/slow-tests/<category>`, and reads the per-test durations from the
+  reports the steps write there: xUnit XML, Playwright JSON, Vitest JSON. No category: every category the repository has (its step
+  is not skipped in `suwgate.yml`), each listed on its own under `<category>: <n> tests, total <s> s, the <k> slowest:` (`-n` sets
+  `k`, default 10). It exits 1 when a step or a test failed, after the lists, with the output of the step; 2 on a usage error or a
+  category the repository does not have (the message names the ones it has). A repository that kept
+  `scripts/.internal/slow-tests.sh` deletes it and points its recipe at this command.
 
 ## Siblings: the images of a repository checked out next to this one
 

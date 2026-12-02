@@ -94,7 +94,7 @@ suwgate dev tmux start                 # the whole local stack in one tmux sessi
 eval "$(suwgate dev checkout-env)"     # in a linked worktree: its own test databases and e2e ports
 suwgate dev sibling suwagcms up        # a sibling's images, rebuilt if its checkout moved on, then started
 suwgate dev api-types                  # the API contract and the web app's types, from the server
-suwgate dev slow-tests -n 20           # which .NET tests take the longest
+suwgate dev slow-tests e2e -n 20       # which browser tests take the longest (dotnet, e2e, unit)
 ```
 
 Every subcommand answers `--help`. The `dev` section and what each command does: [docs/dev.md](docs/dev.md).
@@ -138,7 +138,7 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
-  --verbose                list every step with its time, also when all pass, and the whole output of a failed step
+  --verbose                list every step with its time, also when all pass, and the whole output of a failed step; suwgate step also of a passed one
   suwgate step             the steps of this repository, with their titles and the tool that takes -- arguments
   suwgate step <id>        one step and the steps it needs (after, transitively), with the same report; not a gate
                            pass: the Stop hook does not count it. --only: that step alone. After --, arguments for the

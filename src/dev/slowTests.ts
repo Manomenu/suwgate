@@ -1,126 +1,123 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
-import { checkoutEnvOf } from "./checkoutEnv.ts";
-import { runDb } from "./db.ts";
-import { Failure, UsageError, type Exec, type Io } from "./process.ts";
-import type { DevSettings } from "./settings.ts";
+import { Failure, UsageError, type Io } from "./process.ts";
 
-export const SLOW_TESTS_USAGE = `usage: suwgate dev slow-tests [-n <count>]
-Which .NET tests take the longest? A report, not a check: it never fails for time, and suwgate check never runs it. A test far
+export const SLOW_TESTS_USAGE = `usage: suwgate dev slow-tests [dotnet|e2e|unit] [-n <count>]
+Which tests take the longest? A report, not a check: it never fails for time, and suwgate check never runs it. A test far
 slower than its neighbours usually waits for something (a timeout, a server started per test) and passes anyway.
-Sets the environment of suwgate dev checkout-env, starts the database like suwgate dev db up, builds the solution (the one
-*.slnx or *.sln in directories.dotnet, or in the root; none or several: exit 2), runs dotnet test --no-build with an xunit TRX
-report in .artifacts/slow-tests (its output in run.log there), and lists the slowest tests with how long each took:
-  suwgate dev slow-tests        the 10 slowest
-  suwgate dev slow-tests -n 25  the 25 slowest
-Exit 1 when a test fails (the list still comes first), or the build or the database fails.`;
+It runs the gate's own step of each category, with everything that step does first (a fresh database, the build, the servers),
+keeps the reports of the tools in .artifacts/slow-tests/<category>, and lists the slowest tests with how long each took:
+  dotnet   the dotnet-test step (xUnit)
+  e2e      the e2e step (Playwright)
+  unit     the unit-tests step (Vitest)
+  suwgate dev slow-tests            every category this repository has (not skipped in suwgate.yml), each listed on its own
+  suwgate dev slow-tests e2e        only the browser tests
+  suwgate dev slow-tests unit -n 25 the 25 slowest unit tests
+Each list starts with "<category>: <n> tests, total <s> s, the <k> slowest:" (-n sets k, default 10).
+Exit 1 when a test or its step fails (the lists still come first), 2 on a usage error or a category this repository does not have.`;
 
 const DEFAULT_COUNT = 10;
 export const RESULTS_FOLDER = ".artifacts/slow-tests";
-const SECONDS_PER_MINUTE = 60;
-const SECONDS_PER_HOUR = 3600;
-
-export interface SlowTestsEnvironment {
-    settings: DevSettings;
-    env: Readonly<Record<string, string | undefined>>;
-    exec: Exec;
-    io: Io;
-}
 
 export interface TestTime {
     seconds: number;
     name: string;
 }
 
-export function parseSlowTests(args: readonly string[]): number {
-    if (args.length === 0) return DEFAULT_COUNT;
-    const [flag, count, ...rest] = args;
-    if (flag !== "-n" || count === undefined || rest.length > 0 || !/^[1-9]\d*$/.test(count)) throw new UsageError(SLOW_TESTS_USAGE);
-    return Number(count);
+type Format = "xunit" | "playwright" | "vitest";
+
+export interface SlowTestsSteps {
+    root: string;
+    available: readonly string[];
+    run: (id: string, runFolder: string) => Promise<{ exitCode: number; text: string }>;
+    times: (format: Format, step: string, runFolder: string) => TestTime[] | null;
 }
 
-const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-
-function unescaped(value: string): string {
-    return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|(\w+));/g, (entity: string, decimal?: string, hex?: string, named?: string) => {
-        if (decimal !== undefined) return String.fromCodePoint(Number(decimal));
-        if (hex !== undefined) return String.fromCodePoint(parseInt(hex, 16));
-        return ENTITIES[named ?? ""] ?? entity;
-    });
+export interface SlowTestsEnvironment {
+    io: Io;
+    steps: SlowTestsSteps;
 }
 
-function seconds(duration: string): number {
-    const [hours = "0", minutes = "0", rest = "0"] = duration.split(":");
-    return Number(hours) * SECONDS_PER_HOUR + Number(minutes) * SECONDS_PER_MINUTE + Number(rest);
+export interface SlowTestsArguments {
+    category: string | null;
+    count: number;
 }
 
-const RESULT_TAG = /<[\w.-]*:?[\w.-]*UnitTestResult((?:\s+[\w:.-]+="[^"]*")*)\s*\/?>/g;
-const ATTRIBUTE = /([\w:.-]+)="([^"]*)"/g;
-
-export function parseTrx(text: string): TestTime[] {
-    return Array.from(text.matchAll(RESULT_TAG), (tag) => {
-        const attributes = new Map(Array.from((tag[1] ?? "").matchAll(ATTRIBUTE), (attribute) => [attribute[1], attribute[2]] as const));
-        return { duration: attributes.get("duration"), name: attributes.get("testName") };
-    }).flatMap(({ duration, name }) =>
-        duration === undefined || duration === "" || name === undefined ? [] : [{ seconds: seconds(duration), name: unescaped(name) }],
-    );
+interface Category {
+    step: string;
+    format: Format;
 }
 
-export function slowest(times: readonly TestTime[], count: number): string[] {
+const CATEGORIES: Readonly<Record<string, Category>> = {
+    dotnet: { step: "dotnet-test", format: "xunit" },
+    e2e: { step: "e2e", format: "playwright" },
+    unit: { step: "unit-tests", format: "vitest" },
+};
+
+export function parseSlowTests(args: readonly string[]): SlowTestsArguments {
+    let category: string | null = null;
+    let count = DEFAULT_COUNT;
+    for (let index = 0; index < args.length; index++) {
+        const argument = args[index] ?? "";
+        if (argument === "-n") {
+            const value = args[++index];
+            if (value === undefined || !/^[1-9]\d*$/.test(value)) throw new UsageError(SLOW_TESTS_USAGE);
+            count = Number(value);
+        } else if (category === null && Object.hasOwn(CATEGORIES, argument)) {
+            category = argument;
+        } else {
+            throw new UsageError(SLOW_TESTS_USAGE);
+        }
+    }
+    return { category, count };
+}
+
+export function slowest(category: string, times: readonly TestTime[], count: number): string[] {
     const sorted = [...times].sort((first, second) => second.seconds - first.seconds);
+    const total = sorted.reduce((sum, time) => sum + time.seconds, 0);
     return [
-        `${sorted.length} tests, the ${Math.min(count, sorted.length)} slowest:`,
+        `${category}: ${sorted.length} tests, total ${total.toFixed(1)} s, the ${Math.min(count, sorted.length)} slowest:`,
         ...sorted.slice(0, count).map((time) => `${time.seconds.toFixed(2).padStart(7)} s  ${time.name}`),
     ];
 }
 
-function solutionOf(settings: DevSettings): string {
-    const directory = path.join(settings.root, settings.dotnetDirectory ?? "");
-    const found = readdirSync(directory)
-        .filter((file) => file.endsWith(".slnx") || file.endsWith(".sln"))
-        .sort();
-    const [solution] = found;
-    if (solution !== undefined && found.length === 1) return path.join(directory, solution);
-    throw new Failure(
-        found.length === 0
-            ? `suwgate dev slow-tests: no .slnx or .sln in ${directory}: set directories.dotnet in suwgate.yml to the folder of the solution`
-            : `suwgate dev slow-tests: ${found.length} solutions in ${directory} (${found.join(", ")}): keep one, or point directories.dotnet at the folder of the one to run`,
-        2,
-    );
+function chosenCategories(category: string | null, available: readonly string[]): [string, Category][] {
+    const present = Object.entries(CATEGORIES).filter(([, found]) => available.includes(found.step));
+    const names = present.map(([name]) => name);
+    const has = names.length === 0 ? "none of dotnet, e2e, unit" : names.join(", ");
+    if (category === null) {
+        if (present.length === 0) throw new Failure(`suwgate dev slow-tests: this repository has no test steps to measure: ${has}`, 2);
+        return present;
+    }
+    if (!names.includes(category)) {
+        throw new Failure(
+            `suwgate dev slow-tests: this repository has no ${category} tests (step ${CATEGORIES[category]?.step ?? ""}); it has: ${has}`,
+            2,
+        );
+    }
+    return present.filter(([name]) => name === category);
 }
 
-export async function runSlowTests(count: number, environment: SlowTestsEnvironment): Promise<number> {
-    const { settings, io } = environment;
-    const solution = solutionOf(settings);
-    const checkout = checkoutEnvOf(settings, environment.env);
-    if (checkout.notice !== null) io.err(checkout.notice);
-    const variables = Object.fromEntries(checkout.variables);
-    const exec: Exec = (argv, options) => environment.exec(argv, { ...options, env: { ...variables, ...options?.env } });
-    const results = path.join(settings.root, RESULTS_FOLDER);
-    rmSync(results, { recursive: true, force: true });
-    mkdirSync(results, { recursive: true });
-
-    const database = await runDb(
-        { kind: "up" },
-        { settings, exec, io: { out: () => undefined, err: (text) => io.err(text) }, interactive: false, ask: () => Promise.resolve("") },
-    );
-    if (database !== 0) throw new Failure(`suwgate dev slow-tests: the database did not start (exit ${database})`);
-    const built = await exec(["dotnet", "build", solution, "--nologo", "-v", "q"], { capture: true });
-    if (built.status !== 0) {
-        io.err(built.stdout);
-        throw new Failure(`suwgate dev slow-tests: dotnet build of ${solution} failed (exit ${built.status}), its output is above`);
+export async function runSlowTests(parsed: SlowTestsArguments, environment: SlowTestsEnvironment): Promise<number> {
+    const { io, steps } = environment;
+    const failed: string[] = [];
+    for (const [name, found] of chosenCategories(parsed.category, steps.available)) {
+        const folder = path.join(steps.root, RESULTS_FOLDER, name);
+        rmSync(folder, { recursive: true, force: true });
+        mkdirSync(folder, { recursive: true });
+        io.err(`suwgate dev slow-tests: running the ${found.step} step for ${name}, its reports go to ${folder}`);
+        const ran = await steps.run(found.step, folder);
+        const times = steps.times(found.format, found.step, folder);
+        if (times !== null) io.out(`${slowest(name, times, parsed.count).join("\n")}\n`);
+        if (ran.exitCode === 0 && times === null) {
+            io.err(ran.text);
+            io.err(`suwgate dev slow-tests: the ${found.step} step left no test report, so it ran no ${name} tests (its output is above)`);
+        } else if (ran.exitCode !== 0) {
+            io.err(ran.text);
+            failed.push(name);
+        }
     }
-    const log = path.join(results, "run.log");
-    const tested = await exec(
-        ["dotnet", "test", "--solution", solution, "--no-build", "--no-progress", "--report-xunit-trx", "--results-directory", results],
-        { capture: true, quiet: true },
-    );
-    writeFileSync(log, tested.stdout);
-    const times = readdirSync(results)
-        .filter((file) => file.endsWith(".trx"))
-        .flatMap((file) => parseTrx(readFileSync(path.join(results, file), "utf8")));
-    for (const line of slowest(times, count)) io.out(line);
-    if (tested.status !== 0) throw new Failure(`suwgate dev slow-tests: a test failed; the run's output is in ${log}`);
+    if (failed.length > 0) throw new Failure(`suwgate dev slow-tests: ${failed.join(", ")} failed, the output of the step is above`);
     return 0;
 }
