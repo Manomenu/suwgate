@@ -15,7 +15,7 @@ const TIMES: Readonly<Record<string, TestTime[]>> = {
         { seconds: 0.5, name: "Notes.Add" },
         { seconds: 62.5, name: "Notes.Wait for the server" },
     ],
-    "e2e": [{ seconds: 12, name: "notes saves" }],
+    e2e: [{ seconds: 12, name: "notes saves" }],
     "unit-tests": [
         { seconds: 0.01, name: "a" },
         { seconds: 0.02, name: "b" },
