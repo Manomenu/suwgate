@@ -45,7 +45,7 @@ function readHoldout(location: string): ReturnType<typeof junitCases> {
     }
 }
 
-export function holdoutVerdict(location: string, exitCode: number): string | null {
+function holdoutVerdict(location: string, exitCode: number): string | null {
     const cases = readHoldout(location);
     if (cases === null) {
         return "the holdout command wrote no readable JUnit XML report, so suwgate cannot tell that any scenario ran: the command must write a JUnit XML report to the path in $SUWGATE_HOLDOUT_REPORT (its output is hidden, because it could show the scenarios)";
