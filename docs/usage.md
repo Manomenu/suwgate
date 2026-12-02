@@ -88,6 +88,7 @@ exceptions:
 - A reason shared by many exceptions can be a YAML anchor (`reason: &sdk the SDK implements it`, then `reason: *sdk`), up to
   10 000 aliases.
 - `guardSets` names the sets of guards the repository takes (below). Absent, it takes every set; `[]` takes the mechanism only.
+- `holdout` adds the step `holdout`, run in CI only: end-to-end scenarios kept outside the repository ([Holdout scenarios](#holdout-scenarios)).
 - `guards.skip` turns one whole guard off, always with a `reason`: a repository guard, or a .NET guard (`architecture/*`,
   `database/*`), which `SuwgateGuards.VerifyAll` then does not run and the `dotnet-test` step does not ask evidence for:
   `guards: { skip: [{ guard: architecture/endpoints, reason: a library has no server }] }`.
@@ -210,6 +211,39 @@ deletion blocked, and `core.hooksPath` set to `.githooks` with the hooks of the 
 
 Exit 0: the wall is up. 1: findings. 2: it cannot check (no `gh`, not logged in, no GitHub remote, a login that cannot read the
 protection), with what to do. It needs the network and the owner's login, so it is not a step of the gate and never runs in it.
+
+## Holdout scenarios: tests the agent cannot see or edit
+
+An agent writes the code and the tests that guard its criteria, so it can fit one to the other. A holdout scenario is an end-to-end
+test kept in another repository, checked out only in CI, so the agent learns of it only that it failed. The key `holdout` of
+`suwgate.yml` adds the step `holdout` to the full gate (never to `--quick` or `suwgate ship`):
+
+```yaml
+holdout:
+    run: cd "$SUWGATE_HOLDOUT" && pnpm install --frozen-lockfile && APP_DIR="$SUWGATE_ROOT" PLAYWRIGHT_JUNIT_OUTPUT_FILE="$SUWGATE_HOLDOUT_REPORT" pnpm exec playwright test --reporter=junit
+    after: [pnpm-install]
+    limitSeconds: 900
+```
+
+- `run` (required) is a bash command, run in the repository root. It finds the scenarios in `$SUWGATE_HOLDOUT`, runs them and must
+  write a JUnit XML report to `$SUWGATE_HOLDOUT_REPORT` (Playwright's `junit` reporter does, through
+  `PLAYWRIGHT_JUNIT_OUTPUT_FILE`). In the example the holdout repository's `playwright.config.ts` starts the app from `APP_DIR` with
+  its `webServer` and reaches it through `baseURL`. `after` and `limitSeconds` (600 by default) are those of any step.
+- `SUWGATE_HOLDOUT` is the directory where the scenarios are checked out: `gate.yml` sets it from its `holdout-repository` input
+  ([ci.md](ci.md#holdout-scenarios-tests-the-agent-cannot-see)). Without a directory the step is SKIP, with the reason that CI
+  provides it: not verified on a laptop, a failure in CI, so a caller that sets `holdout` and forgets `holdout-repository` fails with
+  the fix in the message. A person who has the scenarios runs them here by checking them out and setting `SUWGATE_HOLDOUT`.
+- JUnit XML because `src/profiles/reports.ts` reads Vitest, Playwright and xUnit reports of those tools only, and nearly every
+  other runner writes JUnit.
+
+What the agent sees: the command's output is never shown, because it would leak the scenarios. A red step prints the count and the
+names of the failed scenarios, and "fix the behaviour; the scenarios are not in this repository and are never changed to pass".
+Zero scenarios run is a failure; so is a missing or unreadable report (the command must write `$SUWGATE_HOLDOUT_REPORT`), and so is
+an exit status other than 0 with no failed scenario in the report.
+
+The owner adds a scenario in the holdout repository, never here: a person writes it, or an agent in a separate session that has no
+access to the product code's branch (it may read the spec, never the implementation). The scenarios name behaviour a user sees, in
+the words of the spec, and an agent that develops the product never asks to see or change one.
 
 ## What the gate proves ran
 

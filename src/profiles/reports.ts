@@ -102,6 +102,14 @@ export function xunitRun(xml: string): TestRun {
 
 const MILLISECONDS = 1000;
 
+const JUNIT_CASE = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+
+export interface JunitCase {
+    name: string;
+    skipped: boolean;
+    failed: boolean;
+}
+
 const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 function unescaped(value: string): string {
@@ -109,6 +117,19 @@ function unescaped(value: string): string {
         if (decimal !== undefined) return String.fromCodePoint(Number(decimal));
         if (hex !== undefined) return String.fromCodePoint(parseInt(hex, 16));
         return ENTITIES[named ?? ""] ?? entity;
+    });
+}
+
+export function junitCases(xml: string): JunitCase[] | null {
+    if (!/<testsuites?\b/.test(xml)) return null;
+    return Array.from(xml.matchAll(JUNIT_CASE), (tag) => {
+        const body = tag[2] ?? "";
+        const name = /\bname="([^"]*)"/.exec(tag[1] ?? "")?.[1];
+        return {
+            name: name === undefined ? "(unnamed scenario)" : unescaped(name),
+            skipped: /<skipped\b/.test(body),
+            failed: /<(failure|error)\b/.test(body),
+        };
     });
 }
 

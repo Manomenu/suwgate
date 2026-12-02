@@ -15,7 +15,7 @@ import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
-import { discoverApiIn, dotnetGuards, stepsFor, verdict } from "./profiles/index.ts";
+import { discoverApiIn, dotnetGuards, holdoutStep, stepsFor, verdict } from "./profiles/index.ts";
 import { readTimes, reportLocation } from "./profiles/reports.ts";
 import { doctor } from "./session/doctor.ts";
 import { guardPr } from "./session/guardPr.ts";
@@ -59,13 +59,13 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            from the server, and a report of the slowest tests; suwgate dev --help
   suwgate agents-shared    writes AGENTS.shared.md, the rules every repository shares, as this suwgate ships it, into the
                            repository root (the agents-shared guard fails until the copy is current)
-  suwgate verdict <tests|guards|tsconfig|eslint> ...
+  suwgate verdict <tests|holdout|guards|tsconfig|eslint> ...
                            what the steps call after their tool: did tests run, did the .NET guards run (evidence),
-                           are the strict compiler options and the eslint rules in effect
+                           are the strict compiler options and the eslint rules in effect, which holdout scenarios failed
 Every step has a ceiling (SUWGATE_STEP_LIMIT seconds overrides them all). A step whose tool is missing is SKIP,
 and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage or suwgate.yml problem.`;
 
-const catalog: Catalog = { guards, dotnetGuards, stepsFor };
+const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep };
 
 function version(): string {
     const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };

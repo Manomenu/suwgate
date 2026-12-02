@@ -83,6 +83,8 @@ its reason. The .NET guards and build defaults: [Suwgate.Architecture](dotnet/Su
   <img alt="For agents. hook guard-edit, Claude Code PreToolUse: refuses an edit of the gate (suwgate.yml, hooks, workflows, lint and type configs) and of generated files; ALLOW_GATE_EDIT=1 lifts the gate part. hook stop, Claude Code Stop: runs the quick gate after every turn, unless nothing changed since it last passed; red, the agent keeps working. hook pre-commit, git: gitleaks on the staged changes, then the quick gate; .githooks/pre-commit. AGENTS.shared.md: the rules every repository shares (test last, git, specs, names, secrets, no comments); suwgate agents-shared writes the copy; the agents-shared guard fails until it is current and AGENTS.md reads it first. Acceptance criteria as guardrails: every criterion id of a spec in docs/visual/spec/ is named by a test, a lint rule or a build rule (criteria), and the tests that name it ran and passed (criteria-ran)." src="docs/visual/board/img/readme/agents-light.png" width="100%">
 </picture>
 
+Holdout scenarios keep end-to-end tests outside the repository, run only in CI: the agent learns which scenarios failed, never what they say ([docs/usage.md](docs/usage.md#holdout-scenarios-tests-the-agent-cannot-see-or-edit)).
+
 ## suwgate dev
 
 <picture>

@@ -29,7 +29,7 @@ Files at the root: `suwgate.yml` (this repository's own gate), `package.json`, `
 1. the guards step first, which runs every repository guard whose profiles the repository has and whose set it takes, in-process;
 2. then the steps of each profile in the fixed order `web`, `library`, `dotnet`, `database`, then those of every repository
    (shellcheck, gitleaks), each step once even when two profiles bring it (web and library share the Node steps);
-3. then the steps `steps.add` adds. `steps.skip` marks a step skipped with its reason, and `steps.configure` changes a step's
+3. then, when `suwgate.yml` has the key `holdout`, the step `holdout`, then the steps `steps.add` adds. `steps.skip` marks a step skipped with its reason, and `steps.configure` changes a step's
    ceiling, adds to its `after`, sets its environment and hands it its validated `settings`.
 
 `suwgate step <id>` plans the same way but keeps only that step and the steps its `after` reaches (or the step alone with
@@ -109,6 +109,13 @@ A step is a value of type `Step` (`src/gate/contract.ts`) in a profile's list in
 
 `StepContext` gives `root`, `cwd`, `quick`, `profiles`, `directories` (as a guard gets them), `skippedSteps` and `skippedGuards` (the ids `steps.skip` and `guards.skip` name), `settings` (the validated settings of `steps.configure`, by step id, so `api-version` reads the contract `api-contract` names) and `changed()`, the changed files relative to the root (`src/profiles/shell.ts` has the
 helpers that filter them to a step's directory and quote them). A step's output is kept and shown only when it fails.
+
+## Holdout scenarios
+
+The key `holdout` of `suwgate.yml` makes the catalog's `holdoutStep` add the step `holdout`, which has the contract of any step and is full gate only. Because the scenarios live in
+another repository and arrive through `SUWGATE_HOLDOUT`, the step is SKIP without that directory, and its command keeps the runner's
+output in the run folder and calls `suwgate verdict holdout`, so the gate's report carries only the names of the failed scenarios. The
+step reads a JUnit XML report that the command writes to `SUWGATE_HOLDOUT_REPORT`; `src/gate/` only carries the key and asks the catalog for the step.
 
 ## The contract of a .NET guard
 

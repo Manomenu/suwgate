@@ -333,4 +333,20 @@ describe("the schema of suwgate.yml", () => {
         expect(accepted("profiles: [web]\nguardSets: [stack]\n")).toBe(true);
         expect(accepted("profiles: [web]\nguardSets: []\n")).toBe(true);
     });
+
+    it("accepts the holdout key with run, after and limitSeconds, and refuses what is wrong with it, with the fix", () => {
+        const accepted = (text: string) => problems(`profiles: [dotnet]\n${text}`);
+
+        expect(accepted("holdout:\n  run: pnpm exec playwright test\n  after: [dotnet-test]\n  limitSeconds: 900\n")).toEqual([]);
+        expect(accepted("holdout:\n  after: [dotnet-test]\n")[0]).toContain('holdout has no "run": give the bash command');
+        expect(accepted("holdout:\n  run: x\n  limitSeconds: 0\n")[0]).toContain("holdout.limitSeconds must be >= 1");
+        expect(accepted("holdout:\n  run: x\n  retries: 2\n")[0]).toContain('unknown key "retries"');
+        expect(accepted("holdout:\n  run: x\n  after: [nothing]\n")[0]).toContain('no step "nothing"');
+        expect(accepted("holdout:\n  run: x\nsteps:\n  skip:\n    - { step: holdout, reason: r }\n").join("\n")).toContain(
+            "delete the holdout key to run no holdout scenarios",
+        );
+        expect(
+            accepted("holdout:\n  run: x\n  after: [dotnet-test]\nsteps:\n  configure:\n    dotnet-build: { after: [dotnet-test] }\n"),
+        ).toEqual([expect.stringContaining("circle")]);
+    });
 });

@@ -54,6 +54,14 @@ export interface StepContext {
     changed(): readonly string[];
 }
 
+export const HOLDOUT_STEP = "holdout";
+
+export interface Holdout {
+    run: string;
+    after?: string[];
+    limitSeconds?: number;
+}
+
 export interface Skip {
     skip: string;
 }

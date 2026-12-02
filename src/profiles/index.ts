@@ -9,6 +9,7 @@ import { webSteps } from "./web.ts";
 
 export { discoverApiIn } from "./contract.ts";
 export { dotnetGuards } from "./dotnetGuards.ts";
+export { holdoutStep } from "./holdout.ts";
 export { verdict } from "./verdict.ts";
 
 const BY_PROFILE: Readonly<Record<Profile, readonly Step[]>> = {

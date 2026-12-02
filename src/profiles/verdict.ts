@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { criteriaRan, type CriteriaRanInput } from "./criteriaRan.ts";
-import { files, readRun, type ReportFormat } from "./reports.ts";
+import { files, junitCases, readRun, type ReportFormat } from "./reports.ts";
 
 const STRICT_FAMILY = [
     "noImplicitAny",
@@ -26,6 +26,44 @@ export function testsVerdict(format: ReportFormat, location: string, tool: strin
     }
     if (run.executed > 0) return null;
     return `${tool} ran 0 tests (every test skipped or filtered out, or none found), and a gate that ran nothing proves nothing: add a test that runs, or skip the step in suwgate.yml (steps.skip) with a reason`;
+}
+
+const FIX_THE_BEHAVIOUR = "fix the behaviour; the scenarios are not in this repository and are never changed to pass";
+
+const MAX_NAME = 200;
+
+function scenarioName(name: string): string {
+    const line = name.replace(/\s+/g, " ").trim();
+    return line.length > MAX_NAME ? `${line.slice(0, MAX_NAME)}...` : line;
+}
+
+function readHoldout(location: string): ReturnType<typeof junitCases> {
+    try {
+        return junitCases(readFileSync(location, "utf8"));
+    } catch {
+        return null;
+    }
+}
+
+export function holdoutVerdict(location: string, exitCode: number): string | null {
+    const cases = readHoldout(location);
+    if (cases === null) {
+        return "the holdout command wrote no readable JUnit XML report, so suwgate cannot tell that any scenario ran: the command must write a JUnit XML report to the path in $SUWGATE_HOLDOUT_REPORT (its output is hidden, because it could show the scenarios)";
+    }
+    const executed = cases.filter((scenario) => !scenario.skipped);
+    const failed = executed.filter((scenario) => scenario.failed);
+    if (failed.length > 0) {
+        return [
+            `${failed.length} of ${executed.length} holdout scenarios failed:`,
+            ...failed.map((scenario) => `  - ${scenarioName(scenario.name)}`),
+            FIX_THE_BEHAVIOUR,
+        ].join("\n");
+    }
+    if (executed.length === 0) {
+        return "the holdout command ran 0 scenarios (none found, or every one skipped), and a gate that ran nothing proves nothing: tell the owner, who keeps the scenarios, that the holdout repository holds none that run; never add a test here to stand in for one";
+    }
+    if (exitCode === 0) return null;
+    return `the holdout command exited with status ${exitCode} although its report names no failed scenario, so the run itself broke (the app did not start, a crash): its output is hidden because it could show the scenarios; ${FIX_THE_BEHAVIOUR}, or tell the owner if the failure is not in the behaviour`;
 }
 
 function missingGuards(evidence: string, required: readonly string[]): string[] {
@@ -98,6 +136,10 @@ function judged(argv: readonly string[]): string | null | undefined {
             const [location, tool] = rest;
             return kind === null || location === undefined || tool === undefined ? undefined : testsVerdict(kind, location, tool);
         }
+        case "holdout": {
+            const [status] = rest;
+            return status === undefined ? undefined : holdoutVerdict(first, Number(status));
+        }
         case "guards":
             return guardsVerdict(first, rest);
         case "tsconfig":
@@ -125,7 +167,7 @@ export function verdict(argv: readonly string[]): { exitCode: number; text: stri
     if (problem === undefined) {
         return {
             exitCode: 2,
-            text: "usage: suwgate verdict tests <vitest|playwright|xunit> <report> <tool> | guards <evidence-dir> <guard>... | tsconfig <file> | eslint <file> <rule>... | criteria <run-dir> <input-json>",
+            text: "usage: suwgate verdict tests <vitest|playwright|xunit> <report> <tool> | holdout <report> <exit-status> | guards <evidence-dir> <guard>... | tsconfig <file> | eslint <file> <rule>... | criteria <run-dir> <input-json>",
         };
     }
     return problem === null ? { exitCode: 0, text: "" } : { exitCode: 1, text: problem };

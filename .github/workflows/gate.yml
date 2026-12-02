@@ -48,6 +48,18 @@ on:
         default: |
           visual/results
           .artifacts/e2e
+      holdout-repository:
+        description: A repository (owner/name) that holds the holdout scenarios of suwgate.yml's holdout key; the gate job checks it out into the runner's temp folder, outside the workspace, and names it in SUWGATE_HOLDOUT. Not used with consumer
+        type: string
+        default: ""
+      holdout-ref:
+        description: With holdout-repository, the branch, tag or commit of the scenarios; empty takes the repository's default branch
+        type: string
+        default: ""
+    secrets:
+      holdout-token:
+        description: With holdout-repository, a token that can read it (a fine-grained personal access token with read access to contents of that repository only); empty uses the workflow's own token, which reads only the calling repository
+        required: false
     outputs:
       proven:
         description: true when this push's tree had already passed (a ci/tree stamp of the same tree), so the gate and the smoke test were skipped
@@ -145,6 +157,24 @@ jobs:
           path: .suwgate-package
           fetch-depth: 0
           persist-credentials: false
+      - name: actions/checkout v7.0.1 (the holdout scenarios, into the workspace, because path must stay under it)
+        if: inputs.holdout-repository != '' && inputs.consumer == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ inputs.holdout-repository }}
+          ref: ${{ inputs.holdout-ref }}
+          token: ${{ secrets.holdout-token || github.token }}
+          path: .suwgate-holdout
+          persist-credentials: false
+      - name: Move the holdout scenarios out of the workspace, where the guards would count them as untracked files, and name them in SUWGATE_HOLDOUT
+        if: inputs.holdout-repository != '' && inputs.consumer == ''
+        env:
+          DESTINATION: ${{ runner.temp }}/suwgate-holdout
+        run: |
+          set -euo pipefail
+          rm -rf "$DESTINATION"
+          mv .suwgate-holdout "$DESTINATION"
+          echo "SUWGATE_HOLDOUT=$DESTINATION" >> "$GITHUB_ENV"
       - name: What the repository needs, and the tree under test
         id: repository
         run: |

@@ -73,7 +73,8 @@ function addedSteps(config: Config): Step[] {
 }
 
 export function allSteps(config: Config, catalog: Catalog): Step[] {
-    return [...catalog.stepsFor(config.profiles), ...addedSteps(config)];
+    const holdout = config.holdout === undefined ? [] : [catalog.holdoutStep?.(config.holdout)].filter((found) => found !== undefined);
+    return [...catalog.stepsFor(config.profiles), ...holdout, ...addedSteps(config)];
 }
 
 function chosenRun(step: Step, quick: boolean): Run | undefined {
