@@ -236,6 +236,10 @@ describe("the effective configuration", () => {
             "src/a.ts: eslint --print-config shows suwgate/no-comments 1",
         );
         expect(eslintVerdict("src/a.ts", printed({ "suwgate/no-comments": "error" }), rules)).toContain('boundaries/dependencies "off"');
+        expect(eslintVerdict("src/a.ts", printed({}), ["better-tailwindcss/no-unknown-classes"])).toContain(
+            "tailwindEntryPoint of strict() or app()",
+        );
+        expect(eslintVerdict("src/a.ts", printed({}), rules)).not.toContain("tailwindEntryPoint");
     });
 
     it("answers the steps with an exit code and the problem", () => {

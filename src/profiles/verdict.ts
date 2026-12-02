@@ -69,7 +69,10 @@ export function eslintVerdict(file: string, printed: string, rules: readonly str
     };
     const off = rules.filter((rule) => severity(rule) !== 2 && severity(rule) !== "error");
     if (off.length === 0) return null;
-    return `${file}: eslint --print-config shows ${off.map((rule) => `${rule} ${JSON.stringify(severity(rule) ?? "off")}`).join(", ")}; it must be an error for every source file: build eslint.config.js on strict() or app() of @maniumek/suwgate/eslint and delete what turns it off`;
+    const tailwind = off.includes("better-tailwindcss/no-unknown-classes")
+        ? "; the Tailwind check reads the theme from src/index.css, or from the CSS file that tailwindEntryPoint of strict() or app() names"
+        : "";
+    return `${file}: eslint --print-config shows ${off.map((rule) => `${rule} ${JSON.stringify(severity(rule) ?? "off")}`).join(", ")}; it must be an error for every source file: build eslint.config.js on strict() or app() of @maniumek/suwgate/eslint and delete what turns it off${tailwind}`;
 }
 
 const STRICT_PRESET = new URL("./presets/tsconfig/strict.json", import.meta.url);
