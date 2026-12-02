@@ -231,6 +231,26 @@ doctor` does; when it cannot answer, the wall says not checked with the reason a
   the reasons of exceptions and the repository's name, so think before publishing it on an open host.
 - Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
 
+### The data for a program: --json
+
+`suwgate dashboard --json [--days <n>]` prints what the page shows as one JSON object on stdout and writes no file (exit codes as the page;
+`--json` with `--serve` or `--out` exits 2). The `insights` skill of the plugin says how an agent reads it.
+
+| Field                                    | What it holds                                                                                                                                                                                |
+| :--------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`                          | `1`; it changes when a field is renamed or removed                                                                                                                                           |
+| `repository`, `days`, `generated`        | the repository's name, the period and when the data was read (ISO, UTC)                                                                                                                      |
+| `attention`                              | what needs the owner: `kind` (`wall`, `broken`, `have`), `text`, `detail`, `part`                                                                                                            |
+| `wall`                                   | `checkedAt` and `checks[]` with `name`, `state` (`holds`, `broken`, `unchecked`) and `detail` (the fix, or why it was not checked)                                                           |
+| `runs`                                   | the numbers of `suwgate stats` (`runs`, `modes`, `quick`, `slowestSteps`, `guards`), `trends` (`redShare`, `quickMedian`, `overBudget`, each `now`, `before` and six `buckets`) and `perDay` |
+| `stopped`                                | the guards and steps that stopped the gate: `id`, `kind`, `runs`, `last`, `branches`, newest first                                                                                           |
+| `branches`                               | `branch`, `runs`, `red`, `lastRed` (`at`, `cause`)                                                                                                                                           |
+| `steps`, `guards`, `exceptions`, `hooks` | what the repository has: steps; guards with `set` and `state`; exceptions with `reason` and `covered`; hooks with `where` and `wired`                                                        |
+| `quietGuards`                            | guards with no finding in the period, as in `suwgate stats`                                                                                                                                  |
+| `criteria`                               | each acceptance criterion with its `spec` and `tests` (`file`, `kind`); `null` without a spec                                                                                                |
+| `plugin`, `garden`                       | the installed suwagent and the last cleaning trace, or `null`                                                                                                                                |
+| `about`                                  | one sentence for every part, as the page shows on hover                                                                                                                                      |
+
 ### Keep it open beside the work: --serve
 
 `suwgate dashboard --serve [--port <n>] [--days <n>]` serves the same page live instead of writing a file. It prints
@@ -247,7 +267,7 @@ the scroll position stays.
 
 `suwgate garden-ran <kind>=<count> [<kind>=<count> ...]` (for example `suwgate garden-ran docs=3 guards=2`) is the trace of a cleaning
 run: it appends one line `{at, branch, found}` to `suwgate-garden.jsonl` in the git common directory, and the dashboard shows the last
-one. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwagent:garden` ends with it.
+one. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwgate:garden` ends with it.
 
 ## Holdout scenarios: tests the agent cannot see or edit
 
@@ -420,7 +440,7 @@ exec node_modules/.bin/suwgate hook pre-push
 - `hook pre-commit` runs gitleaks on the staged changes, then the quick gate, and refuses the commit if either fails
   ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)).
 - `suwgate ship` (on a clean tree) runs the quick gate and the e2e tests whose files changed on the branch, then records the
-  tree in the git directory. It is the only way to a push: `/suwagent:ship` runs it for an agent, a person runs it by hand.
+  tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
 - `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no
   ship record, and always refuses `--no-verify` on `git push` or `git commit`.

@@ -137,7 +137,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path> | --serve [--port <n>]] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -170,6 +170,9 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
                            suwgate-dashboard.html in the git common directory (--out <path> elsewhere), the path is printed;
                            --days <n> the period (30 by default); never runs the gate and never records a run; exit 2 on a bad suwgate.yml
+  suwgate dashboard --json
+                           the data of the page as one JSON object on stdout (schemaVersion, attention, wall, runs, stopped,
+                           branches, steps, guards, exceptions, hooks, quietGuards, criteria, plugin, garden, about), no file
   suwgate dashboard --serve [--port <n>]
                            the same page live, at http://127.0.0.1:<port>/ (4780, else the next free port), for a browser tab kept
                            open beside the work: it follows new runs, cleaning traces and changes of suwgate.yml within seconds and
@@ -191,6 +194,58 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 ```
 
 </details>
+
+## Claude Code plugin
+
+The `suwgate` plugin teaches Claude Code the CLI and lets an agent read what the gate knows. It is installed from this repository's marketplace, not from npm. It adds no hooks: suwgate's hooks are wired per repository in `.claude/settings.json` and `core.hooksPath`, and the `hooks` guard and `suwgate doctor` check them.
+
+The suwgate plugin works with the suwagent plugin ([Manomenu/suwalski-agent-plugin](https://github.com/Manomenu/suwalski-agent-plugin)): the spec pages with acceptance criteria, the review page and the PR proof that `/suwgate:ship` asks for come from it. Install both, suwagent first, each with auto-update on. suwagent never depends on suwgate.
+
+Follow these steps in order; each has the form a person types in a session and the form an agent runs in a shell.
+
+1. **Add the marketplaces and install the plugins**, suwagent first.
+    - A person, in a Claude Code session: `/plugin marketplace add Manomenu/suwalski-agent-plugin`, `/plugin install suwagent@suwalski-agent-plugin`, then `/plugin marketplace add Manomenu/suwgate` and `/plugin install suwgate@suwgate`, choosing a scope each time.
+    - An agent, in a shell: `claude plugin marketplace add Manomenu/suwalski-agent-plugin`, `claude plugin install suwagent@suwalski-agent-plugin`, `claude plugin marketplace add Manomenu/suwgate`, then `claude plugin install suwgate@suwgate` (user scope; `--scope project` or `--scope local` to change it).
+2. **Turn on auto-update of both marketplaces.** It is off by default for a marketplace that is not Anthropic's.
+    - A person: `/plugin` > **Marketplaces** > each of `suwalski-agent-plugin` and `suwgate` > turn on auto-update.
+    - An agent: the documented non-interactive way is the key `autoUpdate` on the marketplace's entry in `extraKnownMarketplaces`, in a settings file. Step 1 already wrote both entries to `~/.claude/settings.json`; merge `"autoUpdate": true` into each and change nothing else in the file:
+        ```json
+        {
+            "extraKnownMarketplaces": {
+                "suwalski-agent-plugin": {
+                    "source": { "source": "github", "repo": "Manomenu/suwalski-agent-plugin" },
+                    "autoUpdate": true
+                },
+                "suwgate": {
+                    "source": { "source": "github", "repo": "Manomenu/suwgate" },
+                    "autoUpdate": true
+                }
+            }
+        }
+        ```
+        Claude Code docs, "Plugin loading reference", "When auto-update runs": whether a marketplace auto-updates follows `autoUpdate` on its `extraKnownMarketplaces` entry in a settings file, then the toggle under `/plugin` **Marketplaces**, then the default. Do not edit `~/.claude/plugins/known_marketplaces.json`: it is Claude Code's own record. If an entry is missing or the file is not plain JSON, ask the user to do the `/plugin` step instead.
+3. **Verify.** `claude plugin list` shows `suwagent@suwalski-agent-plugin` and `suwgate@suwgate`, each with `Status: enabled`. Then run `/reload-plugins` in the session (or start a new one) to load the skills.
+4. **Update by hand** with `/suwgate:update` (and `/suwagent:update` for suwagent), or `claude plugin update suwgate@suwgate`.
+
+| Skill                     | Started by             | What it does                                                               |
+| :------------------------ | :--------------------- | :------------------------------------------------------------------------- |
+| `suwgate`                 | the agent              | every command of the CLI, the rules an agent keeps, how to read the output |
+| `insights`                | the agent              | answers questions about the gate's state from `suwgate dashboard --json`   |
+| `/suwgate:dashboard`      | you                    | starts the live dashboard in the background and gives the address          |
+| `/suwgate:dashboard-open` | you                    | the same, and opens it in your browser                                     |
+| `/suwgate:doctor`         | you                    | runs `suwgate doctor` and reports each finding with its fix                |
+| `/suwgate:ship`           | you, or a refused push | takes a finished change to a pull request (agent `shipper`)                |
+| `/suwgate:garden`         | you or a schedule      | the weekly run over documentation drift and the gate's own numbers         |
+| `/suwgate:update`         | you                    | updates the plugin and checks it against the repository's suwgate          |
+
+The plugin has two agents, each with its own clean context. `/suwgate:ship` starts the simplifier on normal and careful changes only (a small change, documentation or configuration only or at most 50 changed lines of code with no spec and nothing careful, skips it and the review, and the hand-back says so). The review and the PR proof are the suwagent skills `/suwagent:agent-review` and `/suwagent:pr-proof`; `/suwgate:ship` stops before pushing, with one message, when they are needed and suwagent is not installed.
+
+| Agent                | Tools                          | What it does                                                                                                    |
+| :------------------- | :----------------------------- | :-------------------------------------------------------------------------------------------------------------- |
+| `suwgate:shipper`    | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, and starts the simplifier and the suwagent skills |
+| `suwgate:simplifier` | shell, files                   | makes the change simpler without changing its behaviour; commits it, never pushes                               |
+
+The plugin describes suwgate 0.17.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, and the skills say so instead of working around it.
 
 ## Configuration
 

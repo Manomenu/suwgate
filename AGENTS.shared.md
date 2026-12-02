@@ -13,7 +13,7 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
 - While building, on a feature branch: `suwgate check --quick` runs after every turn, and `suwgate step <step> [-- <tool args>]` runs
   one step (`suwgate step` lists them). The full gate runs only in CI: an agent never runs `suwgate check` itself. `AGENTS.md` says
   how this repository runs suwgate.
-- Done building? `/suwagent:ship`: it simplifies the change, runs `suwgate ship` (the quick gate and the changed e2e tests, which
+- Done building? `/suwgate:ship`: it simplifies the change, runs `suwgate ship` (the quick gate and the changed e2e tests, which
   writes the ship record), pushes, opens the pull request, waits for CI, fixes a red run and writes the PR proof. A push or a pull
   request without a ship record for its commit is refused; a person without the plugin runs `suwgate ship` before pushing.
 - What the PR proof shows, by the kind of change: a refactor, optimisation, performance or stability change none ("behaviour
@@ -33,7 +33,8 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
   behaviour, never ask to see or change a scenario, and never write a test meant to stand in for one.
 - `guardSets`: the guards of no set always run, and a set is taken in `suwgate.yml`, which an agent never edits.
 - `suwgate dashboard` writes one read-only page with what the gate caught, the wall, the criteria and the cleaning: run it to show the
-  owner the state of the repository, never to check it (it is not a gate run). `/suwagent:garden` ends with `suwgate garden-ran <kind>=<count> ...`.
+  owner the state of the repository, never to check it (it is not a gate run). `/suwgate:garden` ends with `suwgate garden-ran <kind>=<count> ...`.
+  An agent answers questions about the gate's state from `suwgate dashboard --json`; the suwgate plugin's `insights` skill says how to read it.
   Plain `suwgate dashboard` ends; `suwgate dashboard --serve` does not, so an agent starts it only in the background and only when the owner asks.
 
 ## Git
