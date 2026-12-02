@@ -139,7 +139,7 @@ describe("dev slow-tests output", () => {
         expect((failure as Failure).exitCode).toBe(1);
     });
 
-    it("says a passed step without a report ran no tests, and does not fail for it", async () => {
+    it("says a step that exits 0 without a report ran no tests, shows why, and does not fail for it", async () => {
         const { fake } = steps(["e2e"]);
         fake.times = () => null;
         const { io, out, err } = recordingIo();
@@ -147,8 +147,8 @@ describe("dev slow-tests output", () => {
         expect(await runSlowTests({ category: "e2e", count: 1 }, { io, steps: fake })).toBe(0);
 
         expect(out).toEqual([]);
-        expect(err.join("\n")).toContain("the e2e step passed without a test report, so it ran no e2e tests");
-        expect(err.join("\n")).not.toContain("output of e2e");
+        expect(err.join("\n")).toContain("the e2e step left no test report, so it ran no e2e tests");
+        expect(err.join("\n")).toContain("output of e2e");
     });
 
     it("exits 2 naming the categories the repository has when the one asked for is absent", async () => {

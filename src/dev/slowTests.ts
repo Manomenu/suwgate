@@ -111,7 +111,8 @@ export async function runSlowTests(parsed: SlowTestsArguments, environment: Slow
         const times = steps.times(found.format, found.step, folder);
         if (times !== null) io.out(`${slowest(name, times, parsed.count).join("\n")}\n`);
         if (ran.exitCode === 0 && times === null) {
-            io.err(`suwgate dev slow-tests: the ${found.step} step passed without a test report, so it ran no ${name} tests`);
+            io.err(ran.text);
+            io.err(`suwgate dev slow-tests: the ${found.step} step left no test report, so it ran no ${name} tests (its output is above)`);
         } else if (ran.exitCode !== 0) {
             io.err(ran.text);
             failed.push(name);
