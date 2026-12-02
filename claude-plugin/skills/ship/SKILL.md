@@ -93,8 +93,22 @@ needs neither goes through without suwagent.
 7. **Review**, when the size says so: run `/suwagent:agent-review` on the branch. It starts suwagent's own
    read-only reviewer in a clean context and writes the review page. A blocker or should-fix finding:
    fix it and go back to step 4. Keep the page's guard candidates (finding and guard) for the hand-back.
-8. **PR proof.** Run `/suwagent:pr-proof` for the kind from step 2. A refactor gets no page:
-   add "Behaviour unchanged: <kind>, CI green" to the pull request description instead.
+8. **PR proof.** The recordings are where this repository's CI puts them, which only this skill knows, so hand
+   them over before calling the proof skill:
+    1. The "after" recordings are the `proof-media` artifact of the green CI run of the pull request that step 6
+       just waited for (you know its run id).
+    2. The "before" recordings are the `proof-media` artifact of the run that stamped the tree of the head of
+       `master`: `gh api repos/{owner}/{repo}/commits/<sha>/statuses` lists the statuses of that commit, the one
+       with the context ci/tree and the state `success` whose description is the tree has the run in its
+       target URL (when the commit has none, the same on the head of the pull request that was merged into it).
+       A test that is new in this pull request has no "before".
+    3. Download both into a scratch folder outside the repository:
+       `gh run download <id> -n proof-media -D <folder>/after` and `gh run download <id> -n proof-media -D <folder>/before`.
+       Then run `/suwagent:pr-proof` with the pull request number, the kind from step 2 and the folders in the request:
+       "the recordings are in <folder>/after and <folder>/before". When a run has no `proof-media` artifact (no
+       end-to-end test recorded anything), say so in the request instead of naming a folder; the proof skill then
+       follows its own rule for a screen without a recording. A refactor gets no page:
+       add "Behaviour unchanged: <kind>, CI green" to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
    change, what simplify removed, the review's guard candidates (finding · guard, or "none"), and
    anything that waits on the user. Do not merge: the user approves the pull request.

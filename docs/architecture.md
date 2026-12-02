@@ -9,7 +9,7 @@ One line per top-level folder (at most 300 characters each).
 - `dotnet/` — the .NET guards: `Suwgate.Architecture` (with the contract in `Verification/`), `Suwgate.Database`, and `Suwgate.Tests` (xUnit v3, one folder per package).
 - `docs/` — for users: `usage.md`, `dev.md`, `ci.md`; for people working on suwgate: this map and the contracts, `development.md`, `inventory.md`, decisions in `adr/`, specs in `visual/spec/`, drafts in `draft/spec/`, the README's pictures in `visual/board/`.
 - `.claude-plugin/` — `marketplace.json`: the marketplace `suwgate` with the one plugin `suwgate` (`source: ./claude-plugin`), installed from git, not from npm.
-- `claude-plugin/` — the Claude Code plugin: `.claude-plugin/plugin.json`, eight skills in `skills/`, two agents in `agents/`, no hooks; `src/plugin.test.ts` keeps its skills equal to the CLI.
+- `claude-plugin/` — the Claude Code plugin: `.claude-plugin/plugin.json`, eight skills in `skills/`, two agents in `agents/`, one SessionStart hook that prints `suwgate context`; `src/plugin.test.ts` keeps its skills equal to the CLI.
 - `.changeset/` — the changesets config (base branch `master`, only `src/` and `schema/` need one); a changeset is versioned in its own branch, so none waits here.
 - `ci/` — CI infrastructure for the repositories that call suwgate's workflows: `renovate-holds.sh`, the check of the preset's version holds; `self-hosted/`, the switch that moves private repositories onto local runners while the account's Actions minutes are used up, its systemd units and setup.
 - `.github/` — `workflows/ci.yml`: the gate on every push and pull request (suwgate checks itself from the sources), then on `master` the release of the CLI with changesets and npm trusted publishing.
@@ -63,6 +63,8 @@ read-only HTML page: `src/gate/breakdown.ts` aggregates the runs (what stopped t
 resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes
 from the hooks' side (the checks of `suwgate doctor`, the installed suwagent in `src/session/suwagentInfo.ts`, the cleaning trace of
 `suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run.
+
+`suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`stoppers`, `hookRows`, `attentionOf`) and local data only; the plugin's hook prints it at session start.
 
 `suwgate dashboard --json` prints `dashboardJson()` (`src/gate/dashboardJson.ts`), the collected data with a `schemaVersion`, instead of rendering it.
 

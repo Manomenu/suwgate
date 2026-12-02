@@ -25,6 +25,7 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 - `suwgate stats [--days <n>] [--json]` what the gate caught: runs and red share per mode, quick gate times, slowest steps, guards by findings, guards with none. Use it before you propose a new guard or call one useless.
 - `suwgate doctor` is the wall up: branch protection of the main branch through `gh`, and the hooks wired here. Read-only, needs the network.
 - `suwgate dashboard [--days <n>]` writes one read-only HTML page with the whole method and prints its path. `--out <path>` puts it elsewhere; `--serve [--port <n>]` serves it live and runs until interrupted (background only, and only when the owner asks); `--json` prints the data as one JSON object, which is how you read it (see the `insights` skill).
+- `suwgate context` prints a short map of the repository for an agent (at most 1,800 characters, local data only). The plugin's session hook runs it for you.
 - `suwgate garden-ran <kind>=<count> ...` records a cleaning run (`suwgate garden-ran docs=3 guards=2`) for the dashboard. Only the garden run (`/suwgate:garden`) calls it.
 - `suwgate hook guard-edit|guard-pr|stop|pre-commit|pre-push` are the hooks themselves, wired by `.claude/settings.json` and `core.hooksPath`. You never run them by hand.
 - `suwgate dev db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env` is the local stack of the repository (the `dev` section of `suwgate.yml`); `suwgate dev --help` lists each. `suwgate dev logs` says why a server failed.
@@ -39,6 +40,10 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 - `suwgate doctor`: checks that the main branch only takes a change whose gate passed in CI. Read-only; the owner fixes what it reports.
 - Holdout scenarios: tests outside the repository, run only in CI (the step `holdout`). The agent can neither read nor edit them and sees only the names of the failed scenarios. The fix is always in the behaviour, never a request to see or change a scenario, and never a test written to stand in for one. A criterion that matters most can have one besides its guardrail.
 
+## Context at session start
+
+The plugin has one hook, at session start, which only prints `suwgate context`: a short map of how work reaches a pull request here and where the gate stands. It enforces nothing; the gate's own hooks are wired per repository.
+
 ## Skills of this plugin
 
 `/suwgate:ship` takes a finished change to a pull request; `/suwgate:garden` is the weekly cleaning run; `/suwgate:doctor`, `/suwgate:dashboard` and `/suwgate:dashboard-open` run one command each; the `insights` skill reads the dashboard's data; `/suwgate:update` updates this plugin.
@@ -47,7 +52,7 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 
 - Never run the full gate (`suwgate check` without `--quick`). CI does.
 - Never pass `--no-verify`: the `guard-pr` hook refuses it. Never edit the gate: `suwgate.yml`, hooks, lint and type configs, workflows. The `guard-edit` hook refuses it; if a change needs one, stop and tell the owner.
-- A pull request only after `suwgate ship` passed for the pushed tree.
+- A pull request only after `suwgate ship` passed for the pushed tree, through `/suwgate:ship`: a small change gets the gate only, a normal one also simplify and review, a careful one cannot drop the review.
 - Never weaken a guard to make a change pass: fix the change. A guard's message states the fix.
 - Exceptions live in `suwgate.yml`, each with a reason, which the owner edits. A guard reports every finding; the file decides.
 - Hooks are wired per repository, not by this plugin. `suwgate doctor` and the `hooks` guard say when one is missing.

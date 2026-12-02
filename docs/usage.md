@@ -231,6 +231,14 @@ doctor` does; when it cannot answer, the wall says not checked with the reason a
   the reasons of exceptions and the repository's name, so think before publishing it on an open host.
 - Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
 
+### What an agent is told at session start: suwgate context
+
+`suwgate context` prints at most 1,800 characters of plain text for an agent: how work reaches a pull request here (the quick gate after every turn
+and before a commit, never the full gate, never `--no-verify`, `/suwgate:ship` and its three sizes), this repository now (version, profiles, guard
+sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, how many things the runs and the hooks raise)
+and where to look. It reads local data only, with no network and no gate run, and prints nothing without a valid `suwgate.yml`; the exit code is 0.
+The `suwgate` plugin's SessionStart hook runs it with the repository's own binary and prints the result as context; the wall is left to `/suwgate:doctor`.
+
 ### The data for a program: --json
 
 `suwgate dashboard --json [--days <n>]` prints what the page shows as one JSON object on stdout and writes no file (exit codes as the page;

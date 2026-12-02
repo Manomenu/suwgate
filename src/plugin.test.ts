@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -28,6 +29,15 @@ function frontmatter(text: string): Record<string, string> {
             return match === null ? [] : [[match[1] ?? "", match[2] ?? ""]];
         }),
     );
+}
+
+function shipArtifactName(): string {
+    return /gh run download <id> -n (\S+) -D <folder>\/after/.exec(skill("ship").replace(/\s+/g, " "))?.[1] ?? "none";
+}
+
+function hookScript(): string {
+    const hooks = json("claude-plugin", "context", "hooks.json") as { hooks: { SessionStart: { hooks: { args: string[] }[] }[] } };
+    return hooks.hooks.SessionStart[0]?.hooks[0]?.args[1] ?? "";
 }
 
 function skill(name: string): string {
@@ -110,6 +120,21 @@ describe("the suwgate plugin", () => {
         expect(skill("ship")).not.toContain("suwgate:reviewer");
     });
 
+    it("has a ship skill that names the artifact and the status context the gate workflow really uses", () => {
+        const workflow = read(".github", "workflows", "gate.yml");
+        const uploaded = [...workflow.matchAll(/actions\/upload-artifact[\s\S]*?\n\s+name:\s*(\S+)/g)].map((match) => match[1] ?? "");
+        const artifact = shipArtifactName();
+        const context = /-f context=(\S+)/.exec(workflow)?.[1];
+        const text = skill("ship").replace(/\s+/g, " ");
+
+        expect(uploaded, `gate.yml uploads ${uploaded.join(", ")}`).toContain(artifact);
+        expect(context).toBeDefined();
+        expect(text).toContain(`gh run download <id> -n ${artifact} -D <folder>/after`);
+        expect(text).toContain(`gh run download <id> -n ${artifact} -D <folder>/before`);
+        expect(text).toContain(`the context ${context} and`);
+        expect(text).toContain("the recordings are in <folder>/after and <folder>/before");
+    });
+
     it("has a ship skill that uses the suwagent review and proof and stops before pushing when suwagent is missing", () => {
         const text = skill("ship").replace(/\s+/g, " ");
 
@@ -156,8 +181,43 @@ describe("the suwgate plugin", () => {
         expect(frontmatter(skill("insights"))["description"]).not.toMatch(/never on your own initiative/);
     });
 
-    it("ships no hooks and stays out of the npm package", () => {
-        expect(existsSync(path.join(PLUGIN, "hooks"))).toBe(false);
+    it("has exactly one hook, SessionStart, declared in the manifest, that prints nothing where there is no suwgate", () => {
+        const hooks = json("claude-plugin", "context", "hooks.json") as {
+            hooks: Record<string, { matcher: string; hooks: { command: string; args: string[]; timeout: number }[] }[]>;
+        };
+
+        expect(Object.keys(hooks.hooks)).toEqual(["SessionStart"]);
+        expect(hooks.hooks["SessionStart"]?.[0]?.matcher).toBe("startup|clear|compact");
+        const hook = hooks.hooks["SessionStart"]?.[0]?.hooks[0];
+        expect(hook?.timeout).toBe(10);
+        expect((json("claude-plugin", ".claude-plugin", "plugin.json") as { hooks: string }).hooks).toBe("./context/hooks.json");
+        const script = hook?.args[1] ?? "";
+        expect(hook?.args[0]).toBe("-c");
+        expect(script.length).toBeGreaterThan(50);
+        const outside = mkdtempSync(path.join(tmpdir(), "suwgate-hook-"));
+        writeFileSync(path.join(outside, "suwgate.yml"), "profiles: [library]\n");
+        for (const project of [outside, tmpdir()]) {
+            const result = spawnSync("sh", ["-c", script], { env: { ...process.env, CLAUDE_PROJECT_DIR: project }, encoding: "utf8" });
+            expect([result.status, result.stdout]).toEqual([0, ""]);
+        }
+        rmSync(outside, { recursive: true, force: true });
+        const here = spawnSync("sh", ["-c", script], { env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT }, encoding: "utf8" });
+        expect(here.status).toBe(0);
+        expect(here.stdout).toContain("/suwgate:ship");
+    });
+
+    it("says the ship rule and the three sizes in the same words in the context, the main skill and the shared rules", () => {
+        const sizes = "a small change gets the gate only, a normal one also simplify and review, a careful one cannot drop the review";
+        const context = spawnSync("sh", ["-c", hookScript()], {
+            env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT },
+            encoding: "utf8",
+        }).stdout;
+
+        for (const text of [context, skill("suwgate").replace(/\s+/g, " "), read("AGENTS.shared.md").replace(/\s+/g, " ")])
+            expect(text).toContain(sizes);
+    });
+
+    it("stays out of the npm package", () => {
         expect((json("package.json") as { files: string[] }).files).not.toContain("claude-plugin");
     });
 

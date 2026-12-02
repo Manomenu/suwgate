@@ -8,5 +8,6 @@
     "homepage": "https://github.com/Manomenu/suwgate",
     "repository": "https://github.com/Manomenu/suwgate",
     "license": "MIT",
-    "keywords": ["quality-gate", "guards", "ci", "cli"]
+    "keywords": ["quality-gate", "guards", "ci", "cli"],
+    "hooks": "./context/hooks.json"
 }
