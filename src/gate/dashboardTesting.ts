@@ -101,3 +101,11 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
 export function collected(overrides: Partial<DashboardInput> = {}) {
     return collectDashboard(dashboardInput(overrides));
 }
+
+const WIRED: Record<string, string> = {
+    ".claude/settings.json": "suwgate hook guard-edit, suwgate hook guard-pr, suwgate hook stop",
+    ".githooks/pre-commit": "suwgate hook pre-commit",
+    ".githooks/pre-push": "suwgate hook pre-push",
+};
+
+export const wiredHooks = { read: (file: string) => WIRED[file] ?? null, hooksPath: ".githooks" };

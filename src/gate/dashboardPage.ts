@@ -128,14 +128,14 @@ function noRuns(days: number): string {
     return sentence(`No runs recorded in the last ${days} days. Commands that record a run: ${RECORDING_COMMANDS}.`);
 }
 
-const PARTS = { wall: 1, broken: 3 };
+const PARTS = { wall: 1, broken: 3, have: 5 };
 
 function attention(data: DashboardData): string {
     const count = data.attention.length;
     const headline = count === 0 ? "Nothing needs you" : `${plural(count, "thing")} ${count === 1 ? "needs" : "need"} you`;
     const rows = data.attention.map((item) => {
-        const target = item.kind === "wall" ? PARTS.wall : PARTS.broken;
-        const label = item.kind === "wall" ? mark("broken", "wall") : mark("broken", "broken");
+        const target = PARTS[item.kind];
+        const label = mark("broken", item.kind === "have" ? "hook" : item.kind);
         return row(`${label} ${escapeHtml(item.text)}`, [escapeHtml(item.detail), `<a href="#part-${item.kind}">&rarr; ${target}</a>`]);
     });
     return `<section class="panel"><p class="headline">${escapeHtml(headline)}</p>${keyed("attention", list(rows, "items"))}</section>`;
@@ -217,7 +217,12 @@ function branchesPart(data: DashboardData): string {
 }
 
 function havePart(data: DashboardData): string {
-    const conclusion = `${plural(data.guards.length, "guard")} · ${plural(data.exceptions.length, "exception")} · ${plural(data.hooks.length, "hook")}`;
+    const active = data.guards.filter((guard) => guard.state === "active").length;
+    const wired = data.hooks.filter((hook) => hook.wired).length;
+    const guardCount =
+        active === data.guards.length ? plural(active, "guard") : `${active} of ${plural(data.guards.length, "guard")} active`;
+    const hookCount = wired === data.hooks.length ? plural(wired, "hook") : `${wired} of ${plural(data.hooks.length, "hook")} wired`;
+    const conclusion = `${guardCount} · ${plural(data.exceptions.length, "exception")} · ${hookCount}`;
     const steps = data.steps.map((step) =>
         row(
             escapeHtml(step.id),

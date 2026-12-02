@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { criterionIds } from "../profiles/criteriaRan.ts";
 import { summarize } from "./stats.ts";
-import { collected, history, NOW, run } from "./dashboardTesting.ts";
+import { collected, history, NOW, run, wiredHooks } from "./dashboardTesting.ts";
 
 function fakeFiles(files: Record<string, string>) {
     return { files: Object.keys(files), read: (file: string) => files[file] ?? null };
@@ -61,7 +61,7 @@ describe("collecting the dashboard", () => {
     });
 
     it("AC-dashboard-12: raises each broken wall check and each guard or step that stopped the gate", () => {
-        const data = collected();
+        const data = collected(wiredHooks);
 
         expect(data.attention.map((item) => [item.kind, item.text])).toEqual([
             ["wall", "force pushes blocked"],
@@ -70,8 +70,20 @@ describe("collecting the dashboard", () => {
         ]);
     });
 
+    it("AC-dashboard-12: raises every hook that is not wired, with the place it belongs in", () => {
+        const data = collected({ wall: [], runs: [] });
+
+        expect(data.attention.map((item) => [item.kind, item.text, item.detail])).toEqual([
+            ["have", "the guard-edit hook is not wired", "in .claude/settings.json"],
+            ["have", "the guard-pr hook is not wired", "in .claude/settings.json"],
+            ["have", "the stop hook is not wired", "in .claude/settings.json"],
+            ["have", "the pre-commit hook is not wired", "in core.hooksPath"],
+            ["have", "the pre-push hook is not wired", "in core.hooksPath"],
+        ]);
+    });
+
     it("AC-dashboard-12: raises nothing when the wall holds and nothing stopped the gate", () => {
-        const data = collected({ wall: [{ name: "x", state: "unchecked", detail: "gh is not installed" }], runs: [] });
+        const data = collected({ ...wiredHooks, wall: [{ name: "x", state: "unchecked", detail: "gh is not installed" }], runs: [] });
 
         expect(data.attention).toEqual([]);
     });

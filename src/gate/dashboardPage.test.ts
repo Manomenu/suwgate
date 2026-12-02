@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collected } from "./dashboardTesting.ts";
+import { collected, wiredHooks } from "./dashboardTesting.ts";
 import type { DashboardInput } from "./dashboard.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 
@@ -147,10 +147,11 @@ describe("the dashboard page", () => {
     it("AC-dashboard-12: opens with one sentence and a panel of links to the parts, or with one sentence alone", () => {
         const html = page();
 
-        expect(text(html)).toContain("3 things need you");
+        expect(text(html)).toContain("8 things need you");
         expect(html).toContain('href="#part-wall"');
         expect(html).toContain('href="#part-broken"');
-        const quiet = page({ wall: [], runs: [] });
+        expect(html).toContain('href="#part-have"');
+        const quiet = page({ ...wiredHooks, wall: [], runs: [] });
         expect(text(quiet)).toContain("Nothing needs you");
         expect(quiet).not.toContain('href="#part-');
     });

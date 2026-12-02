@@ -45,7 +45,7 @@ export interface DashboardInput {
 }
 
 interface AttentionItem {
-    kind: "wall" | "broken";
+    kind: "wall" | "broken" | "have";
     text: string;
     detail: string;
 }
@@ -191,7 +191,7 @@ function hookRows(input: DashboardInput): HookRow[] {
     });
 }
 
-function attentionOf(wall: readonly WallCheck[], stopped: readonly Stopper[]): AttentionItem[] {
+function attentionOf(wall: readonly WallCheck[], stopped: readonly Stopper[], hooks: readonly HookRow[]): AttentionItem[] {
     return [
         ...wall
             .filter((check) => check.state === "broken")
@@ -201,6 +201,9 @@ function attentionOf(wall: readonly WallCheck[], stopped: readonly Stopper[]): A
             text: `${stopper.id} stopped the gate ${stopper.runs} time${stopper.runs === 1 ? "" : "s"}`,
             detail: `on ${stopper.branches.join(", ")}`,
         })),
+        ...hooks
+            .filter((hook) => !hook.wired)
+            .map((hook): AttentionItem => ({ kind: "have", text: `the ${hook.id} hook is not wired`, detail: `in ${hook.where}` })),
     ];
 }
 
@@ -210,7 +213,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         name: input.name,
         days: input.days,
         generated: input.now,
-        attention: attentionOf(input.wall, stopped),
+        attention: attentionOf(input.wall, stopped, hookRows(input)),
         wall: input.wall,
         wallCheckedAt: input.wallCheckedAt,
         live: input.live,
