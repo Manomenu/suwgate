@@ -3,12 +3,12 @@ import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const HISTORY_FILE = "suwgate-runs.jsonl";
-export const MAX_HISTORY_BYTES = 5 * 1024 * 1024;
+const MAX_HISTORY_BYTES = 5 * 1024 * 1024;
 
 export type RunMode = "quick" | "full" | "ship";
 export type RunSource = "cli" | "stop" | "pre-commit";
 
-export interface StepRecord {
+interface StepRecord {
     id: string;
     verdict: "pass" | "fail" | "skip";
     seconds: number;

@@ -10,7 +10,7 @@ const HOOKS_PATH = ".githooks";
 const GATE_JOB = "gate";
 const WORKFLOWS = ".github/workflows";
 
-export interface DoctorFinding {
+interface DoctorFinding {
     target: string;
     message: string;
 }
