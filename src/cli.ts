@@ -12,6 +12,7 @@ import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
 import { branchOf, inCommonDir, readRuns, type RunMode, type RunSource } from "./gate/history.ts";
+import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson, GARDEN_FILE, liveSources } from "./gate/dashboardFile.ts";
 import { startDashboardServer } from "./gate/dashboardServer.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
@@ -31,7 +32,7 @@ import { prePush } from "./session/prePush.ts";
 import { ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -59,6 +60,9 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            when it needs no pull request, requires no status check or not the gate's, allows force pushes or
                            deletion, or when core.hooksPath and the hooks are not wired here; exit 2 when gh cannot answer
                            (not installed, not logged in, no GitHub remote); read-only, needs the network, never part of the gate
+  suwgate context          a short plain-text map for an agent (at most 1,800 characters): how work reaches a pull request here,
+                           the version, profiles, unwired hooks and the last run on this branch, where to look; local data only, no
+                           network, no gate run; empty output without a valid suwgate.yml; the plugin's SessionStart hook prints it
   suwgate dashboard        one self-contained, read-only HTML page with the whole method of this repository: what needs the owner,
                            the wall (as suwgate doctor reads it), runs, what broke and on which branch, what the repository has,
                            which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
@@ -238,6 +242,26 @@ async function main(argv: readonly string[]): Promise<number> {
         const verdict = await runDoctor(repositoryRoot(process.cwd()) ?? process.cwd());
         (verdict.exitCode === 0 ? console.log : console.error)(verdict.text);
         return verdict.exitCode;
+    }
+    if (command === "context" && hook === undefined) {
+        const text = readContext(
+            {
+                cwd: process.cwd(),
+                days: 30,
+                out: undefined,
+                now: () => new Date(),
+                catalog,
+                extraFiles: [],
+                wall: () => Promise.resolve([]),
+                criterionIds,
+                plugin: () => null,
+                garden: () => null,
+            },
+            version(),
+            process.argv[1] ?? "",
+        );
+        if (text !== "") console.log(text.trimEnd());
+        return 0;
     }
     if (command === "dashboard" && hook === undefined) {
         const days = values.days === undefined ? 30 : Number(values.days);

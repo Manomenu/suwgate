@@ -38,7 +38,7 @@ export interface DayCount {
     red: number;
 }
 
-function runsInPeriod(history: readonly RunRecord[], days: number, now: Date): RunRecord[] {
+export function runsInPeriod(history: readonly RunRecord[], days: number, now: Date): RunRecord[] {
     const since = now.getTime() - days * DAY_MS;
     return history.filter((run) => Date.parse(run.at) >= since);
 }
@@ -75,7 +75,7 @@ export function stoppers(history: readonly RunRecord[], days: number, now: Date)
     return [...found.values()].sort((a, b) => Date.parse(b.last) - Date.parse(a.last) || b.runs - a.runs || a.id.localeCompare(b.id));
 }
 
-function causeOf(run: RunRecord): string {
+export function causeOf(run: RunRecord): string {
     const ids = stoppersOf(run).map((stopper) => stopper.id);
     return ids.length === 0 ? "no cause recorded" : ids.join(", ");
 }

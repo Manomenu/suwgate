@@ -182,16 +182,16 @@ function exceptionRows(input: DashboardInput): ExceptionRow[] {
     });
 }
 
-function hookRows(input: DashboardInput): HookRow[] {
-    const settings = input.read(".claude/settings.json") ?? "";
+export function hookRows(read: (file: string) => string | null, hooksPath: string): HookRow[] {
+    const settings = read(".claude/settings.json") ?? "";
     return HOOKS.map(({ id, where }) => {
-        const file = input.hooksPath === "" ? null : input.read(`${input.hooksPath}/${id}`);
+        const file = hooksPath === "" ? null : read(`${hooksPath}/${id}`);
         const wired = where === "core.hooksPath" ? file?.includes(`hook ${id}`) === true : settings.includes(`hook ${id}`);
         return { id, where, wired };
     });
 }
 
-function attentionOf(wall: readonly WallCheck[], stopped: readonly Stopper[], hooks: readonly HookRow[]): AttentionItem[] {
+export function attentionOf(wall: readonly WallCheck[], stopped: readonly Stopper[], hooks: readonly HookRow[]): AttentionItem[] {
     return [
         ...wall
             .filter((check) => check.state === "broken")
@@ -213,7 +213,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         name: input.name,
         days: input.days,
         generated: input.now,
-        attention: attentionOf(input.wall, stopped, hookRows(input)),
+        attention: attentionOf(input.wall, stopped, hookRows(input.read, input.hooksPath)),
         wall: input.wall,
         wallCheckedAt: input.wallCheckedAt,
         live: input.live,
@@ -225,7 +225,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         steps: listSteps({ root: "", quick: false, config: input.config, catalog: input.catalog, files: [], changed: () => [] }),
         guards: guardRows(input),
         exceptions: exceptionRows(input),
-        hooks: hookRows(input),
+        hooks: hookRows(input.read, input.hooksPath),
         criteria: criteriaOf(input),
         plugin: input.plugin,
         garden: input.garden,
