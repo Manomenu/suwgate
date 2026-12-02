@@ -55,6 +55,13 @@ not record. The line holds the mode, the verdict, the times, the steps, the ids 
 failed the run or that an exception let through, which the guards step hands over as data next to its text. A write error is swallowed, so
 recording never changes a verdict, and a file above 5 MB loses its oldest half; `suwgate stats` reads it.
 
+`suwgate dashboard` (`src/gate/dashboardFile.ts`) reads the same history, the configuration and `suwgate doctor`'s checks and writes one
+read-only HTML page: `src/gate/breakdown.ts` aggregates the runs (what stopped the gate, branches, trends against the previous period),
+`src/gate/dashboard.ts` collects every figure from injected inputs, `src/gate/dashboardPage.ts` renders it (pure, no script, no
+resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes
+from the hooks' side (the checks of `suwgate doctor`, the installed suwagent in `src/session/suwagentInfo.ts`, the cleaning trace of
+`suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run.
+
 Exit codes: 0 green, 1 red, 2 a usage problem or an invalid `suwgate.yml`, with every problem listed as `suwgate.yml:<line>:<column>`.
 
 ## The contract of a repository guard

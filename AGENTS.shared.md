@@ -32,6 +32,8 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
 - Holdout scenarios live outside the repository and run in CI only. A red `holdout` step names the scenarios that failed: fix the
   behaviour, never ask to see or change a scenario, and never write a test meant to stand in for one.
 - `guardSets`: the guards of no set always run, and a set is taken in `suwgate.yml`, which an agent never edits.
+- `suwgate dashboard` writes one read-only page with what the gate caught, the wall, the criteria and the cleaning: run it to show the
+  owner the state of the repository, never to check it (it is not a gate run). `/suwagent:garden` ends with `suwgate garden-ran <kind>=<count> ...`.
 
 ## Git
 

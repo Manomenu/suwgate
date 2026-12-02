@@ -212,6 +212,29 @@ deletion blocked, and `core.hooksPath` set to `.githooks` with the hooks of the 
 Exit 0: the wall is up. 1: findings. 2: it cannot check (no `gh`, not logged in, no GitHub remote, a login that cannot read the
 protection), with what to do. It needs the network and the owner's login, so it is not a step of the gate and never runs in it.
 
+## Everything on one page: suwgate dashboard
+
+`suwgate dashboard [--days <n>] [--out <path>]` writes one self-contained HTML file and prints its absolute path. It shows the whole
+method for this repository at a glance: a panel of what needs the owner (a broken check of the wall, a guard or a step that stopped the
+gate in the period), then eight parts, each closed to one line with its conclusion: the wall (every check of `suwgate doctor` as holds,
+broken with its fix, or not checked), runs (as `suwgate stats`, with the previous period beside the red share, the quick gate median and
+the budget overruns), what broke and on which branches, the branches, what the repository has (steps, guards with their set and state,
+exceptions with the findings they covered in the latest run, hooks), the acceptance criteria of `docs/visual/spec/*.html` with the test
+files that name them, the installed suwagent (read from the plugin's own files) and the last cleaning.
+
+- The file is `suwgate-dashboard.html` in the git common directory, next to `suwgate-runs.jsonl`, so the working tree stays clean;
+  `--out <path>` writes it elsewhere. `--days` (30 by default) sets the period of every number.
+- It is read-only: the page has no script, no form and no button, asks for nothing outside itself and opens without a server or a
+  network. Generating it is not a gate run: nothing is checked and no line is added to the history. Only `gh` is called, as `suwgate
+doctor` does; when it cannot answer, the wall says not checked with the reason and the command still exits 0.
+- The numbers come from the history of this machine: runs of CI and of other computers are not on the page. The page holds branch names,
+  the reasons of exceptions and the repository's name, so think before publishing it on an open host.
+- Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
+
+`suwgate garden-ran <kind>=<count> [<kind>=<count> ...]` (for example `suwgate garden-ran docs=3 guards=2`) is the trace of a cleaning
+run: it appends one line `{at, branch, found}` to `suwgate-garden.jsonl` in the git common directory, and the dashboard shows the last
+one. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwagent:garden` ends with it.
+
 ## Holdout scenarios: tests the agent cannot see or edit
 
 An agent writes the code and the tests that guard its criteria, so it can fit one to the other. A holdout scenario is an end-to-end
