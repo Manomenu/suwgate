@@ -34,7 +34,7 @@ function parsed(overrides = {}) {
 }
 
 describe("suwgate dashboard --json", () => {
-    it("dashboard --json: is one object with a schema version and every part of the page", () => {
+    it("AC-dashboard-21: dashboard --json is one object with a schema version and every part of the page", () => {
         const json = parsed();
 
         expect(Object.keys(json)).toEqual([
@@ -74,7 +74,7 @@ describe("suwgate dashboard --json", () => {
         expect(json.runs.trends.redShare.buckets).toHaveLength(6);
     });
 
-    it("dashboard --json: gives the same numbers as the page for the same input", () => {
+    it("AC-dashboard-21: dashboard --json gives the same numbers as the page for the same input", () => {
         const data = collected();
         const json = JSON.parse(JSON.stringify(dashboardJson(data))) as Json;
         const page = renderDashboard(data).replace(/<[^>]+>/g, " ");

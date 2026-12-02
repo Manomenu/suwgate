@@ -2,7 +2,7 @@
 name: ship
 description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. It simplifies the change, runs `suwgate ship` (the quick gate and the changed e2e tests, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, has a separate subagent simplify and review the diff when the size of the change calls for it, and writes the PR proof page with before/after recordings (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
 when_to_use: The change is built and committed on its feature branch; or a push or `gh pr create` was refused for a missing ship record; or the user says "ship", "shipuj", "wypchnij", "zrób PR".
-argument-hint: "[empty: the current branch]"
+argument-hint: "[the owner's own words about this ship, e.g. without review, bez upraszczania; empty: the current branch, the size rule decides]"
 context: fork
 agent: suwgate:shipper
 ---
@@ -38,7 +38,7 @@ snapshots. Documentation is `*.md` and everything under `docs/`; configuration i
 of the repository's languages. 50 is a starting threshold: the owner changes it by saying so in the request;
 there is no setting for it in `suwgate.yml`.
 
-The owner overrides in the words of the request: "without review" or "bez review", "with review" or "z review",
+The owner overrides in the words of the request, which reach you only as the arguments of this skill (the conversation that starts ship passes the owner's words on unchanged): "without review" or "bez review", "with review" or "z review",
 "without simplify" or "bez upraszczania", "with simplify". An override can add a phase to any size and can
 remove one from a small or a normal change. It can not remove the review from a careful change: say so in one
 line and run it.
