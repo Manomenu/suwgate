@@ -3,7 +3,8 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { CONFIG_FILE, loadConfig, type Catalog, type Config } from "./config.ts";
-import { collectDashboard, type GardenView, type PluginView, type WallCheck } from "./dashboard.ts";
+import { collectDashboard, type DashboardData, type GardenView, type PluginView, type WallCheck } from "./dashboard.ts";
+import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 import { HISTORY_FILE, inCommonDir, readRuns } from "./history.ts";
 import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
@@ -68,26 +69,35 @@ function prepare(request: DashboardRequest): Prepared {
     return { root, config: loaded.config };
 }
 
+function collect(request: DashboardRequest, root: string, config: Config, wall: Wall, live: boolean): DashboardData {
+    return collectDashboard({
+        name: repositoryName(root),
+        days: request.days,
+        now: request.now(),
+        runs: readRuns(root),
+        config,
+        catalog: request.catalog,
+        wall: wall.checks,
+        wallCheckedAt: wall.checkedAt,
+        live,
+        files: repositoryFiles(root),
+        read: (file) => readOptional(root, file),
+        hooksPath: git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "",
+        criterionIds: request.criterionIds,
+        plugin: request.plugin(root),
+        garden: request.garden(inCommonDir(root, GARDEN_FILE)),
+    });
+}
+
 function build(request: DashboardRequest, root: string, config: Config, wall: Wall, live: boolean): string {
-    return renderDashboard(
-        collectDashboard({
-            name: repositoryName(root),
-            days: request.days,
-            now: request.now(),
-            runs: readRuns(root),
-            config,
-            catalog: request.catalog,
-            wall: wall.checks,
-            wallCheckedAt: wall.checkedAt,
-            live,
-            files: repositoryFiles(root),
-            read: (file) => readOptional(root, file),
-            hooksPath: git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "",
-            criterionIds: request.criterionIds,
-            plugin: request.plugin(root),
-            garden: request.garden(inCommonDir(root, GARDEN_FILE)),
-        }),
-    );
+    return renderDashboard(collect(request, root, config, wall, live));
+}
+
+export async function dashboardAsJson(request: DashboardRequest): Promise<{ exitCode: 0 | 2; text: string }> {
+    const prepared = prepare(request);
+    if ("exitCode" in prepared) return prepared;
+    const wall = { checks: await request.wall(prepared.root), checkedAt: request.now() };
+    return { exitCode: 0, text: JSON.stringify(dashboardJson(collect(request, prepared.root, prepared.config, wall, false))) };
 }
 
 export async function dashboard(request: DashboardRequest): Promise<{ exitCode: 0 | 2; text: string }> {

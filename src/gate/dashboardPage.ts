@@ -119,7 +119,7 @@ function keyed(prefix: string, html: string): string {
     return html.replace(/<details class="more">/g, () => `<details class="more" data-key="${prefix}-${index++}">`);
 }
 
-const ABOUT: Record<string, string> = {
+export const ABOUT: Record<string, string> = {
     wall: "Can the gate be bypassed? The protection of the main branch on GitHub and the hooks of this checkout. When every check holds, nothing reaches the main branch without a pull request whose gate passed.",
     runs: "How often is the gate red, and how long does it take? Every run of the gate recorded on this machine, beside the previous period.",
     broken: "What stopped the gate, when and how often? Each guard and step that turned a run red, the newest first, with its branches.",
@@ -127,7 +127,7 @@ const ABOUT: Record<string, string> = {
     have: "What guards this repository? The steps of the gate, the guards with their sets, the exceptions with their reasons, and the hooks.",
     criteria: "Does every promise of a spec have a test? Each acceptance criterion with the test files that name it.",
     suwagent: "How is the agent set up? The installed suwagent plugin: its skills, its hooks and its agents.",
-    cleaning: "When did the cleaning last run, and what did it find? The trace /suwagent:garden leaves. Information only.",
+    cleaning: "When did the cleaning last run, and what did it find? The trace /suwgate:garden leaves. Information only.",
 };
 
 function part(slug: string, number: number, title: string, conclusion: string, body: string): string {

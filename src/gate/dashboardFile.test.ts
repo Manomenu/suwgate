@@ -129,4 +129,27 @@ describe("suwgate dashboard", () => {
         expect(html).toContain("5 items found");
         expect(html).toContain("<span>3</span>");
     });
+
+    it("dashboard --json: prints the data as one JSON object, writes no file and keeps the history as it was", () => {
+        const root = repository("json");
+        const history = seedHistory(root);
+        const before = readFileSync(history, "utf8");
+
+        const result = suwgate(root, "dashboard", "--json", "--days", "7");
+
+        expect(result.exitCode).toBe(0);
+        const json = JSON.parse(result.out) as { schemaVersion: number; days: number; stopped: { id: string }[] };
+        expect(json.schemaVersion).toBe(1);
+        expect(json.days).toBe(7);
+        expect(json.stopped.map((own) => own.id)).toEqual(["hooks"]);
+        expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
+        expect(readFileSync(history, "utf8")).toBe(before);
+    });
+
+    it("dashboard --json: exits 2 with --serve or --out", () => {
+        const root = repository("json-usage");
+
+        expect(suwgate(root, "dashboard", "--json", "--serve").exitCode).toBe(2);
+        expect(suwgate(root, "dashboard", "--json", "--out", path.join(parent, "x.html")).exitCode).toBe(2);
+    });
 });
