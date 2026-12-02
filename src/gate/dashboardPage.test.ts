@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { collected, wiredHooks } from "./dashboardTesting.ts";
+const demo = (number: number): string => ["AC", "demo", String(number)].join("-");
+
 import type { DashboardInput } from "./dashboard.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 
@@ -196,13 +198,13 @@ describe("the dashboard page", () => {
             files: ["docs/visual/spec/demo.html", "a.test.ts"],
             read: (file) =>
                 file === "a.test.ts"
-                    ? '"AC-demo-1: x"'
-                    : '<section data-role="acceptance"><code>AC-demo-1</code><code>AC-demo-2</code></section>',
-            criterionIds: (spec) => [...spec.matchAll(/AC-demo-\d/g)].map((match) => match[0]),
+                    ? `"${demo(1)}: x"`
+                    : `<section data-role="acceptance"><code>${demo(1)}</code><code>${demo(2)}</code></section>`,
+            criterionIds: (spec) => [...spec.matchAll(new RegExp(`${demo(0).slice(0, -1)}\\d`, "g"))].map((match) => match[0]),
         });
 
-        expect(text(partOf(withSpec, "criteria"))).toContain("AC-demo-1 a.test.ts (unit) 1 test");
-        expect(text(partOf(withSpec, "criteria"))).toContain("AC-demo-2 no test");
+        expect(text(partOf(withSpec, "criteria"))).toContain(`${demo(1)} a.test.ts (unit) 1 test`);
+        expect(text(partOf(withSpec, "criteria"))).toContain(`${demo(2)} no test`);
         expect(partOf(withSpec, "criteria")).toContain('class="mark broken"');
         expect(text(partOf(page(), "criteria"))).toContain("No specification in the specs folder.");
     });

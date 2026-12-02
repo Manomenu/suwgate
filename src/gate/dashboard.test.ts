@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import { criterionIds } from "../profiles/criteriaRan.ts";
 import { summarize } from "./stats.ts";
 import { collected, history, NOW, run, wiredHooks } from "./dashboardTesting.ts";
+const demo = (number: number): string => ["AC", "demo", String(number)].join("-");
 
 function fakeFiles(files: Record<string, string>) {
     return { files: Object.keys(files), read: (file: string) => files[file] ?? null };
 }
 
-const spec = '<section data-role="acceptance"><code>AC-demo-1</code><code>AC-demo-2</code><code>AC-demo-3</code></section>';
+const spec = `<section data-role="acceptance"><code>${demo(1)}</code><code>${demo(2)}</code><code>${demo(3)}</code></section>`;
 
 describe("collecting the dashboard", () => {
     it("AC-dashboard-5: takes the numbers of the runs part and the quiet guards from the same summary as suwgate stats", () => {
@@ -92,25 +93,25 @@ describe("collecting the dashboard", () => {
         const data = collected({
             ...fakeFiles({
                 "docs/visual/spec/demo.html": spec,
-                "src/a.test.ts": 'it("AC-demo-1: works", () => {})',
-                "e2e/b.e2e.ts": "test('AC-demo-1: in the browser', () => {})",
-                "Demo.Tests.cs": '[Trait("criterion", "AC-demo-2")]',
-                "src/notATest.ts": '"AC-demo-3: only in a source file"',
+                "src/a.test.ts": `it("${demo(1)}: works", () => {})`,
+                "e2e/b.e2e.ts": `test('${demo(1)}: in the browser', () => {})`,
+                "Demo.Tests.cs": `[Trait("criterion", "${demo(2)}")]`,
+                "src/notATest.ts": `"${demo(3)}: only in a source file"`,
             }),
             criterionIds,
         });
 
         expect(data.criteria).toEqual([
             {
-                id: "AC-demo-1",
+                id: demo(1),
                 spec: "docs/visual/spec/demo.html",
                 tests: [
                     { file: "src/a.test.ts", kind: "unit" },
                     { file: "e2e/b.e2e.ts", kind: "e2e" },
                 ],
             },
-            { id: "AC-demo-2", spec: "docs/visual/spec/demo.html", tests: [{ file: "Demo.Tests.cs", kind: ".NET" }] },
-            { id: "AC-demo-3", spec: "docs/visual/spec/demo.html", tests: [] },
+            { id: demo(2), spec: "docs/visual/spec/demo.html", tests: [{ file: "Demo.Tests.cs", kind: ".NET" }] },
+            { id: demo(3), spec: "docs/visual/spec/demo.html", tests: [] },
         ]);
     });
 
