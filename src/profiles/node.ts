@@ -13,6 +13,8 @@ const NOT_A_SOURCE = /\.(test|stories|e2e|visual|spec)\.[cm]?[jt]sx?$|\.d\.ts$/;
 
 const ENFORCED_RULES = ["suwgate/no-comments", "boundaries/dependencies"];
 
+const TAILWIND_RULE = "better-tailwindcss/no-unknown-classes";
+
 export const PNPM_INSTALL = "pnpm-install";
 
 function install(context: StepContext): string | null {
@@ -30,13 +32,22 @@ export function typecheck(context: StepContext): string {
         .join(" && ");
 }
 
-function lint(context: StepContext): string {
+function usesTailwind(context: StepContext): boolean {
+    const manifest = JSON.parse(read(context, "package.json") ?? "{}") as Record<string, Record<string, string> | undefined>;
+    return ["dependencies", "devDependencies"].some((section) => manifest[section]?.["tailwindcss"] !== undefined);
+}
+
+function enforcedRules(context: StepContext, profile: Profile): string[] {
+    return profile === "web" && usesTailwind(context) ? [...ENFORCED_RULES, TAILWIND_RULE] : ENFORCED_RULES;
+}
+
+export function lint(context: StepContext, profile: Profile): string {
     const source = tracked(context, ["src/*.ts", "src/*.tsx"]).find((file) => !NOT_A_SOURCE.test(file));
     const rules =
         source === undefined
             ? []
             : [
-                  `pnpm exec eslint --print-config ${quoted(source)} | ${verdictCommand(`eslint ${quoted(source)} ${ENFORCED_RULES.join(" ")}`)}`,
+                  `pnpm exec eslint --print-config ${quoted(source)} | ${verdictCommand(`eslint ${quoted(source)} ${enforcedRules(context, profile).join(" ")}`)}`,
               ];
     return [...rules, "pnpm exec eslint . --max-warnings 0"].join(" && ");
 }
@@ -70,11 +81,11 @@ export function nodeSteps(profile: Profile): Step[] {
         },
         {
             id: "lint",
-            title: "lint (eslint; eslint --print-config of a source file keeps no-comments and boundaries at error)",
+            title: "lint (eslint; eslint --print-config of a source file keeps no-comments, boundaries and, in a web app with Tailwind, no-unknown-classes at error)",
             profile,
             needs: ["pnpm"],
             after,
-            run: lint,
+            run: (context) => lint(context, profile),
             quick: (context) => withChanged(context, CODE, "pnpm exec eslint --no-warn-ignored --max-warnings 0"),
             limitSeconds: 300,
         },

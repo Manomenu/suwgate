@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { ESLint } from "eslint";
+import { ESLint, type Linter } from "eslint";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { app, strict } from "./index.ts";
@@ -119,5 +119,71 @@ describe("the strict preset", () => {
 
         expect(configs).toContainEqual(expect.objectContaining({ rules: { "suwgate/no-comments": "error" } }));
         expect(configs).toContainEqual(expect.objectContaining({ linterOptions: { noInlineConfig: true } }));
+    });
+});
+
+describe("the Tailwind check", () => {
+    const TAILWIND = path.resolve("node_modules/tailwindcss");
+    let tailwindRoot = "";
+
+    beforeAll(() => {
+        tailwindRoot = mkdtempSync(path.join(tmpdir(), "suwgate-tailwind-"));
+        const files: Record<string, string> = {
+            "tsconfig.json": SOURCES["tsconfig.json"] ?? "",
+            "src/index.css": '@import "tailwindcss";\n@theme {\n    --color-surface: #fff;\n}\n',
+            "theme/app.css": '@import "tailwindcss";\n',
+            "src/known.ts": 'export const className = "bg-surface p-2 hover:text-red-500";\n',
+            "src/unknown.ts": 'export const className = "bg-popover p-2";\n',
+        };
+        for (const [file, text] of Object.entries(files)) {
+            mkdirSync(path.dirname(path.join(tailwindRoot, file)), { recursive: true });
+            writeFileSync(path.join(tailwindRoot, file), text);
+        }
+        mkdirSync(path.join(tailwindRoot, "node_modules"));
+        symlinkSync(TAILWIND, path.join(tailwindRoot, "node_modules/tailwindcss"), "dir");
+    });
+
+    afterAll(() => {
+        rmSync(tailwindRoot, { recursive: true, force: true });
+    });
+
+    async function unknownClasses(options: { tailwindEntryPoint?: string } = {}): Promise<Record<string, string[]>> {
+        const eslint = new ESLint({
+            cwd: tailwindRoot,
+            overrideConfigFile: true,
+            overrideConfig: strict({ root: tailwindRoot, ...options }),
+        });
+        const results = await eslint.lintFiles(["src"]);
+        return Object.fromEntries(
+            results.map((result) => [
+                path.basename(result.filePath),
+                result.messages
+                    .filter((message) => message.ruleId === "better-tailwindcss/no-unknown-classes")
+                    .map((message) => message.message),
+            ]),
+        );
+    }
+
+    it("reports a class the theme of src/index.css does not define, and passes the classes it and Tailwind define", async () => {
+        const found = await unknownClasses();
+
+        expect(found["known.ts"]).toEqual([]);
+        expect(found["unknown.ts"]).toEqual([expect.stringContaining("bg-popover")]);
+    }, 60_000);
+
+    it("reads the theme from the CSS file tailwindEntryPoint names", async () => {
+        const found = await unknownClasses({ tailwindEntryPoint: "theme/app.css" });
+
+        expect(found["known.ts"]).toEqual([expect.stringContaining("bg-surface")]);
+    }, 60_000);
+
+    it("stays off without src/index.css, and refuses a tailwindEntryPoint that does not exist", () => {
+        const rules = (configs: Linter.Config[]) => configs.flatMap((config) => Object.keys(config.rules ?? {}));
+
+        expect(rules(strict({ root: "/repo" }))).not.toContain("better-tailwindcss/no-unknown-classes");
+        expect(rules(strict({ root: tailwindRoot }))).toContain("better-tailwindcss/no-unknown-classes");
+        expect(() => strict({ root: tailwindRoot, tailwindEntryPoint: "src/missing.css" })).toThrow(
+            "name the CSS file that imports tailwindcss",
+        );
     });
 });

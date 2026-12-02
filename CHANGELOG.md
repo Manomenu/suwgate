@@ -1,6 +1,6 @@
 # @maniumek/suwgate
 
-## 0.16.0
+## 0.17.0
 
 ### Minor Changes
 
@@ -11,6 +11,14 @@
   - `suwgate doctor` checks through `gh` that the main branch takes only a pull request whose gate passed in CI. It is read-only and never part of the gate.
   - The key `holdout` in `suwgate.yml` adds the step `holdout` to the full gate: end-to-end scenarios kept outside the repository, found through `SUWGATE_HOLDOUT`, reporting JUnit XML to `SUWGATE_HOLDOUT_REPORT`; a red step names only the failed scenarios. `gate.yml` takes the inputs `holdout-repository` and `holdout-ref` and the optional secret `holdout-token`.
   - `AGENTS.shared.md` has new lines about `suwgate stats`, `suwgate doctor`, holdout scenarios and `guardSets`: run `suwgate agents-shared` after upgrading and commit the copy.
+
+## 0.16.0
+
+### Minor Changes
+
+- The ESLint presets `strict()` and `app()` report a class name Tailwind does not know as an error (`better-tailwindcss/no-unknown-classes` of eslint-plugin-better-tailwindcss, which suwgate now depends on), so a class like `bg-popover` that the theme does not define fails `lint` instead of rendering nothing. The theme comes from `src/index.css` under `root`; an app whose Tailwind entry CSS is elsewhere names it with `tailwindEntryPoint` (relative to `root`), and a named file that does not exist fails the config. Without `src/index.css` and without `tailwindEntryPoint` the check is off. Only that rule is on, no stylistic rule.
+  
+  The `lint` step of a `web` app that depends on `tailwindcss` also requires `better-tailwindcss/no-unknown-classes` at error in `eslint --print-config`. What a repository changes: nothing when its Tailwind entry is `src/index.css`; otherwise set `tailwindEntryPoint`; then fix or remove the unknown classes `lint` reports.
 
 ## 0.15.0
 

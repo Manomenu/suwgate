@@ -1,6 +1,6 @@
 {
     "name": "@maniumek/suwgate",
-    "version": "0.16.0",
+    "version": "0.17.0",
     "description": "One quality gate for every repository: suwgate check runs the steps of the repository's profiles and its guards, configured in suwgate.yml",
     "license": "MIT",
     "author": "Manomenu",
@@ -55,6 +55,7 @@
     },
     "dependencies": {
         "ajv": "8.20.0",
+        "eslint-plugin-better-tailwindcss": "4.11.0",
         "yaml": "2.9.1"
     },
     "peerDependencies": {
@@ -92,6 +93,7 @@
         "knip": "^6.46.1",
         "prettier": "^3.10.1",
         "publint": "0.3.25",
+        "tailwindcss": "^4.3.5",
         "typescript": "6.0.3",
         "typescript-eslint": "^8.73.0",
         "vitest": "5.1.1"

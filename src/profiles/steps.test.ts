@@ -12,7 +12,7 @@ import { criteria, criteriaConfig } from "./criteria.ts";
 import { guardTests, inCheckoutEnv } from "./dotnet.ts";
 import { stepsFor } from "./index.ts";
 import { attw, consumerApp, visual } from "./library.ts";
-import { typecheck, unitTests } from "./node.ts";
+import { lint, typecheck, unitTests } from "./node.ts";
 import { readRun } from "./reports.ts";
 
 const folders: string[] = [];
@@ -186,6 +186,18 @@ describe("typecheck", () => {
         expect(line(quick, context(root, { profile: "web", directories, changed: ["Myapp.Web/src/a.tsx"] }))).toMatch(
             /^pnpm exec tsc --noEmit -p tsconfig\.json && pnpm exec tsc --showConfig -p tsconfig\.json \| .* verdict tsconfig 'tsconfig\.json'$/,
         );
+    });
+});
+
+describe("lint", () => {
+    it("keeps no-unknown-classes at error only in a web app that depends on tailwindcss", () => {
+        const app = repository({ "src/main.tsx": "", "package.json": JSON.stringify({ devDependencies: { tailwindcss: "^4.3.3" } }) });
+        const plain = repository({ "src/main.tsx": "", "package.json": "{}" });
+        const rule = "better-tailwindcss/no-unknown-classes";
+
+        expect(lint(context(app), "web")).toContain(`verdict eslint 'src/main.tsx' suwgate/no-comments boundaries/dependencies ${rule}`);
+        expect(lint(context(app), "library")).not.toContain(rule);
+        expect(lint(context(plain), "web")).not.toContain(rule);
     });
 });
 

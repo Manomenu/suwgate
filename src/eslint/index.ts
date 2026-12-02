@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import js from "@eslint/js";
 import type { ESLint, Linter } from "eslint";
 import { defineConfig, globalIgnores } from "eslint/config";
+import betterTailwindcss from "eslint-plugin-better-tailwindcss";
 import boundaries from "eslint-plugin-boundaries";
 import tseslint from "typescript-eslint";
 
@@ -15,6 +17,7 @@ export interface StrictOptions {
     projects?: readonly string[];
     ignores?: readonly string[];
     untyped?: readonly string[];
+    tailwindEntryPoint?: string;
 }
 
 export interface AppOptions extends StrictOptions {
@@ -27,6 +30,7 @@ export interface AppOptions extends StrictOptions {
 const BOUNDARIES_PLUGIN = boundaries as unknown as ESLint.Plugin;
 const CODE = ["**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"];
 const SOURCES = ["src/**/*.{ts,tsx}"];
+const TAILWIND_ENTRY_POINT = "src/index.css";
 const BROWSER_STORAGE = ["localStorage", "sessionStorage", "indexedDB"];
 const BROWSER_STORAGE_FIX =
     "Keep the state on the server, in the address or in React; browser storage is allowed only in the files that storage of app() names in eslint.config.js.";
@@ -37,6 +41,24 @@ export const plugin: ESLint.Plugin = {
     meta: { name: "@maniumek/suwgate" },
     rules: { "no-comments": noComments },
 };
+
+function unknownTailwindClasses(options: StrictOptions): Linter.Config[] {
+    const entryPoint = path.resolve(options.root, options.tailwindEntryPoint ?? TAILWIND_ENTRY_POINT);
+    if (!existsSync(entryPoint)) {
+        if (options.tailwindEntryPoint === undefined) return [];
+        throw new Error(
+            `tailwindEntryPoint of strict() or app() in eslint.config.js names ${entryPoint}, which does not exist: name the CSS file that imports tailwindcss, relative to root`,
+        );
+    }
+    return [
+        {
+            files: CODE,
+            plugins: { "better-tailwindcss": betterTailwindcss },
+            settings: { "better-tailwindcss": { cwd: options.root, entryPoint } },
+            rules: { "better-tailwindcss/no-unknown-classes": "error" },
+        },
+    ];
+}
 
 export function strict(options: StrictOptions): Linter.Config[] {
     return defineConfig(
@@ -60,6 +82,7 @@ export function strict(options: StrictOptions): Linter.Config[] {
             plugins: { suwgate: plugin },
             rules: { "suwgate/no-comments": "error" },
         },
+        unknownTailwindClasses(options),
         {
             files: ["eslint.config.js", ...(options.untyped ?? [])],
             extends: [tseslint.configs.disableTypeChecked],
