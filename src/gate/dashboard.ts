@@ -34,6 +34,8 @@ export interface DashboardInput {
     config: Config;
     catalog: Catalog;
     wall: readonly WallCheck[];
+    wallCheckedAt: Date;
+    live: boolean;
     files: readonly string[];
     read: (file: string) => string | null;
     hooksPath: string;
@@ -81,6 +83,8 @@ export interface DashboardData {
     generated: Date;
     attention: AttentionItem[];
     wall: readonly WallCheck[];
+    wallCheckedAt: Date;
+    live: boolean;
     stats: Stats;
     trends: Trends;
     perDay: DayCount[];
@@ -208,6 +212,8 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         generated: input.now,
         attention: attentionOf(input.wall, stopped),
         wall: input.wall,
+        wallCheckedAt: input.wallCheckedAt,
+        live: input.live,
         stats: summarize(input.runs, input.days, input.now),
         trends: trends(input.runs, input.days, input.now),
         perDay: runsPerDay(input.runs, input.days, input.now),

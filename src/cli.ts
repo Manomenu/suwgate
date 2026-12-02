@@ -12,7 +12,8 @@ import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
 import { branchOf, inCommonDir, readRuns, type RunMode, type RunSource } from "./gate/history.ts";
-import { dashboard, GARDEN_FILE } from "./gate/dashboardFile.ts";
+import { dashboard, GARDEN_FILE, liveSources } from "./gate/dashboardFile.ts";
+import { startDashboardServer } from "./gate/dashboardServer.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
@@ -30,7 +31,7 @@ import { prePush } from "./session/prePush.ts";
 import { ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path>] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path> | --serve [--port <n>]] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -63,7 +64,11 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
                            suwgate-dashboard.html in the git common directory (--out <path> elsewhere), the path is printed;
                            --days <n> the period (30 by default); never runs the gate and never records a run; exit 2 on a bad suwgate.yml
-  suwgate garden-ran <kind>=<count> ...
+  suwgate dashboard --serve [--port <n>]
+                           the same page live, at http://127.0.0.1:<port>/ (4780, else the next free port), for a browser tab kept
+                           open beside the work: it follows new runs, cleaning traces and changes of suwgate.yml within seconds and
+                           keeps the opened parts open; answers only this machine, asks GitHub for the wall at most every 5 minutes,
+                           writes nothing; runs until interrupted, so start it in the background  suwgate garden-ran <kind>=<count> ...
                            records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
                            git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
@@ -77,6 +82,9 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            are the strict compiler options and the eslint rules in effect, which holdout scenarios failed
 Every step has a ceiling (SUWGATE_STEP_LIMIT seconds overrides them all). A step whose tool is missing is SKIP,
 and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage or suwgate.yml problem.`;
+
+const DEFAULT_PORT = 4780;
+const PORT_FALLBACKS = 20;
 
 const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep };
 
@@ -208,6 +216,8 @@ async function main(argv: readonly string[]): Promise<number> {
             days: { type: "string" },
             json: { type: "boolean" },
             out: { type: "string" },
+            serve: { type: "boolean" },
+            port: { type: "string" },
         },
     });
     const [command, hook, ...rest] = positionals;
@@ -232,19 +242,54 @@ async function main(argv: readonly string[]): Promise<number> {
             console.error(`suwgate dashboard: --days takes a whole number of days, not '${values.days}': pass e.g. --days 30`);
             return 2;
         }
-        const result = await dashboard({
+        const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
+        if (!Number.isInteger(port) || port < 0 || port > 65_535 || (values.port !== undefined && values.serve !== true)) {
+            console.error(
+                `suwgate dashboard: --port takes a port number and only with --serve, not '${values.port}': pass e.g. --serve --port ${DEFAULT_PORT}`,
+            );
+            return 2;
+        }
+        if (values.serve === true && values.out !== undefined) {
+            console.error("suwgate dashboard: --serve writes no file, so --out has no meaning with it");
+            return 2;
+        }
+        const configDir = process.env["CLAUDE_CONFIG_DIR"] ?? path.join(homedir(), ".claude");
+        const request = {
             cwd: process.cwd(),
             days,
             out: values.out,
-            now: new Date(),
+            now: () => new Date(),
             catalog,
-            wall: async (root) => (await runDoctor(root)).checks,
+            extraFiles: [path.join(configDir, "plugins", "installed_plugins.json")],
+            wall: async (root: string) => (await runDoctor(root)).checks,
             criterionIds,
-            plugin: (root) => findSuwagent(process.env["CLAUDE_CONFIG_DIR"] ?? path.join(homedir(), ".claude"), root, pluginFiles),
+            plugin: (root: string) => findSuwagent(configDir, root, pluginFiles),
             garden: lastGarden,
+        };
+        if (values.serve !== true) {
+            const result = await dashboard(request);
+            (result.exitCode === 0 ? console.log : console.error)(result.text);
+            return result.exitCode;
+        }
+        const sources = liveSources(request);
+        if ("exitCode" in sources) {
+            console.error(sources.text);
+            return sources.exitCode;
+        }
+        let server;
+        try {
+            server = await startDashboardServer({ port, fallbacks: PORT_FALLBACKS, ...sources });
+        } catch (error) {
+            console.error(error instanceof Error ? error.message : String(error));
+            return 1;
+        }
+        console.log(`http://127.0.0.1:${server.port}/`);
+        await new Promise<void>((resolve) => {
+            process.once("SIGINT", resolve);
+            process.once("SIGTERM", resolve);
         });
-        (result.exitCode === 0 ? console.log : console.error)(result.text);
-        return result.exitCode;
+        await server.close();
+        return 0;
     }
     if (command === "garden-ran") {
         const parsed = parseFound(positionals.slice(1));

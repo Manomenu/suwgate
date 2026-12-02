@@ -163,7 +163,7 @@ describe("the dashboard page", () => {
         expect(html).not.toMatch(/<details[^>]*\sopen/);
         const wall = partOf(html, "wall");
         expect(wall.match(/<li class="row">/g)).toHaveLength(7);
-        expect(wall.split('<details class="more">')[0]?.match(/<li class="row">/g)).toHaveLength(5);
+        expect(wall.split('<details class="more"')[0]?.match(/<li class="row">/g)).toHaveLength(5);
         expect(wall).toContain("show 2 more checks");
     });
 
@@ -204,6 +204,16 @@ describe("the dashboard page", () => {
         expect(text(partOf(withSpec, "criteria"))).toContain("AC-demo-2 no test");
         expect(partOf(withSpec, "criteria")).toContain('class="mark broken"');
         expect(text(partOf(page(), "criteria"))).toContain("No specification in the specs folder.");
+    });
+
+    it("AC-dashboard-18: gives every show-more list a stable key and carries a script only in live mode", () => {
+        const many = Array.from({ length: 7 }, (_, index) => ({ name: `check ${index}`, state: "holds" as const, detail: "" }));
+        const live = renderDashboard(collected({ wall: many, live: true }));
+
+        expect(live).toContain('<details class="more" data-key="wall-0">');
+        expect(live).toContain('<span class="live">live</span>');
+        expect(live.match(/<script>/g)).toHaveLength(1);
+        expect(page({ wall: many })).not.toMatch(/<script|class="live"/);
     });
 
     it("escapes every data value", () => {

@@ -38,6 +38,8 @@ ul.rows{list-style:none;margin:0;padding:0}
 .spark polyline{fill:none;stroke:var(--spark);stroke-width:1.5}
 details.more>summary{cursor:pointer;color:var(--muted);padding:5px 0;font-size:13px}
 a{color:inherit}
+.live{color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+#live-note{color:var(--muted)}
 .empty{color:var(--muted);margin:8px 0}
 code{font:13px ui-monospace,Menlo,Consolas,monospace}
 `;
@@ -109,8 +111,13 @@ function metric(name: string, point: TrendPoint, show: (value: number | null) =>
     ]);
 }
 
+function keyed(prefix: string, html: string): string {
+    let index = 0;
+    return html.replace(/<details class="more">/g, () => `<details class="more" data-key="${prefix}-${index++}">`);
+}
+
 function part(slug: string, number: number, title: string, conclusion: string, body: string): string {
-    return `<details class="part" id="part-${slug}"><summary><span class="part-title">${number}. ${escapeHtml(title)}</span><span class="conclusion">${escapeHtml(conclusion)}</span></summary><div class="body">${body}</div></details>`;
+    return `<details class="part" id="part-${slug}"><summary><span class="part-title">${number}. ${escapeHtml(title)}</span><span class="conclusion">${escapeHtml(conclusion)}</span></summary><div class="body">${keyed(slug, body)}</div></details>`;
 }
 
 function sentence(text: string): string {
@@ -131,7 +138,7 @@ function attention(data: DashboardData): string {
         const label = item.kind === "wall" ? mark("broken", "wall") : mark("broken", "broken");
         return row(`${label} ${escapeHtml(item.text)}`, [escapeHtml(item.detail), `<a href="#part-${item.kind}">&rarr; ${target}</a>`]);
     });
-    return `<section class="panel"><p class="headline">${escapeHtml(headline)}</p>${list(rows, "items")}</section>`;
+    return `<section class="panel"><p class="headline">${escapeHtml(headline)}</p>${keyed("attention", list(rows, "items"))}</section>`;
 }
 
 function wallPart(data: DashboardData): string {
@@ -145,7 +152,7 @@ function wallPart(data: DashboardData): string {
               : `all ${data.wall.length} checks hold`;
     const labels = { holds: "holds", broken: "broken", unchecked: "not checked" };
     const rows = data.wall.map((check) => row(escapeHtml(check.name), [mark(check.state, labels[check.state])], escapeHtml(check.detail)));
-    return part("wall", 1, "The wall", conclusion, list(rows, "checks"));
+    return part("wall", 1, "The wall", conclusion, `${sentence(`Checked ${stamp(data.wallCheckedAt)}`)}${list(rows, "checks")}`);
 }
 
 function runsPart(data: DashboardData): string {
@@ -308,6 +315,36 @@ function cleaningPart(data: DashboardData): string {
     );
 }
 
+const LIVE_SCRIPT = `
+(function () {
+  var last = document.body.dataset.version;
+  function openKeys(root) {
+    return Array.prototype.filter.call(root.querySelectorAll("details"), function (d) { return d.open; }).map(function (d) {
+      return d.id ? "#" + d.id : "[data-key='" + d.dataset.key + "']";
+    });
+  }
+  function refresh(text) {
+    var root = document.getElementById("live-root");
+    var fresh = new DOMParser().parseFromString(text, "text/html").getElementById("live-root");
+    if (!root || !fresh) { return; }
+    var keys = openKeys(root);
+    var y = window.scrollY;
+    root.innerHTML = fresh.innerHTML;
+    keys.forEach(function (key) { var d = root.querySelector(key); if (d) { d.open = true; } });
+    window.scrollTo(0, y);
+  }
+  function say(text) { var note = document.getElementById("live-note"); if (note) { note.textContent = text; } }
+  function ok(response) { if (!response.ok) { throw new Error("status"); } return response.text(); }
+  function tick() {
+    fetch("/version", { cache: "no-store" }).then(ok).then(function (version) {
+      if (version === last) { say(""); return; }
+      return fetch("/", { cache: "no-store" }).then(ok).then(function (text) { refresh(text); last = version; say(""); });
+    }).catch(function () { say("not live: the server stopped"); });
+  }
+  setInterval(tick, 3000);
+})();
+`;
+
 export function renderDashboard(data: DashboardData): string {
     const title = `suwgate · ${data.name}`;
     return `<!doctype html>
@@ -319,10 +356,10 @@ export function renderDashboard(data: DashboardData): string {
 <title>${escapeHtml(title)}</title>
 <style>${STYLE}</style>
 </head>
-<body>
-<main>
+<body data-version="">
+<main id="live-root">
 <h1>${escapeHtml(title)}</h1>
-<p class="sub">last ${data.days} days · this machine · ${escapeHtml(stamp(data.generated))}</p>
+<p class="sub">last ${data.days} days · this machine · ${escapeHtml(stamp(data.generated))}${data.live ? ' · <span class="live">live</span> <span id="live-note"></span>' : ""}</p>
 ${attention(data)}
 ${wallPart(data)}
 ${runsPart(data)}
@@ -333,7 +370,7 @@ ${criteriaPart(data)}
 ${suwagentPart(data)}
 ${cleaningPart(data)}
 </main>
-</body>
+${data.live ? `<script>${LIVE_SCRIPT}</script>\n` : ""}</body>
 </html>
 `;
 }

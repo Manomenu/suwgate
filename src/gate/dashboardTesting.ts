@@ -62,7 +62,7 @@ const config: Config = {
 
 const check = () => [];
 
-const catalog: Catalog = {
+export const fakeCatalog: Catalog = {
     guards: [
         { id: "core-guard", description: "d", profiles: "every", check },
         { id: "quiet-guard", description: "d", profiles: "every", check },
@@ -81,11 +81,13 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         now: NOW,
         runs: history,
         config,
-        catalog,
+        catalog: fakeCatalog,
         wall: [
             { name: "pull request required before merging", state: "holds", detail: "" },
             { name: "force pushes blocked", state: "broken", detail: 'force pushes are not blocked: enable "Block force pushes"' },
         ],
+        wallCheckedAt: NOW,
+        live: false,
         files: [],
         read: () => null,
         hooksPath: "",
