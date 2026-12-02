@@ -15,7 +15,10 @@ h1{font-size:20px;margin:0}
 .sub{color:var(--muted);margin:2px 0 20px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-bottom:16px}
 .panel .headline{font-weight:600;margin:0 0 4px}
-details.part{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+details.part{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:8px;position:relative}
+.tip{display:none;position:absolute;left:12px;top:calc(100% - 4px);z-index:3;max-width:520px;padding:8px 12px;background:var(--text);color:var(--bg);border-radius:6px;font-size:13px;line-height:1.4;font-weight:400;white-space:normal}
+details.part:not([open])>summary:hover .tip,details.part:not([open])>summary:focus-visible .tip{display:block}
+.about{color:var(--muted);font-size:13px;margin:0 0 8px}
 details.part>summary{display:flex;gap:12px;align-items:baseline;padding:10px 16px;cursor:pointer;list-style:none}
 details.part>summary::-webkit-details-marker{display:none}
 details.part>summary::after{content:"+";margin-left:auto;color:var(--muted);padding-left:12px}
@@ -116,8 +119,20 @@ function keyed(prefix: string, html: string): string {
     return html.replace(/<details class="more">/g, () => `<details class="more" data-key="${prefix}-${index++}">`);
 }
 
+const ABOUT: Record<string, string> = {
+    wall: "Can the gate be bypassed? The protection of the main branch on GitHub and the hooks of this checkout. When every check holds, nothing reaches the main branch without a pull request whose gate passed.",
+    runs: "How often is the gate red, and how long does it take? Every run of the gate recorded on this machine, beside the previous period.",
+    broken: "What stopped the gate, when and how often? Each guard and step that turned a run red, the newest first, with its branches.",
+    branches: "Where does it break? Each branch with its runs, its red runs and the cause of the last red one.",
+    have: "What guards this repository? The steps of the gate, the guards with their sets, the exceptions with their reasons, and the hooks.",
+    criteria: "Does every promise of a spec have a test? Each acceptance criterion with the test files that name it.",
+    suwagent: "How is the agent set up? The installed suwagent plugin: its skills, its hooks and its agents.",
+    cleaning: "When did the cleaning last run, and what did it find? The trace /suwagent:garden leaves. Information only.",
+};
+
 function part(slug: string, number: number, title: string, conclusion: string, body: string): string {
-    return `<details class="part" id="part-${slug}"><summary><span class="part-title">${number}. ${escapeHtml(title)}</span><span class="conclusion">${escapeHtml(conclusion)}</span></summary><div class="body">${keyed(slug, body)}</div></details>`;
+    const about = escapeHtml(ABOUT[slug] ?? "");
+    return `<details class="part" id="part-${slug}"><summary><span class="part-title">${number}. ${escapeHtml(title)}</span><span class="tip" role="tooltip">${about}</span><span class="conclusion">${escapeHtml(conclusion)}</span></summary><div class="body"><p class="about">${about}</p>${keyed(slug, body)}</div></details>`;
 }
 
 function sentence(text: string): string {

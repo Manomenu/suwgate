@@ -170,6 +170,15 @@ describe("the dashboard page", () => {
         expect(wall).toContain("show 2 more checks");
     });
 
+    it("AC-dashboard-20: explains every part in a sentence shown on hover while closed and at its top once opened", () => {
+        const html = page();
+
+        expect(html.match(/<span class="tip" role="tooltip">[^<]{20,}<\/span>/g)).toHaveLength(8);
+        expect(html.match(/<p class="about">[^<]{20,}<\/p>/g)).toHaveLength(8);
+        expect(partOf(html, "wall")).toContain("Can the gate be bypassed?");
+        expect(html).toContain("details.part:not([open])>summary:hover .tip");
+    });
+
     it("AC-dashboard-14: puts the red share, the quick median and the overruns beside the previous period with a trend", () => {
         const runs = partOf(page(), "runs");
 
