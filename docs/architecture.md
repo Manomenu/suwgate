@@ -26,7 +26,7 @@ Files at the root: `suwgate.yml` (this repository's own gate), `package.json`, `
 
 `suwgate check` finds the repository root (git), reads and validates `suwgate.yml`, and plans the steps:
 
-1. the guards step first, which runs every repository guard whose profiles the repository has, in-process;
+1. the guards step first, which runs every repository guard whose profiles the repository has and whose set it takes, in-process;
 2. then the steps of each profile in the fixed order `web`, `library`, `dotnet`, `database`, then those of every repository
    (shellcheck, gitleaks), each step once even when two profiles bring it (web and library share the Node steps);
 3. then the steps `steps.add` adds. `steps.skip` marks a step skipped with its reason, and `steps.configure` changes a step's
@@ -60,6 +60,7 @@ A guard is a value of type `Guard` (`src/gate/contract.ts`), exported from its w
 | `id`             | kebab-case, unique, stable: `suwgate.yml` names it in `exceptions` and `settings`; renaming it breaks repositories |
 | `description`    | one sentence: what the guard keeps true                                                                            |
 | `profiles`       | the profiles it runs for, or `"every"`                                                                             |
+| `set`            | optional name of the guard set it belongs to (`stack`); absent means core: it always runs                          |
 | `quick`          | `false` keeps it out of `--quick` (default: it runs there too, so keep it fast)                                    |
 | `settingsSchema` | optional JSON Schema of its `settings.<id>` in `suwgate.yml`; without it the guard takes no settings               |
 | `check(context)` | returns the findings (or a promise of them); it never throws on purpose, never prints, never exits                 |
@@ -74,6 +75,9 @@ message states the fix. The gate, not the guard, applies the exceptions: a findi
 that master's `suwgate.yml` already has excepts nothing and is never stale, every other finding fails the guards step as `<id>: <target>[:<line>]: <message>`, and an exception that
 matches no finding fails it too, until it is deleted. A guard that throws becomes a finding of its own, so one broken guard does
 not hide the others.
+
+A guard is core or in a set. A core guard keeps the gate honest or checks a contract of suwgate itself, and always runs; a guard of a
+set encodes the owner's stack or taste, and runs only when `guardSets` in `suwgate.yml` takes that set (absent: every set).
 
 To add a guard: write it with its test in your package's folder, add it to the array that folder's `index.ts` exports. Nothing in
 `src/gate/` changes. `required-files` (`src/guards/repository/requiredFiles.ts`) is the example, end to end: a list per profile,

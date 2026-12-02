@@ -87,6 +87,7 @@ exceptions:
       master stays green; the report asks to delete it with the next change.
 - A reason shared by many exceptions can be a YAML anchor (`reason: &sdk the SDK implements it`, then `reason: *sdk`), up to
   10 000 aliases.
+- `guardSets` names the sets of guards the repository takes (below). Absent, it takes every set; `[]` takes the mechanism only.
 - `guards.skip` turns one whole guard off, always with a `reason`: a repository guard, or a .NET guard (`architecture/*`,
   `database/*`), which `SuwgateGuards.VerifyAll` then does not run and the `dotnet-test` step does not ask evidence for:
   `guards: { skip: [{ guard: architecture/endpoints, reason: a library has no server }] }`.
@@ -188,24 +189,48 @@ A check counts only when the tool shows it ran, not because a file or a line of 
 
 `suwgate check` runs them in-process as its first step, `guards`, and `--quick` runs them too (all but `scripts-help`). Each
 reports every finding with the fix in its message; `suwgate.yml` holds the exceptions. The guard's one-line description is in its
-source; the ones a person meets most:
+source. Every guard of this table is listed, with its set:
 
-| Guard                                                                  | Keeps true                                                                                                                                        |
-| :--------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `agents-shared`                                                        | `AGENTS.shared.md` is the copy this suwgate ships, and `AGENTS.md` tells every agent to read it first (below)                                     |
-| `agents-file`                                                          | `AGENTS.md` stays short, draws no directory tree and does not shout; `CLAUDE.md` only points to it                                                |
-| `docs-paths`                                                           | every file and folder the Markdown docs name, in backticks or as a link, exists                                                                   |
-| `human-docs`                                                           | the docs for people never tell a person to run a script meant for agents (`scripts/.internal/`); people run `just` recipes                        |
-| `hooks`                                                                | the Claude Code hooks and the git hook are wired (below)                                                                                          |
-| `forbidden-names`                                                      | no folder, project or file is named by a vague word (utils, helpers, common) or by the kind of thing it holds (services, components)              |
-| `repository-layout`                                                    | every top-level folder has a line in the map of `docs/architecture.md`, no two files differ only in letter case, every shell script is executable |
-| `required-files`, `config-contents`                                    | the files each profile needs are there and say what the gate relies on (below)                                                                    |
-| `scripts-called`, `scripts-help`                                       | every script is called by something, and answers `--help` with a usage text                                                                       |
-| `image-pins`, `compose-ports`                                          | every container image is pinned to a version, and compose publishes ports on the loopback only                                                    |
-| `test-timing`                                                          | no test measures, sleeps on, waits for or limits real time: tests drive a fake clock                                                              |
-| `migrations-unchanged`, `connection-host`                              | a migration on master is never changed; a connection string names the host by its address                                                         |
-| `banned-npm-packages`, `banned-nuget-packages`, `dependency-direction` | no banned package, and a library never depends on an application                                                                                  |
-| `comments-*`, `no-in-place-switches`                                   | no comment in code and config files but the ones a tool reads, and no in-place switch-off of a type checker, lint rule or analyzer                |
+| Guard                                | Set   | Keeps true                                                                                                                                        |
+| :----------------------------------- | :---- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `agents-shared`                      | core  | `AGENTS.shared.md` is the copy this suwgate ships, and `AGENTS.md` tells every agent to read it first (below)                                     |
+| `agents-file`                        | core  | `AGENTS.md` stays short, draws no directory tree and does not shout; `CLAUDE.md` only points to it                                                |
+| `hooks`                              | core  | the Claude Code hooks and the git hook are wired (below)                                                                                          |
+| `required-files`                     | core  | the files each profile needs are there (below)                                                                                                    |
+| `config-contents`                    | core  | the config files say what the gate relies on (below)                                                                                              |
+| `docs-paths`                         | core  | every file and folder the Markdown docs name, in backticks or as a link, exists                                                                   |
+| `criteria-kinds`                     | core  | a repository's own kinds of guardrail are explained                                                                                               |
+| `migrations-unchanged`               | core  | a migration on master is never changed                                                                                                            |
+| `test-timing`                        | core  | no test measures, sleeps on, waits for or limits real time: tests drive a fake clock, so the quick gate keeps its budget                          |
+| `suwfrontkit-wiring`                 | stack | a web app that depends on suwfrontkit loads its theme                                                                                             |
+| `suwbackkit-wiring`                  | stack | a server that depends on suwbackkit wires it                                                                                                      |
+| `no-raw-colors`                      | stack | no raw colour in the web app's code: the tokens of the theme are used                                                                             |
+| `banned-npm-packages`                | stack | no banned npm package                                                                                                                             |
+| `banned-nuget-packages`              | stack | no banned NuGet package                                                                                                                           |
+| `forbidden-names`                    | stack | no folder, project or file is named by a vague word (utils, helpers, common) or by the kind of thing it holds (services, components)              |
+| `repository-layout`                  | stack | every top-level folder has a line in the map of `docs/architecture.md`, no two files differ only in letter case, every shell script is executable |
+| `just-modules`                       | stack | the `justfile` is split into modules the way the stack does it                                                                                    |
+| `vscode-settings`                    | stack | the VS Code settings hold glue and no style rules                                                                                                 |
+| `scripts-called`                     | stack | every script is called by something                                                                                                               |
+| `scripts-help`                       | stack | every script answers `--help` with a usage text                                                                                                   |
+| `human-docs`                         | stack | the docs for people never tell a person to run a script meant for agents (`scripts/.internal/`); people run `just` recipes                        |
+| `image-pins`                         | stack | every container image is pinned to a version                                                                                                      |
+| `compose-ports`                      | stack | compose publishes ports on the loopback only                                                                                                      |
+| `dependency-direction`               | stack | a library never depends on an application, and no repository depends on a package its settings forbid                                             |
+| `connection-host`                    | stack | a connection string names the host by its address                                                                                                 |
+| `appsettings-bound`                  | stack | every section of `appsettings*.json` is read by the code                                                                                          |
+| `openapi-versions`                   | stack | the tool that writes the OpenAPI contract is pinned to the version of the library it loads                                                        |
+| `unused-nuget-versions`              | stack | every package version of `Directory.Packages.props` is referenced by a project                                                                    |
+| `comments-*`, `no-in-place-switches` | stack | no comment in code and config files but the ones a tool reads, and no in-place switch-off of a type checker, lint rule or analyzer                |
+
+### Guard sets
+
+A guard keeps the gate itself honest (the mechanism: it always runs, the `core` rows) or encodes the owner's taste and stack (an
+opinion: it belongs to a set, the `stack` rows). `guardSets` in `suwgate.yml` lists the sets a repository takes: `guardSets: [stack]`
+takes the owner's stack rules, `guardSets: []` only the mechanism, and a repository without the key takes every set, so an upgrade
+changes nothing. An unknown set name is a problem (exit 2) that lists the known sets, and so is an `exceptions` or `guards.skip`
+entry for a guard of a set the repository does not take: delete it, or take the set. The `comments-*` guards are `stack` as well, and the
+.NET guards (`architecture/*`, `database/*`) are in no set.
 
 ### What the config files must say
 
