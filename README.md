@@ -137,7 +137,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path>] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -165,6 +165,14 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            when it needs no pull request, requires no status check or not the gate's, allows force pushes or
                            deletion, or when core.hooksPath and the hooks are not wired here; exit 2 when gh cannot answer
                            (not installed, not logged in, no GitHub remote); read-only, needs the network, never part of the gate
+  suwgate dashboard        one self-contained, read-only HTML page with the whole method of this repository: what needs the owner,
+                           the wall (as suwgate doctor reads it), runs, what broke and on which branch, what the repository has,
+                           which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
+                           suwgate-dashboard.html in the git common directory (--out <path> elsewhere), the path is printed;
+                           --days <n> the period (30 by default); never runs the gate and never records a run; exit 2 on a bad suwgate.yml
+  suwgate garden-ran <kind>=<count> ...
+                           records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
+                           git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated

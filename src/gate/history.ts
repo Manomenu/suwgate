@@ -37,9 +37,13 @@ function git(root: string, args: readonly string[]): string {
     }
 }
 
-export function historyFile(root: string): string | null {
+export function inCommonDir(root: string, file: string): string | null {
     const common = git(root, ["rev-parse", "--git-common-dir"]);
-    return common === "" ? null : path.join(path.resolve(root, common), HISTORY_FILE);
+    return common === "" ? null : path.join(path.resolve(root, common), file);
+}
+
+export function historyFile(root: string): string | null {
+    return inCommonDir(root, HISTORY_FILE);
 }
 
 export function branchOf(root: string): string {

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
@@ -10,14 +11,18 @@ import { dev, realEnvironment } from "./dev/index.ts";
 import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
-import { readRuns, type RunMode, type RunSource } from "./gate/history.ts";
+import { branchOf, inCommonDir, readRuns, type RunMode, type RunSource } from "./gate/history.ts";
+import { dashboard, GARDEN_FILE } from "./gate/dashboardFile.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
+import { criterionIds } from "./profiles/criteriaRan.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
 import { discoverApiIn, dotnetGuards, holdoutStep, stepsFor, verdict } from "./profiles/index.ts";
 import { readTimes, reportLocation } from "./profiles/reports.ts";
-import { doctor } from "./session/doctor.ts";
+import { doctor, type DoctorVerdict } from "./session/doctor.ts";
+import { lastGarden, parseFound, recordGarden } from "./session/gardenRecord.ts";
+import { findSuwagent, type PluginFiles } from "./session/suwagentInfo.ts";
 import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
@@ -25,7 +30,7 @@ import { prePush } from "./session/prePush.ts";
 import { ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path>] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -53,6 +58,14 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            when it needs no pull request, requires no status check or not the gate's, allows force pushes or
                            deletion, or when core.hooksPath and the hooks are not wired here; exit 2 when gh cannot answer
                            (not installed, not logged in, no GitHub remote); read-only, needs the network, never part of the gate
+  suwgate dashboard        one self-contained, read-only HTML page with the whole method of this repository: what needs the owner,
+                           the wall (as suwgate doctor reads it), runs, what broke and on which branch, what the repository has,
+                           which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
+                           suwgate-dashboard.html in the git common directory (--out <path> elsewhere), the path is printed;
+                           --days <n> the period (30 by default); never runs the gate and never records a run; exit 2 on a bad suwgate.yml
+  suwgate garden-ran <kind>=<count> ...
+                           records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
+                           git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
@@ -112,6 +125,41 @@ function readInput(): string {
     }
 }
 
+async function runDoctor(root: string): Promise<DoctorVerdict> {
+    const hooksGuard = guards.find((guard) => guard.id === "hooks");
+    return await doctor(root, runTool, {
+        hookFindings: async () => {
+            if (hooksGuard === undefined) return [];
+            return await hooksGuard.check({
+                root,
+                files: repositoryFiles(root),
+                profiles: PROFILES,
+                directories: {},
+                exceptions: [],
+                settings: undefined,
+                read: (file) => readFileSync(path.join(root, file), "utf8"),
+            });
+        },
+    });
+}
+
+const pluginFiles: PluginFiles = {
+    read: (file) => {
+        try {
+            return readFileSync(file, "utf8");
+        } catch {
+            return null;
+        }
+    },
+    list: (folder) => {
+        try {
+            return readdirSync(folder);
+        } catch {
+            return [];
+        }
+    },
+};
+
 async function runStep(argv: readonly string[]): Promise<number> {
     const separator = argv.indexOf("--");
     const own = separator === -1 ? argv : argv.slice(0, separator);
@@ -159,6 +207,7 @@ async function main(argv: readonly string[]): Promise<number> {
             version: { type: "boolean" },
             days: { type: "string" },
             json: { type: "boolean" },
+            out: { type: "string" },
         },
     });
     const [command, hook, ...rest] = positionals;
@@ -173,25 +222,45 @@ async function main(argv: readonly string[]): Promise<number> {
     const runCheck = (cwd: string, quick: boolean, verbose: boolean, label: { mode?: RunMode; source?: RunSource } = {}) =>
         check({ cwd, quick, verbose, env: process.env, catalog, ...label });
     if (command === "doctor" && hook === undefined) {
-        const root = repositoryRoot(process.cwd()) ?? process.cwd();
-        const hooksGuard = guards.find((guard) => guard.id === "hooks");
-        const verdict = await doctor(root, runTool, {
-            hookFindings: async () => {
-                if (hooksGuard === undefined) return [];
-                const files = repositoryFiles(root);
-                return await hooksGuard.check({
-                    root,
-                    files,
-                    profiles: PROFILES,
-                    directories: {},
-                    exceptions: [],
-                    settings: undefined,
-                    read: (file) => readFileSync(path.join(root, file), "utf8"),
-                });
-            },
-        });
+        const verdict = await runDoctor(repositoryRoot(process.cwd()) ?? process.cwd());
         (verdict.exitCode === 0 ? console.log : console.error)(verdict.text);
         return verdict.exitCode;
+    }
+    if (command === "dashboard" && hook === undefined) {
+        const days = values.days === undefined ? 30 : Number(values.days);
+        if (!Number.isInteger(days) || days < 1) {
+            console.error(`suwgate dashboard: --days takes a whole number of days, not '${values.days}': pass e.g. --days 30`);
+            return 2;
+        }
+        const result = await dashboard({
+            cwd: process.cwd(),
+            days,
+            out: values.out,
+            now: new Date(),
+            catalog,
+            wall: async (root) => (await runDoctor(root)).checks,
+            criterionIds,
+            plugin: (root) => findSuwagent(process.env["CLAUDE_CONFIG_DIR"] ?? path.join(homedir(), ".claude"), root, pluginFiles),
+            garden: lastGarden,
+        });
+        (result.exitCode === 0 ? console.log : console.error)(result.text);
+        return result.exitCode;
+    }
+    if (command === "garden-ran") {
+        const parsed = parseFound(positionals.slice(1));
+        if ("problem" in parsed) {
+            console.error(parsed.problem);
+            return 2;
+        }
+        const root = repositoryRoot(process.cwd());
+        const file = root === null ? null : inCommonDir(root, GARDEN_FILE);
+        if (root === null || file === null) {
+            console.error(`suwgate garden-ran: ${process.cwd()} is not inside a git repository: run it in a checkout`);
+            return 2;
+        }
+        recordGarden(file, { at: new Date().toISOString(), branch: branchOf(root), found: parsed.found });
+        console.log(`recorded a cleaning run in ${file}`);
+        return 0;
     }
     if (command === "stats" && hook === undefined) {
         const days = values.days === undefined ? 30 : Number(values.days);

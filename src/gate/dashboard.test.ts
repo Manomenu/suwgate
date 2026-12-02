@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+
+import { criterionIds } from "../profiles/criteriaRan.ts";
+import { summarize } from "./stats.ts";
+import { collected, history, NOW, run } from "./dashboardTesting.ts";
+
+function fakeFiles(files: Record<string, string>) {
+    return { files: Object.keys(files), read: (file: string) => files[file] ?? null };
+}
+
+const spec = '<section data-role="acceptance"><code>AC-demo-1</code><code>AC-demo-2</code><code>AC-demo-3</code></section>';
+
+describe("collecting the dashboard", () => {
+    it("AC-dashboard-5: takes the numbers of the runs part and the quiet guards from the same summary as suwgate stats", () => {
+        const data = collected();
+
+        expect(data.stats).toEqual(summarize(history, 30, NOW));
+        expect(data.stats.quiet).toContain("quiet-guard");
+    });
+
+    it("AC-dashboard-5: follows --days for the period of every number", () => {
+        expect(collected({ days: 1 }).stats).toEqual(summarize(history, 1, NOW));
+        expect(collected({ days: 1 }).stats.runs).toBe(1);
+    });
+
+    it("AC-dashboard-6: lists every step, every guard with its set and state, every exception with its covered findings and every hook", () => {
+        const data = collected({
+            ...fakeFiles({
+                ".claude/settings.json": '{"hooks":{"Stop":[{"hooks":[{"command":"node cli.ts hook stop"}]}]}}',
+                ".githooks/pre-commit": "node src/cli.ts hook pre-commit",
+            }),
+            hooksPath: ".githooks",
+        });
+
+        expect(data.steps.map((step) => step.id)).toEqual(["guards", "lint"]);
+        expect(data.guards).toEqual([
+            { id: "core-guard", set: "core", state: "active", skipReason: "" },
+            { id: "quiet-guard", set: "core", state: "active", skipReason: "" },
+            { id: "repository-layout", set: "stack", state: "set not taken", skipReason: "" },
+            { id: "skipped-guard", set: "core", state: "skipped", skipReason: "not needed here" },
+        ]);
+        expect(data.exceptions).toEqual([
+            { guard: "core-guard", target: "docs/a.md", reason: "the doc names files of another repository", covered: 0, sharedBy: 1 },
+        ]);
+        expect(data.hooks.map((hook) => [hook.id, hook.wired])).toEqual([
+            ["guard-edit", false],
+            ["guard-pr", false],
+            ["stop", true],
+            ["pre-commit", true],
+            ["pre-push", false],
+        ]);
+    });
+
+    it("AC-dashboard-6: counts the findings an exception covered in the latest run of its guard, not summed over runs", () => {
+        const runs = [
+            run({ at: "2026-11-01T10:00:00.000Z", excepted: { "core-guard": 7 } }),
+            run({ at: "2026-12-01T10:00:00.000Z", excepted: { "core-guard": 3 } }),
+        ];
+
+        expect(collected({ runs }).exceptions[0]?.covered).toBe(3);
+    });
+
+    it("AC-dashboard-12: raises each broken wall check and each guard or step that stopped the gate", () => {
+        const data = collected();
+
+        expect(data.attention.map((item) => [item.kind, item.text])).toEqual([
+            ["wall", "force pushes blocked"],
+            ["broken", "unit-tests stopped the gate 1 time"],
+            ["broken", "repository-layout stopped the gate 1 time"],
+        ]);
+    });
+
+    it("AC-dashboard-12: raises nothing when the wall holds and nothing stopped the gate", () => {
+        const data = collected({ wall: [{ name: "x", state: "unchecked", detail: "gh is not installed" }], runs: [] });
+
+        expect(data.attention).toEqual([]);
+    });
+
+    it("AC-dashboard-16: lists every criterion of the specs with the test files that name it and their kind", () => {
+        const data = collected({
+            ...fakeFiles({
+                "docs/visual/spec/demo.html": spec,
+                "src/a.test.ts": 'it("AC-demo-1: works", () => {})',
+                "e2e/b.e2e.ts": "test('AC-demo-1: in the browser', () => {})",
+                "Demo.Tests.cs": '[Trait("criterion", "AC-demo-2")]',
+                "src/notATest.ts": '"AC-demo-3: only in a source file"',
+            }),
+            criterionIds,
+        });
+
+        expect(data.criteria).toEqual([
+            {
+                id: "AC-demo-1",
+                spec: "docs/visual/spec/demo.html",
+                tests: [
+                    { file: "src/a.test.ts", kind: "unit" },
+                    { file: "e2e/b.e2e.ts", kind: "e2e" },
+                ],
+            },
+            { id: "AC-demo-2", spec: "docs/visual/spec/demo.html", tests: [{ file: "Demo.Tests.cs", kind: ".NET" }] },
+            { id: "AC-demo-3", spec: "docs/visual/spec/demo.html", tests: [] },
+        ]);
+    });
+
+    it("AC-dashboard-16: has no criteria when the repository has no spec", () => {
+        expect(collected({ ...fakeFiles({ "src/a.test.ts": "x" }), criterionIds }).criteria).toBeNull();
+    });
+
+    it("AC-dashboard-10: collects with no recorded runs", () => {
+        const data = collected({ runs: [] });
+
+        expect(data.stats.runs).toBe(0);
+        expect(data.stopped).toEqual([]);
+        expect(data.branches).toEqual([]);
+    });
+});
