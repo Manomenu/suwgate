@@ -13,7 +13,7 @@ import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryRoot } from "./gate/repository.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
 import { discoverApiIn, dotnetGuards, stepsFor, verdict } from "./profiles/index.ts";
-import { readTimes } from "./profiles/reports.ts";
+import { readTimes, reportLocation } from "./profiles/reports.ts";
 import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
@@ -88,7 +88,7 @@ function slowTestsSteps(cwd: string): SlowTestsSteps {
             .map((found) => found.id)
             .filter((id) => !skipped.includes(id)),
         run: (id, runFolder) => step({ cwd: root, id, only: false, args: [], verbose: false, runFolder, env: process.env, catalog }),
-        times: readTimes,
+        times: (format, id, runFolder) => readTimes(format, reportLocation(runFolder, id, format)),
     };
 }
 

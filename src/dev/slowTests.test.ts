@@ -11,12 +11,12 @@ import { recordingIo } from "./testing.ts";
 const folders: string[] = [];
 
 const TIMES: Readonly<Record<string, TestTime[]>> = {
-    "dotnet-test/results": [
+    "dotnet-test": [
         { seconds: 0.5, name: "Notes.Add" },
         { seconds: 62.5, name: "Notes.Wait for the server" },
     ],
-    "e2e/playwright.json": [{ seconds: 12, name: "notes saves" }],
-    "unit-tests/vitest.json": [
+    "e2e": [{ seconds: 12, name: "notes saves" }],
+    "unit-tests": [
         { seconds: 0.01, name: "a" },
         { seconds: 0.02, name: "b" },
         { seconds: 0.03, name: "c" },
@@ -34,10 +34,7 @@ function steps(available: readonly string[], statuses: Readonly<Record<string, n
             ran.push({ id, runFolder });
             return Promise.resolve({ exitCode: statuses[id] ?? 0, text: `output of ${id}` });
         },
-        times: (_format, location) => {
-            const key = Object.keys(TIMES).find((suffix) => location.endsWith(suffix));
-            return key === undefined ? null : (TIMES[key] ?? null);
-        },
+        times: (_format, step) => TIMES[step] ?? null,
     };
     return { fake, root, ran };
 }
@@ -56,6 +53,7 @@ describe("dev slow-tests arguments", () => {
     });
 
     it("refuses anything else", () => {
+        expect(() => parseSlowTests(["constructor"])).toThrow(UsageError);
         for (const args of [["-n"], ["-n", "0"], ["-n", "x"], ["25"], ["e2e", "unit"], ["python"], ["-n", "5", "6"]])
             expect(() => parseSlowTests(args)).toThrow(UsageError);
     });
@@ -63,11 +61,11 @@ describe("dev slow-tests arguments", () => {
 
 describe("dev slow-tests output", () => {
     it("lists the slowest first with the count and the total of the category", () => {
-        expect(slowest("dotnet", TIMES["dotnet-test/results"] ?? [], 1)).toEqual([
+        expect(slowest("dotnet", TIMES["dotnet-test"] ?? [], 1)).toEqual([
             "dotnet: 2 tests, total 63.0 s, the 1 slowest:",
             "  62.50 s  Notes.Wait for the server",
         ]);
-        expect(slowest("unit", TIMES["unit-tests/vitest.json"] ?? [], 10)).toEqual([
+        expect(slowest("unit", TIMES["unit-tests"] ?? [], 10)).toEqual([
             "unit: 3 tests, total 0.1 s, the 3 slowest:",
             "   0.03 s  c",
             "   0.02 s  b",
@@ -129,8 +127,8 @@ describe("dev slow-tests output", () => {
         expect((failure as Failure).message).toContain("dotnet failed");
     });
 
-    it("exits 1 when a step wrote no report", async () => {
-        const { fake } = steps(["dotnet-test"]);
+    it("exits 1 when a failed step wrote no report", async () => {
+        const { fake } = steps(["dotnet-test"], { "dotnet-test": 1 });
         fake.times = () => null;
         const { io, out, err } = recordingIo();
 
@@ -139,6 +137,18 @@ describe("dev slow-tests output", () => {
         expect(out).toEqual([]);
         expect(err).toContain("output of dotnet-test");
         expect((failure as Failure).exitCode).toBe(1);
+    });
+
+    it("says a passed step without a report ran no tests, and does not fail for it", async () => {
+        const { fake } = steps(["e2e"]);
+        fake.times = () => null;
+        const { io, out, err } = recordingIo();
+
+        expect(await runSlowTests({ category: "e2e", count: 1 }, { io, steps: fake })).toBe(0);
+
+        expect(out).toEqual([]);
+        expect(err.join("\n")).toContain("the e2e step passed without a test report, so it ran no e2e tests");
+        expect(err.join("\n")).not.toContain("output of e2e");
     });
 
     it("exits 2 naming the categories the repository has when the one asked for is absent", async () => {

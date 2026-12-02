@@ -3,6 +3,12 @@ import path from "node:path";
 
 export type ReportFormat = "vitest" | "playwright" | "xunit";
 
+export const REPORT_FILE: Readonly<Record<ReportFormat, string>> = { vitest: "vitest.json", playwright: "playwright.json", xunit: "results" };
+
+export function reportLocation(run: string, step: string, format: ReportFormat): string {
+    return path.join(run, step, REPORT_FILE[format]);
+}
+
 export interface TestRun {
     executed: number;
     passed: string[];

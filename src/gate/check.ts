@@ -125,7 +125,7 @@ async function run(
         exceptions: config.exceptions.length,
         mergedOnce: merged.length,
         verbose: options.verbose,
-        passedLogs: options.verbose && options.target !== undefined,
+        ...(options.verbose && options.target !== undefined ? { passedLogOf: options.target.id } : {}),
     });
     return { exitCode: passed ? 0 : 1, text };
 }

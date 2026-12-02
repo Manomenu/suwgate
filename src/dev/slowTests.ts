@@ -31,7 +31,7 @@ export interface SlowTestsSteps {
     root: string;
     available: readonly string[];
     run: (id: string, runFolder: string) => Promise<{ exitCode: number; text: string }>;
-    times: (format: Format, location: string) => TestTime[] | null;
+    times: (format: Format, step: string, runFolder: string) => TestTime[] | null;
 }
 
 export interface SlowTestsEnvironment {
@@ -47,13 +47,12 @@ export interface SlowTestsArguments {
 interface Category {
     step: string;
     format: Format;
-    report: string;
 }
 
 const CATEGORIES: Readonly<Record<string, Category>> = {
-    dotnet: { step: "dotnet-test", format: "xunit", report: "dotnet-test/results" },
-    e2e: { step: "e2e", format: "playwright", report: "e2e/playwright.json" },
-    unit: { step: "unit-tests", format: "vitest", report: "unit-tests/vitest.json" },
+    dotnet: { step: "dotnet-test", format: "xunit" },
+    e2e: { step: "e2e", format: "playwright" },
+    unit: { step: "unit-tests", format: "vitest" },
 };
 
 export function parseSlowTests(args: readonly string[]): SlowTestsArguments {
@@ -65,7 +64,7 @@ export function parseSlowTests(args: readonly string[]): SlowTestsArguments {
             const value = args[++index];
             if (value === undefined || !/^[1-9]\d*$/.test(value)) throw new UsageError(SLOW_TESTS_USAGE);
             count = Number(value);
-        } else if (category === null && argument in CATEGORIES) {
+        } else if (category === null && Object.hasOwn(CATEGORIES, argument)) {
             category = argument;
         } else {
             throw new UsageError(SLOW_TESTS_USAGE);
@@ -109,9 +108,11 @@ export async function runSlowTests(parsed: SlowTestsArguments, environment: Slow
         mkdirSync(folder, { recursive: true });
         io.err(`suwgate dev slow-tests: running the ${found.step} step for ${name}, its reports go to ${folder}`);
         const ran = await steps.run(found.step, folder);
-        const times = steps.times(found.format, path.join(folder, found.report));
+        const times = steps.times(found.format, found.step, folder);
         if (times !== null) io.out(`${slowest(name, times, parsed.count).join("\n")}\n`);
-        if (ran.exitCode !== 0 || times === null) {
+        if (ran.exitCode === 0 && times === null) {
+            io.err(`suwgate dev slow-tests: the ${found.step} step passed without a test report, so it ran no ${name} tests`);
+        } else if (ran.exitCode !== 0) {
             io.err(ran.text);
             failed.push(name);
         }

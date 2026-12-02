@@ -18,7 +18,7 @@ function input(results: StepResult[], verbose: boolean): ReportInput {
         ci: false,
         exceptions: 0,
         verbose,
-        passedLogs: verbose,
+        ...(verbose ? { passedLogOf: results[0]?.step.id ?? "" } : {}),
     };
 }
 
@@ -40,10 +40,19 @@ describe("report", () => {
     it("leaves out the output of passing steps when the report is not of one step", () => {
         const results = [result("criteria", "pass", "AC-1  e2e  a.ts:1\n")];
 
-        const { text } = report({ ...input(results, true), command: "suwgate check", passedLogs: false });
+        const { text } = report({ ...input(results, false), command: "suwgate check", verbose: true });
 
         expect(text).not.toContain("AC-1");
         expect(text).toContain("PASS suwgate check: 1 passed");
+    });
+
+    it("leaves out the passed output of the steps the named step needs", () => {
+        const results = [result("criteria", "pass", "AC-1  e2e  a.ts:1\n"), result("pnpm-install", "pass", "installed 300 packages\n")];
+
+        const { text } = report(input(results, true));
+
+        expect(text).toContain("AC-1");
+        expect(text).not.toContain("installed 300 packages");
     });
 
     it("prints no heading for a passing step with an empty output", () => {
