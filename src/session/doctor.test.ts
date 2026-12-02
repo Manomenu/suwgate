@@ -64,7 +64,10 @@ describe("suwgate doctor", () => {
     it("is green on a branch with a pull request rule, the gate's check, no force pushes and no deletion", async () => {
         const verdict = await doctor(repository(workflows), gh({ rules: ok(wallRules) }), none);
 
-        expect(verdict).toEqual({ exitCode: 0, text: "suwgate doctor: the wall is up on master of owner/repo" });
+        expect({ exitCode: verdict.exitCode, text: verdict.text }).toEqual({
+            exitCode: 0,
+            text: "suwgate doctor: the wall is up on master of owner/repo",
+        });
     });
 
     it("is green on a classic branch protection too", async () => {
@@ -160,6 +163,36 @@ describe("suwgate doctor", () => {
         expect(loggedOut.text).toContain("run gh auth login");
         expect(noRemote.text).toContain("git remote add origin");
         expect([loggedOut.exitCode, noRemote.exitCode]).toEqual([2, 2]);
+    });
+
+    it("AC-dashboard-7: lists every check as holds or broken, with the same fix sentence the findings carry", async () => {
+        const unprotected = await doctor(repository(workflows), gh({}), none);
+        const protectedWall = await doctor(repository(workflows), gh({ rules: ok(wallRules) }), none);
+
+        expect(unprotected.checks.map((check) => [check.name, check.state])).toEqual([
+            ["pull request required before merging", "broken"],
+            ["the gate's check required", "broken"],
+            ["force pushes blocked", "broken"],
+            ["deleting the branch blocked", "broken"],
+            ["local hooks wired", "holds"],
+        ]);
+        for (const check of unprotected.checks.filter((own) => own.state === "broken")) {
+            expect(unprotected.text).toContain(check.detail);
+        }
+        expect(protectedWall.checks.map((check) => check.state)).toEqual(["holds", "holds", "holds", "holds", "holds"]);
+    });
+
+    it("AC-dashboard-7: lists the remote checks as not checked with the reason when gh cannot answer, and still reads the local hooks", async () => {
+        const verdict = await doctor(
+            repository(workflows, null),
+            () => Promise.resolve({ missing: true, exitCode: 1, text: "spawn gh ENOENT" }),
+            none,
+        );
+
+        expect(verdict.exitCode).toBe(2);
+        expect(verdict.checks.filter((check) => check.state === "unchecked")).toHaveLength(4);
+        expect(verdict.checks[0]?.detail).toContain("gh is not installed");
+        expect(verdict.checks.at(-1)).toMatchObject({ name: "local hooks wired", state: "broken" });
     });
 
     it("exits 2 when the login cannot read the branch protection", async () => {

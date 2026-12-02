@@ -15,9 +15,27 @@ interface DoctorFinding {
     message: string;
 }
 
+interface WallFinding extends DoctorFinding {
+    check: string;
+}
+
+const CHECK_PULL_REQUEST = "pull request required before merging";
+const CHECK_GATE = "the gate's check required";
+const CHECK_FORCE_PUSH = "force pushes blocked";
+const CHECK_DELETION = "deleting the branch blocked";
+const CHECK_HOOKS = "local hooks wired";
+const REMOTE_CHECKS = [CHECK_PULL_REQUEST, CHECK_GATE, CHECK_FORCE_PUSH, CHECK_DELETION];
+
+interface DoctorCheck {
+    name: string;
+    state: "holds" | "broken" | "unchecked";
+    detail: string;
+}
+
 export interface DoctorVerdict {
     exitCode: 0 | 1 | 2;
     text: string;
+    checks: DoctorCheck[];
 }
 
 export interface DoctorLocal {
@@ -137,8 +155,32 @@ function merge(walls: readonly Wall[]): Wall {
     };
 }
 
-function cannot(why: string): DoctorVerdict {
-    return { exitCode: 2, text: `suwgate doctor: cannot check the remote wall: ${why}` };
+async function localFindings(root: string, local: DoctorLocal): Promise<DoctorFinding[]> {
+    const findings: DoctorFinding[] = [];
+    if (gitConfig(root, "core.hooksPath") !== HOOKS_PATH) {
+        findings.push({
+            target: "core.hooksPath",
+            message: `it does not point at ${HOOKS_PATH}, so the pre-commit and pre-push hooks do not run in this checkout: run git config core.hooksPath ${HOOKS_PATH}`,
+        });
+    }
+    findings.push(...(await local.hookFindings()));
+    return findings;
+}
+
+function hooksCheck(findings: readonly DoctorFinding[]): DoctorCheck {
+    return {
+        name: CHECK_HOOKS,
+        state: findings.length === 0 ? "holds" : "broken",
+        detail: findings.map((finding) => `${finding.target}: ${finding.message}`).join(" "),
+    };
+}
+
+interface Unreachable {
+    cannot: string;
+}
+
+function cannot(why: string): Unreachable {
+    return { cannot: why };
 }
 
 function parseJson(value: string): unknown {
@@ -149,7 +191,7 @@ function parseJson(value: string): unknown {
     }
 }
 
-function failureOf(output: string, what: string): DoctorVerdict {
+function failureOf(output: string, what: string): Unreachable {
     if (/auth login|not logged in|GH_TOKEN|authentication/i.test(output)) {
         return cannot("gh is not logged in: run gh auth login, then suwgate doctor again");
     }
@@ -163,7 +205,7 @@ function failureOf(output: string, what: string): DoctorVerdict {
     );
 }
 
-export async function doctor(root: string, run: RunTool, local: DoctorLocal): Promise<DoctorVerdict> {
+async function readWall(root: string, run: RunTool, local: DoctorLocal): Promise<DoctorVerdict | Unreachable> {
     const view = await run("gh", ["repo", "view", "--json", "nameWithOwner,defaultBranchRef"], root);
     if (view.missing)
         return cannot("gh is not installed: install the GitHub CLI (https://cli.github.com), run gh auth login, then suwgate doctor again");
@@ -195,16 +237,18 @@ export async function doctor(root: string, run: RunTool, local: DoctorLocal): Pr
     }
     const wall = merge([fromRules(ruleList), ...(protectionWall === null ? [] : [protectionWall])]);
     const settings = `https://github.com/${slug}/settings/rules`;
-    const findings: DoctorFinding[] = [];
+    const findings: WallFinding[] = [];
     const notes: string[] = [];
     if (!wall.pullRequest && !wall.blocksPushes) {
         findings.push({
+            check: CHECK_PULL_REQUEST,
             target: branch,
             message: `nothing requires a pull request before merging or blocks direct pushes, so anyone can push to ${branch}: open ${settings}, New ruleset, New branch ruleset, target ${branch}, enable "Require a pull request before merging"`,
         });
     }
     if (wall.checks === null || wall.checks.length === 0) {
         findings.push({
+            check: CHECK_GATE,
             target: branch,
             message: `no status check is required, so a red gate does not stop a merge: in the ruleset of ${settings} enable "Require status checks to pass" and add the gate's check`,
         });
@@ -214,6 +258,7 @@ export async function doctor(root: string, run: RunTool, local: DoctorLocal): Pr
             const missing = expected.names.filter((name) => !wall.checks?.includes(name));
             if (missing.length > 0) {
                 findings.push({
+                    check: CHECK_GATE,
                     target: branch,
                     message: `the required checks (${wall.checks.join(", ")}) lack the gate's check ${missing.map((name) => `"${name}"`).join(", ")}: in the ruleset of ${settings}, under "Require status checks to pass", add it (it appears after the gate has run once)`,
                 });
@@ -226,26 +271,31 @@ export async function doctor(root: string, run: RunTool, local: DoctorLocal): Pr
     }
     if (!wall.forcePushBlocked) {
         findings.push({
+            check: CHECK_FORCE_PUSH,
             target: branch,
             message: `force pushes are not blocked: in the ruleset of ${settings} enable "Block force pushes"`,
         });
     }
     if (!wall.deletionBlocked) {
         findings.push({
+            check: CHECK_DELETION,
             target: branch,
             message: `deleting the branch is not blocked: in the ruleset of ${settings} enable "Restrict deletions"`,
         });
     }
-    if (gitConfig(root, "core.hooksPath") !== HOOKS_PATH) {
-        findings.push({
-            target: "core.hooksPath",
-            message: `it does not point at ${HOOKS_PATH}, so the pre-commit and pre-push hooks do not run in this checkout: run git config core.hooksPath ${HOOKS_PATH}`,
-        });
-    }
-    findings.push(...(await local.hookFindings()));
+    const hooks = await localFindings(root, local);
+    findings.push(...hooks.map((finding) => ({ ...finding, check: CHECK_HOOKS })));
     const lines = findings.map((finding) => `${finding.target}: ${finding.message}`);
+    const checks = [...REMOTE_CHECKS, CHECK_HOOKS].map((name): DoctorCheck => {
+        const own = findings.filter((finding) => finding.check === name);
+        return {
+            name,
+            state: own.length === 0 ? "holds" : "broken",
+            detail: name === CHECK_HOOKS ? hooksCheck(hooks).detail : own.map((finding) => finding.message).join(" "),
+        };
+    });
     if (findings.length === 0) {
-        return { exitCode: 0, text: [`suwgate doctor: the wall is up on ${branch} of ${slug}`, ...notes].join("\n") };
+        return { exitCode: 0, text: [`suwgate doctor: the wall is up on ${branch} of ${slug}`, ...notes].join("\n"), checks };
     }
     return {
         exitCode: 1,
@@ -254,5 +304,19 @@ export async function doctor(root: string, run: RunTool, local: DoctorLocal): Pr
             ...notes,
             `suwgate doctor: ${findings.length} finding${findings.length === 1 ? "" : "s"} on ${branch} of ${slug}: fix them above`,
         ].join("\n"),
+        checks,
+    };
+}
+
+export async function doctor(root: string, run: RunTool, local: DoctorLocal): Promise<DoctorVerdict> {
+    const wall = await readWall(root, run, local);
+    if (!("cannot" in wall)) return wall;
+    return {
+        exitCode: 2,
+        text: `suwgate doctor: cannot check the remote wall: ${wall.cannot}`,
+        checks: [
+            ...REMOTE_CHECKS.map((name): DoctorCheck => ({ name, state: "unchecked", detail: wall.cannot })),
+            hooksCheck(await localFindings(root, local)),
+        ],
     };
 }
