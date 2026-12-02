@@ -1,4 +1,5 @@
 profiles: [library, dotnet]
+guardSets: [stack]
 steps:
   add:
     - name: dotnet-pack

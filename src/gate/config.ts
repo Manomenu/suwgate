@@ -47,6 +47,7 @@ interface ConfiguredStep extends Environment {
 export interface Config {
     profiles: Profile[];
     directories: Partial<Record<Profile, string>>;
+    guardSets?: string[];
     add: AddedStep[];
     skip: SkippedStep[];
     configure: Record<string, ConfiguredStep>;
@@ -60,6 +61,7 @@ export interface Config {
 interface RawConfig {
     profiles: Profile[];
     directories?: Partial<Record<Profile, string>>;
+    guardSets?: string[];
     steps?: { add?: AddedStep[]; skip?: SkippedStep[]; configure?: Record<string, ConfiguredStep> };
     guards?: { skip?: SkippedGuard[] };
     env?: Environment["env"];
@@ -138,6 +140,27 @@ function relevant(errors: readonly ErrorObject[]): ErrorObject[] {
     );
 }
 
+export function takesGuard(config: Pick<Config, "guardSets">, guard: Pick<Guard, "set">): boolean {
+    return guard.set === undefined || config.guardSets === undefined || config.guardSets.includes(guard.set);
+}
+
+function knownSets(catalog: Catalog): string[] {
+    return [...new Set(catalog.guards.flatMap((guard) => (guard.set === undefined ? [] : [guard.set])))];
+}
+
+function untakenSet(raw: RawConfig, catalog: Catalog, id: string, what: string): string | null {
+    const set = catalog.guards.find((guard) => guard.id === id)?.set;
+    if (set === undefined || raw.guardSets === undefined || raw.guardSets.includes(set)) return null;
+    return `"${id}" is a guard of the set "${set}", which this repository does not take: delete the ${what}, or add "${set}" to guardSets`;
+}
+
+function checkGuardSets(raw: RawConfig, catalog: Catalog, problem: (parts: (string | number)[], text: string) => void): void {
+    const known = knownSets(catalog);
+    (raw.guardSets ?? []).forEach((set, index) => {
+        if (!known.includes(set)) problem(["guardSets", index], `no guard set "${set}": the sets are ${known.join(", ")}`);
+    });
+}
+
 function guardProfile(id: string, guards: readonly Guard[]): readonly Profile[] | "every" | "dotnet-guard" | null {
     if (Object.keys(DOTNET_GUARD_PREFIXES).some((prefix) => id.startsWith(prefix))) return "dotnet-guard";
     return guards.find((guard) => guard.id === id)?.profiles ?? null;
@@ -168,6 +191,8 @@ function checkExceptions(raw: RawConfig, catalog: Catalog, problem: (parts: (str
                 `"${exception.guard}" runs only for ${profiles.join(", ")}, which this repository does not have: delete the exception`,
             );
         }
+        const untaken = untakenSet(raw, catalog, exception.guard, "exception");
+        if (untaken !== null) problem(where, untaken);
         const key = `${exception.guard}\u0000${exception.target}\u0000${exception.message ?? ""}`;
         if (seen.has(key)) problem(where, `the same exception (${exception.guard}, ${exception.target}) is listed twice: keep one`);
         seen.add(key);
@@ -279,6 +304,8 @@ function checkSkippedGuards(raw: RawConfig, catalog: Catalog, problem: (parts: (
         } else if (profiles !== "every" && !profiles.some((profile) => raw.profiles.includes(profile))) {
             problem(where, `"${entry.guard}" runs only for ${profiles.join(", ")}, which this repository does not have: delete the entry`);
         }
+        const untaken = untakenSet(raw, catalog, entry.guard, "entry");
+        if (untaken !== null) problem(where, untaken);
         if (skipped.indexOf(entry.guard) !== index) problem(where, `"${entry.guard}" is skipped twice: keep one entry`);
     });
     (raw.exceptions ?? []).forEach((exception, index) => {
@@ -345,6 +372,7 @@ export function parseConfig(text: string, catalog: Catalog): Loaded {
         problems.push(`${locate(document, lineCounter, parts)}: ${shownPath(parts)}: ${text}`);
     };
     checkDirectories(data, problem);
+    checkGuardSets(data, catalog, problem);
     checkExceptions(data, catalog, problem);
     checkSteps(data, catalog, problem);
     checkSkippedGuards(data, catalog, problem);
@@ -360,6 +388,7 @@ export function parseConfig(text: string, catalog: Catalog): Loaded {
         config: {
             profiles: PROFILES.filter((profile) => data.profiles.includes(profile)),
             directories: data.directories ?? {},
+            ...(data.guardSets === undefined ? {} : { guardSets: data.guardSets }),
             add: data.steps?.add ?? [],
             skip: data.steps?.skip ?? [],
             configure: data.steps?.configure ?? {},

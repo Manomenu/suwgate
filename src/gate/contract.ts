@@ -36,6 +36,7 @@ export interface Guard {
     id: string;
     description: string;
     profiles: readonly Profile[] | "every";
+    set?: string;
     quick?: boolean;
     settingsSchema?: object;
     check(context: GuardContext): readonly Finding[] | Promise<readonly Finding[]>;

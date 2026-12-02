@@ -37,6 +37,14 @@ const slowGuard: Guard = {
     check: () => [{ target: "x", message: "slow finding" }],
 };
 
+const styleGuard: Guard = {
+    id: "style",
+    description: "",
+    profiles: "every",
+    set: "stack",
+    check: () => [{ target: "x", message: "style finding" }],
+};
+
 const steps: readonly Step[] = [
     { id: "build", title: "build", run: "echo building", quick: true },
     { id: "test", title: "test", run: "echo testing", after: ["build"] },
@@ -177,6 +185,24 @@ describe("suwgate check", () => {
             exitCode: 2,
             text: 'suwgate check: suwgate.yml is not valid:\n  suwgate.yml:3:5: exceptions[0] has no "reason": every exception says why (reason: <why>)',
         });
+    });
+
+    it("runs a guard of a set when guardSets is absent or names it, and not when the set is not taken", async () => {
+        const setCatalog: Catalog = { guards: [readme, styleGuard], dotnetGuards: [], stepsFor: () => [] };
+        const ran = async (guardSets: string) =>
+            check({
+                cwd: repository({ "suwgate.yml": `profiles: [web]\n${guardSets}`, "README.md": "x" }),
+                quick: false,
+                verbose: false,
+                env: { PATH: process.env["PATH"] },
+                catalog: setCatalog,
+            });
+
+        expect((await ran("")).text).toContain("style: x: style finding");
+        expect((await ran("guardSets: [stack]\n")).text).toContain("style: x: style finding");
+        const mechanism = await ran("guardSets: []\n");
+        expect(mechanism.exitCode).toBe(0);
+        expect(mechanism.text).not.toContain("style finding");
     });
 
     it("exits 2 outside a repository with suwgate.yml", async () => {

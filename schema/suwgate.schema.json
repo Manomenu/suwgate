@@ -23,6 +23,12 @@
                 "^": { "$ref": "#/$defs/relativePath" }
             }
         },
+        "guardSets": {
+            "description": "The sets of guards this repository takes; the guards of no set always run. Absent: every set. []: only the guards of no set. Known sets: stack (the owner's stack rules: libraries, naming, layout, style, the kits).",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/id" }
+        },
         "quick": {
             "description": "The quick gate (suwgate check --quick).",
             "type": "object",

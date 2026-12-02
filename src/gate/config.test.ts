@@ -272,3 +272,65 @@ describe("an invalid suwgate.yml is refused with the line and the fix", () => {
         );
     });
 });
+
+describe("guard sets", () => {
+    const styled: Guard = { id: "styled", description: "", profiles: "every", set: "stack", check: () => [] };
+    const withSet: Catalog = { ...catalog, guards: [...catalog.guards, styled] };
+    const setProblems = (text: string) => {
+        const loaded = parseConfig(text, withSet);
+        return "problems" in loaded ? loaded.problems : [];
+    };
+
+    it("takes every set when guardSets is absent, and the named ones, even none, when it is there", () => {
+        const sets = (text: string) => {
+            const loaded = parseConfig(text, withSet);
+            return "config" in loaded ? loaded.config.guardSets : "refused";
+        };
+
+        expect(sets("profiles: [web]\n")).toBeUndefined();
+        expect(sets("profiles: [web]\nguardSets: [stack]\n")).toEqual(["stack"]);
+        expect(sets("profiles: [web]\nguardSets: []\n")).toEqual([]);
+    });
+
+    it("names an unknown set and lists the known ones", () => {
+        expect(setProblems("profiles: [web]\nguardSets: [style]\n")).toEqual([
+            'suwgate.yml:2:13: guardSets[0]: no guard set "style": the sets are stack',
+        ]);
+    });
+
+    it("refuses a repeated set and a set name that is not an id", () => {
+        expect(setProblems("profiles: [web]\nguardSets: [stack, stack]\n")[0]).toContain("guardSets must NOT have duplicate items");
+        expect(setProblems("profiles: [web]\nguardSets: [Stack]\n")[0]).toContain("guardSets[0] must match pattern");
+    });
+
+    it("refuses an exception and a skip of a guard of a set the repository does not take, with the fix", () => {
+        expect(setProblems("profiles: [web]\nguardSets: []\nexceptions:\n  - { guard: styled, target: X, reason: r }\n")[0]).toContain(
+            '"styled" is a guard of the set "stack", which this repository does not take: delete the exception, or add "stack" to guardSets',
+        );
+        expect(setProblems("profiles: [web]\nguardSets: []\nguards:\n  skip:\n    - { guard: styled, reason: r }\n")[0]).toContain(
+            '"styled" is a guard of the set "stack", which this repository does not take: delete the entry, or add "stack" to guardSets',
+        );
+        expect(setProblems("profiles: [web]\nguardSets: [stack]\nexceptions:\n  - { guard: styled, target: X, reason: r }\n")).toEqual([]);
+        expect(setProblems("profiles: [web]\nexceptions:\n  - { guard: styled, target: X, reason: r }\n")).toEqual([]);
+    });
+
+    it("accepts the settings of a guard of a set the repository does not take, as it does for a profile it does not have", () => {
+        const settings: Guard = { ...withSettings, id: "styled-settings", set: "stack" };
+        const loaded = parseConfig("profiles: [web]\nguardSets: []\nsettings:\n  styled-settings: { files: [A] }\n", {
+            ...catalog,
+            guards: [settings],
+        });
+
+        expect("config" in loaded).toBe(true);
+    });
+});
+
+describe("the schema of suwgate.yml", () => {
+    it("accepts guardSets as a list of set names, empty too", () => {
+        const styled: Guard = { id: "styled", description: "", profiles: "every", set: "stack", check: () => [] };
+        const accepted = (text: string) => "config" in parseConfig(text, { ...catalog, guards: [styled] });
+
+        expect(accepted("profiles: [web]\nguardSets: [stack]\n")).toBe(true);
+        expect(accepted("profiles: [web]\nguardSets: []\n")).toBe(true);
+    });
+});
