@@ -1,5 +1,17 @@
 # @maniumek/suwgate
 
+## 0.16.0
+
+### Minor Changes
+
+- Guard sets, the run history, `suwgate doctor` and holdout scenarios.
+  
+  - `guardSets` in `suwgate.yml` names the sets of guards a repository takes. The guards of no set always run; the owner's stack rules form the set `stack`. An absent key takes every set, so nothing changes for a repository that does not set it.
+  - Every run of `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook is recorded in `suwgate-runs.jsonl` in the git common directory, and `suwgate stats [--days <n>] [--json]` shows what the gate caught and how long it took.
+  - `suwgate doctor` checks through `gh` that the main branch takes only a pull request whose gate passed in CI. It is read-only and never part of the gate.
+  - The key `holdout` in `suwgate.yml` adds the step `holdout` to the full gate: end-to-end scenarios kept outside the repository, found through `SUWGATE_HOLDOUT`, reporting JUnit XML to `SUWGATE_HOLDOUT_REPORT`; a red step names only the failed scenarios. `gate.yml` takes the inputs `holdout-repository` and `holdout-ref` and the optional secret `holdout-token`.
+  - `AGENTS.shared.md` has new lines about `suwgate stats`, `suwgate doctor`, holdout scenarios and `guardSets`: run `suwgate agents-shared` after upgrading and commit the copy.
+
 ## 0.15.0
 
 ### Minor Changes
