@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -28,6 +28,7 @@ export interface StepOptions {
     only: boolean;
     args: readonly string[];
     verbose: boolean;
+    runFolder?: string;
     env: NodeJS.ProcessEnv;
     catalog: Catalog;
 }
@@ -82,7 +83,7 @@ function mergedOnceExceptions(root: string, config: Config): GuardException[] {
 async function run(
     command: string,
     prepared: Exclude<Prepared, CheckResult>,
-    options: { quick: boolean; verbose: boolean; env: NodeJS.ProcessEnv; catalog: Catalog; target?: Target },
+    options: { quick: boolean; verbose: boolean; env: NodeJS.ProcessEnv; catalog: Catalog; target?: Target; runFolder?: string },
 ): Promise<CheckResult> {
     const { root, config } = prepared;
     let changed: readonly string[] | undefined;
@@ -98,12 +99,16 @@ async function run(
         ...(options.target === undefined ? {} : { target: options.target }),
     });
     const began = performance.now();
-    const runFolder = mkdtempSync(path.join(tmpdir(), "suwgate-run-"));
+    const keep = options.runFolder !== undefined;
+    const runFolder = options.runFolder ?? mkdtempSync(path.join(tmpdir(), "suwgate-run-"));
+    mkdirSync(runFolder, { recursive: true });
     const results = await runSteps(
         steps,
         { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder },
         prepared.stepLimit,
-    ).finally(() => rmSync(runFolder, { recursive: true, force: true }));
+    ).finally(() => {
+        if (!keep) rmSync(runFolder, { recursive: true, force: true });
+    });
     const totalSeconds = Math.round((performance.now() - began) / 1000);
     const { text, passed } = report({
         results,
@@ -163,5 +168,6 @@ export async function step(options: StepOptions): Promise<CheckResult> {
         env: options.env,
         catalog: options.catalog,
         target: { id: options.id, only: options.only, args: options.args },
+        ...(options.runFolder === undefined ? {} : { runFolder: options.runFolder }),
     });
 }

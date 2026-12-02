@@ -11,7 +11,7 @@ import { LOGS_USAGE, parseLogs, runLogs } from "./logs.ts";
 import { exec, Failure, UsageError, type Exec, type Io } from "./process.ts";
 import { runServer, SERVER_USAGE } from "./server.ts";
 import { loadSettings, type DevSettings } from "./settings.ts";
-import { parseSlowTests, runSlowTests, SLOW_TESTS_USAGE } from "./slowTests.ts";
+import { parseSlowTests, runSlowTests, SLOW_TESTS_USAGE, type SlowTestsSteps } from "./slowTests.ts";
 import { parseSibling, runSibling, SIBLING_USAGE } from "./sibling.ts";
 import { parseSmoke, realFetch, runSmoke, runSmokeCi, SMOKE_USAGE, type Fetch, type SmokeCiEnvironment } from "./smoke.ts";
 import { parseTmux, runTmux, TMUX_USAGE } from "./tmux.ts";
@@ -25,7 +25,7 @@ The dev scripts of the template as commands, configured by the dev section of su
   tmux          the whole local stack in one tmux session: start [--restart] | stop
   sibling       the images of a sibling repository, rebuilt from its checkout when stale: <name> image | up | rebuild | down | status
   api-types     regenerate the API contract and the web app's types from the server, as the api-contract step generates them
-  slow-tests    a report of the slowest .NET tests: -n <count>, default 10
+  slow-tests    a report of the slowest tests, by category: [dotnet|e2e|unit] [-n <count>], default 10
   checkout-env  eval "$(suwgate dev checkout-env)": own test databases and e2e ports for a linked worktree`;
 
 const USAGES: Readonly<Record<string, string>> = {
@@ -52,6 +52,7 @@ export interface DevEnvironment {
     ask: (question: string) => Promise<string>;
     loadSettings: (cwd: string) => DevSettings;
     discoverApi: DiscoverApi;
+    slowTestsSteps: (cwd: string) => SlowTestsSteps;
     temporaryFile: SmokeCiEnvironment["temporaryFile"];
     onInterrupt: SmokeCiEnvironment["onInterrupt"];
 }
@@ -89,7 +90,7 @@ function onInterrupt(cleanup: readonly string[]): () => void {
     };
 }
 
-export function realEnvironment(discoverApi: DiscoverApi): DevEnvironment {
+export function realEnvironment(discoverApi: DiscoverApi, slowTestsSteps: DevEnvironment["slowTestsSteps"]): DevEnvironment {
     return {
         cwd: process.cwd(),
         env: process.env,
@@ -104,6 +105,7 @@ export function realEnvironment(discoverApi: DiscoverApi): DevEnvironment {
         ask: askOnTerminal,
         loadSettings: (cwd) => loadSettings(repositoryRootOf(cwd)),
         discoverApi,
+        slowTestsSteps,
         temporaryFile,
         onInterrupt,
     };
@@ -164,7 +166,7 @@ async function dispatch(command: string, args: readonly string[], environment: D
             return runApiTypes({ root: found.root, layout: found.layout, exec: environment.exec, io });
         }
         case "slow-tests":
-            return runSlowTests(parseSlowTests(args), { settings: settings(), env: environment.env, exec: environment.exec, io });
+            return runSlowTests(parseSlowTests(args), { io, steps: environment.slowTestsSteps(environment.cwd) });
         default:
             return runCheckoutEnv(args, settings(), environment.env, io);
     }

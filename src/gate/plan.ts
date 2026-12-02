@@ -186,7 +186,7 @@ export function plan(input: PlanInput): PlannedStep[] {
         const line = typeof run === "string" ? run : run(stepContext(input, cwd));
         const missing = (step.needs ?? []).filter((tool) => !onPath(tool));
         if (line === null) {
-            planned.push({ ...base, inline: () => Promise.resolve({ passed: true, log: "nothing to check" }) });
+            planned.push({ ...base, inline: () => Promise.resolve({ passed: true, log: "" }) });
         } else if (typeof line !== "string") {
             planned.push({ ...base, skipped: { reason: line.skip, byConfig: false } });
         } else if (missing.length > 0) {

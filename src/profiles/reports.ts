@@ -8,9 +8,15 @@ export interface TestRun {
     passed: string[];
 }
 
+export interface TestTime {
+    seconds: number;
+    name: string;
+}
+
 interface VitestAssertion {
     fullName?: string;
     status?: string;
+    duration?: number | null;
 }
 
 interface VitestReport {
@@ -19,7 +25,7 @@ interface VitestReport {
 
 interface PlaywrightSpec {
     title?: string;
-    tests?: { status?: string }[];
+    tests?: { status?: string; results?: { duration?: number }[] }[];
 }
 
 interface PlaywrightSuite {
@@ -45,12 +51,19 @@ export function vitestRun(report: VitestReport): TestRun {
     };
 }
 
-function specsOf(suite: PlaywrightSuite, titles: readonly string[]): { title: string; statuses: string[] }[] {
+interface Spec {
+    title: string;
+    statuses: string[];
+    milliseconds: number;
+}
+
+function specsOf(suite: PlaywrightSuite, titles: readonly string[]): Spec[] {
     const own = suite.file === undefined || suite.title !== suite.file ? [...titles, suite.title ?? ""] : titles;
     return [
         ...(suite.specs ?? []).map((spec) => ({
             title: [...own, spec.title ?? ""].filter((title) => title !== "").join(" "),
             statuses: (spec.tests ?? []).map((test) => test.status ?? ""),
+            milliseconds: (spec.tests ?? []).flatMap((test) => test.results ?? []).reduce((sum, result) => sum + (result.duration ?? 0), 0),
         })),
         ...(suite.suites ?? []).flatMap((inner) => specsOf(inner, own)),
     ];
@@ -77,6 +90,45 @@ export function xunitRun(xml: string): TestRun {
     };
 }
 
+const MILLISECONDS = 1000;
+
+const XUNIT_TEST_TAG = /<test\b([^>]*)>/g;
+
+const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function unescaped(value: string): string {
+    return value.replace(/&(?:#(\d+)|#x([0-9a-fA-F]+)|(\w+));/g, (entity: string, decimal?: string, hex?: string, named?: string) => {
+        if (decimal !== undefined) return String.fromCodePoint(Number(decimal));
+        if (hex !== undefined) return String.fromCodePoint(parseInt(hex, 16));
+        return ENTITIES[named ?? ""] ?? entity;
+    });
+}
+
+export function vitestTimes(report: VitestReport): TestTime[] {
+    return (report.testResults ?? [])
+        .flatMap((file) => file.assertionResults ?? [])
+        .filter((assertion) => assertion.status === "passed" || assertion.status === "failed")
+        .map((assertion) => ({ seconds: (assertion.duration ?? 0) / MILLISECONDS, name: assertion.fullName ?? "" }));
+}
+
+export function playwrightTimes(report: PlaywrightReport): TestTime[] {
+    return (report.suites ?? [])
+        .flatMap((suite) => specsOf(suite, []))
+        .filter((spec) => spec.statuses.some((status) => status !== "skipped"))
+        .map((spec) => ({ seconds: spec.milliseconds / MILLISECONDS, name: spec.title }));
+}
+
+export function xunitTimes(xml: string): TestTime[] {
+    return Array.from(xml.matchAll(XUNIT_TEST_TAG), (tag) => {
+        const attribute = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag[1] ?? "")?.[1];
+        return { name: attribute("name"), time: attribute("time"), result: attribute("result") };
+    }).flatMap(({ name, time, result }) =>
+        name === undefined || time === undefined || (result !== "Pass" && result !== "Fail")
+            ? []
+            : [{ seconds: Number(time), name: unescaped(name) }],
+    );
+}
+
 export function files(location: string, extension: string): string[] {
     if (!existsSync(location)) return [];
     return readdirSync(location)
@@ -94,4 +146,14 @@ export function readRun(format: ReportFormat, location: string): TestRun | null 
     if (!existsSync(location)) return null;
     const report = JSON.parse(readFileSync(location, "utf8")) as object;
     return format === "vitest" ? vitestRun(report) : playwrightRun(report);
+}
+
+export function readTimes(format: ReportFormat, location: string): TestTime[] | null {
+    if (format === "xunit") {
+        const reports = files(location, ".xml");
+        return reports.length === 0 ? null : reports.flatMap((report) => xunitTimes(readFileSync(report, "utf8")));
+    }
+    if (!existsSync(location)) return null;
+    const report = JSON.parse(readFileSync(location, "utf8")) as object;
+    return format === "vitest" ? vitestTimes(report) : playwrightTimes(report);
 }

@@ -18,6 +18,7 @@ function environment(load: DevEnvironment["loadSettings"] = () => settingsOf()):
         ask: () => Promise.resolve(""),
         loadSettings: load,
         discoverApi: () => ({ problem: "no project writes contract/openapi.json" }),
+        slowTestsSteps: () => ({ root: "/repo", available: [], run: () => Promise.resolve({ exitCode: 0, text: "" }), times: () => null }),
         temporaryFile: (name) => `/tmp/${name}`,
         onInterrupt: () => () => undefined,
     };

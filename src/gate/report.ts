@@ -29,7 +29,7 @@ function shownLog(log: string, all: boolean): { text: string; heading: string } 
 }
 
 export function report(input: ReportInput): Report {
-    const failures: string[] = [];
+    const logs: string[] = [];
     const rows: string[] = [];
     const notVerified: string[] = [];
     const skippedByConfig: string[] = [];
@@ -52,10 +52,16 @@ export function report(input: ReportInput): Report {
             failed = true;
             rows.push(row("FAIL", result.seconds, step.title));
             const shown = shownLog(result.log, input.verbose);
-            failures.push(`==================== failed: ${step.title} (${shown.heading}) ====================\n${shown.text}`);
+            logs.push(`==================== failed: ${step.title} (${shown.heading}) ====================\n${shown.text}`);
         } else {
             passedCount++;
-            if (input.verbose) rows.push(row("PASS", result.seconds, step.title));
+            if (input.verbose) {
+                rows.push(row("PASS", result.seconds, step.title));
+                if (result.log.trim() !== "") {
+                    const shown = shownLog(result.log, true);
+                    logs.push(`==================== passed: ${step.title} (${shown.heading}) ====================\n${shown.text}`);
+                }
+            }
         }
     }
     if (input.quickLimit !== null && input.totalSeconds > input.quickLimit) {
@@ -78,7 +84,7 @@ export function report(input: ReportInput): Report {
         ...(skippedByConfig.length > 0 ? [`skipped in suwgate.yml: ${skippedByConfig.join(", ")}`] : []),
     ].join("; ");
     const lines: string[] = [];
-    if (failures.length > 0) lines.push("", failures.join("\n\n"));
+    if (logs.length > 0) lines.push("", logs.join("\n\n"));
     const clean = !failed && notVerified.length === 0 && skippedByConfig.length === 0;
     if (clean && !input.verbose) {
         lines.push(`PASS ${input.command}: all ${passedCount} steps in ${input.totalSeconds}s (${extras})`);
