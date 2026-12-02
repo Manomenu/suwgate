@@ -62,6 +62,12 @@ resource outside the file). It sits in `src/gate/` because the boundary rule kee
 from the hooks' side (the checks of `suwgate doctor`, the installed suwagent in `src/session/suwagentInfo.ts`, the cleaning trace of
 `suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run.
 
+`suwgate dashboard --serve` (`src/gate/dashboardServer.ts`, sources in `liveSources` of `dashboardFile.ts`) serves the same page with Node's
+`http`, bound to 127.0.0.1 only: `/` builds the page from the data of that moment, `/version` returns a fingerprint of the sizes and mtimes
+of the files the page reads (history, cleaning trace, `suwgate.yml`, the settings, the specs, the installed plugins), of the age of the
+cached wall result (the doctor is asked at most once per 5 minutes, with an injected clock in tests) and of the UTC date. The live page
+carries one inline script that polls `/version` and swaps the page's content in place, keeping the opened parts.
+
 Exit codes: 0 green, 1 red, 2 a usage problem or an invalid `suwgate.yml`, with every problem listed as `suwgate.yml:<line>:<column>`.
 
 ## The contract of a repository guard

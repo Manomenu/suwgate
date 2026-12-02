@@ -231,6 +231,20 @@ doctor` does; when it cannot answer, the wall says not checked with the reason a
   the reasons of exceptions and the repository's name, so think before publishing it on an open host.
 - Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
 
+### Keep it open beside the work: --serve
+
+`suwgate dashboard --serve [--port <n>] [--days <n>]` serves the same page live instead of writing a file. It prints
+`http://127.0.0.1:<port>/` (port 4780; when it is taken, the next free one up to +20, and the address printed is the one in use) and runs
+until interrupted (Ctrl-C), so start it in its own terminal or in the background. Leave the tab open: every 3 seconds it asks
+`/version`, a fingerprint of what the page shows, and when it changes (a new gate run, a new cleaning trace, a change of `suwgate.yml`,
+`.claude/settings.json`, the specs or the installed plugin, or a new day) it loads the page again in place. Opened parts stay open and
+the scroll position stays.
+
+- Local only: it listens on 127.0.0.1, answers only GET and only requests addressed to this machine, and writes no file, runs no gate
+  and records no run. The file written without `--serve` still has no script; only the live page carries a small one.
+- The wall is asked of GitHub at most once per 5 minutes, whatever the number of tabs or loads; the wall part says when it was checked.
+- `--serve` cannot be combined with `--out`.
+
 `suwgate garden-ran <kind>=<count> [<kind>=<count> ...]` (for example `suwgate garden-ran docs=3 guards=2`) is the trace of a cleaning
 run: it appends one line `{at, branch, found}` to `suwgate-garden.jsonl` in the git common directory, and the dashboard shows the last
 one. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwagent:garden` ends with it.

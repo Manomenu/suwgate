@@ -137,7 +137,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path>] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate dashboard [--days <n>] [--out <path> | --serve [--port <n>]] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -170,7 +170,11 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
                            suwgate-dashboard.html in the git common directory (--out <path> elsewhere), the path is printed;
                            --days <n> the period (30 by default); never runs the gate and never records a run; exit 2 on a bad suwgate.yml
-  suwgate garden-ran <kind>=<count> ...
+  suwgate dashboard --serve [--port <n>]
+                           the same page live, at http://127.0.0.1:<port>/ (4780, else the next free port), for a browser tab kept
+                           open beside the work: it follows new runs, cleaning traces and changes of suwgate.yml within seconds and
+                           keeps the opened parts open; answers only this machine, asks GitHub for the wall at most every 5 minutes,
+                           writes nothing; runs until interrupted, so start it in the background  suwgate garden-ran <kind>=<count> ...
                            records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
                            git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>

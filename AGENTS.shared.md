@@ -34,6 +34,7 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
 - `guardSets`: the guards of no set always run, and a set is taken in `suwgate.yml`, which an agent never edits.
 - `suwgate dashboard` writes one read-only page with what the gate caught, the wall, the criteria and the cleaning: run it to show the
   owner the state of the repository, never to check it (it is not a gate run). `/suwagent:garden` ends with `suwgate garden-ran <kind>=<count> ...`.
+  Plain `suwgate dashboard` ends; `suwgate dashboard --serve` does not, so an agent starts it only in the background and only when the owner asks.
 
 ## Git
 
