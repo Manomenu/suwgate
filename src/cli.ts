@@ -9,6 +9,8 @@ import { dev, realEnvironment } from "./dev/index.ts";
 import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
+import { readRuns, type RunMode, type RunSource } from "./gate/history.ts";
+import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryRoot } from "./gate/repository.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
@@ -21,7 +23,7 @@ import { prePush } from "./session/prePush.ts";
 import { ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -41,6 +43,10 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
   suwgate ship             needs a clean working tree: runs the quick gate and the e2e tests whose files changed on the
                            branch, then records the tree (the pre-push and guard-pr hooks let a push of it through)
+  suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
+                           steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
+                           directory (every run of check, ship, the Stop and pre-commit hooks appends a line there; step does not)
+                           --days <n> the period (30 by default), --json the same numbers as one JSON object
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
@@ -140,7 +146,14 @@ async function main(argv: readonly string[]): Promise<number> {
         args: [...argv],
         allowPositionals: true,
         strict: true,
-        options: { quick: { type: "boolean" }, verbose: { type: "boolean" }, help: { type: "boolean" }, version: { type: "boolean" } },
+        options: {
+            quick: { type: "boolean" },
+            verbose: { type: "boolean" },
+            help: { type: "boolean" },
+            version: { type: "boolean" },
+            days: { type: "string" },
+            json: { type: "boolean" },
+        },
     });
     const [command, hook, ...rest] = positionals;
     if (values.help === true) {
@@ -151,7 +164,23 @@ async function main(argv: readonly string[]): Promise<number> {
         console.log(version());
         return 0;
     }
-    const runCheck = (cwd: string, quick: boolean, verbose: boolean) => check({ cwd, quick, verbose, env: process.env, catalog });
+    const runCheck = (cwd: string, quick: boolean, verbose: boolean, label: { mode?: RunMode; source?: RunSource } = {}) =>
+        check({ cwd, quick, verbose, env: process.env, catalog, ...label });
+    if (command === "stats" && hook === undefined) {
+        const days = values.days === undefined ? 30 : Number(values.days);
+        if (!Number.isInteger(days) || days < 1) {
+            console.error(`suwgate stats: --days takes a whole number of days, not '${values.days}': pass e.g. --days 30`);
+            return 2;
+        }
+        const root = repositoryRoot(process.cwd());
+        if (root === null) {
+            console.error(`suwgate stats: ${process.cwd()} is not inside a git repository: run it in a checkout`);
+            return 2;
+        }
+        const stats = summarize(readRuns(root), days, new Date());
+        console.log(values.json === true ? JSON.stringify(stats) : formatStats(stats));
+        return 0;
+    }
     if (command === "check" && hook === undefined) {
         const result = await runCheck(process.cwd(), values.quick === true, values.verbose === true);
         (result.exitCode === 0 ? console.log : console.error)(result.text);
@@ -167,7 +196,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "pre-commit") {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
-        const verdict = await preCommit(root, runTool, () => runCheck(root, true, false));
+        const verdict = await preCommit(root, runTool, () => runCheck(root, true, false, { source: "pre-commit" }));
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
     }
@@ -175,7 +204,7 @@ async function main(argv: readonly string[]): Promise<number> {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
-            quickCheck: () => runCheck(root, true, false),
+            quickCheck: () => runCheck(root, true, false, { mode: "ship" }),
             e2e: (files) => step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, env: process.env, catalog }),
         });
         (verdict.exitCode === 0 ? console.log : console.error)(verdict.message);
@@ -198,7 +227,7 @@ async function main(argv: readonly string[]): Promise<number> {
         const verdict =
             hook === "guard-edit"
                 ? guardEdit(readInput(), editHookProject(root), process.env["ALLOW_GATE_EDIT"] === "1")
-                : await stop(readInput(), root, () => runCheck(root, true, false));
+                : await stop(readInput(), root, () => runCheck(root, true, false, { source: "stop" }));
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
     }

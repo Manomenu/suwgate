@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { takesGuard, type Catalog, type Config, type Environment } from "./config.ts";
 import type { GuardException, Run, Step, StepContext } from "./contract.ts";
-import { runGuards } from "./guardsStep.ts";
+import { runGuards, type GuardTally } from "./guardsStep.ts";
 
 const DEFAULT_LIMIT_SECONDS = 300;
 
@@ -12,6 +12,7 @@ export const GUARDS_STEP = "guards";
 export interface Outcome {
     passed: boolean;
     log: string;
+    guards?: GuardTally;
 }
 
 export interface PlannedStep {
@@ -114,7 +115,7 @@ function guardsStep(input: PlanInput): PlannedStep {
                 config: input.config,
                 merged: input.merged ?? [],
             });
-            return { passed: summary.passed, log: summary.log };
+            return { passed: summary.passed, log: summary.log, guards: summary.tally };
         },
     };
 }

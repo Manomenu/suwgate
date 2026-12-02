@@ -49,6 +49,12 @@ the files changed since the branch left `master` (committed or not, plus untrack
 passes. The quick gate fails above its budget, `SUWGATE_QUICK_LIMIT` seconds (20 by default): the Stop hook runs it after
 every turn of an agent, and a gate that takes minutes gets switched off.
 
+Every run through `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to `suwgate-runs.jsonl` in the
+git common directory (`src/gate/history.ts`), so every worktree of a repository shares one history and nothing is committed; `suwgate step` does
+not record. The line holds the mode, the verdict, the times, the steps, the ids of the guards that ran and the number of findings per guard that
+failed the run or that an exception let through, which the guards step hands over as data next to its text. A write error is swallowed, so
+recording never changes a verdict, and a file above 5 MB loses its oldest half; `suwgate stats` reads it.
+
 Exit codes: 0 green, 1 red, 2 a usage problem or an invalid `suwgate.yml`, with every problem listed as `suwgate.yml:<line>:<column>`.
 
 ## The contract of a repository guard

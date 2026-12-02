@@ -164,6 +164,40 @@ Every file of a unit kind that names an id then fails, with the fix: guard the c
 drop the id from the unit test, or move the promise out of the spec. Why: the boundary test is the one the PR proof records, so a
 criterion guarded only below it has no proof a reviewer can see.
 
+## What the gate caught: suwgate stats
+
+Every run of `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to
+`suwgate-runs.jsonl` in the git common directory (`git rev-parse --git-common-dir`), so every worktree of the repository shares
+one history and nothing is committed. `suwgate step` does not record, and a write error never changes a run's verdict. A file
+above 5 MB loses its oldest half. `suwgate stats [--days <n>] [--json]` (30 days by default) reads it:
+
+```text
+The gate in the last 30 days: 41 runs
+
+  quick    35 runs, 6 red (17%)
+  full      4 runs, 1 red (25%)
+  ship      2 runs, 0 red (0%)
+
+Quick gate: median 5.1s, slowest 21.4s, 1 over budget
+
+Slowest steps (median seconds):
+    74.0s  e2e
+    12.3s  unit-tests
+     4.7s  lint
+
+Guards by findings (failed, excepted):
+      9     0  comments-hash
+      2    14  docs-paths
+
+Guards with no finding in 30 days:
+  compose-ports
+  image-pins
+Candidates for review: a quiet guard may still be worth keeping when it guards something rare.
+```
+
+The quiet guards are those that ran in the period with no finding and no excepted finding; each line records the ids of the guards
+that ran. `--json` prints the same numbers as one JSON object. With no history it says so and exits 0.
+
 ## What the gate proves ran
 
 A check counts only when the tool shows it ran, not because a file or a line of text is there:
