@@ -19,6 +19,7 @@ export interface PlannedStep {
     id: string;
     title: string;
     after: readonly string[];
+    orderOnly?: readonly string[];
     limitSeconds: number;
     environment: readonly Environment[];
     skipped?: { reason: string; byConfig: boolean };
@@ -41,6 +42,7 @@ export interface PlanInput {
     changed: () => readonly string[];
     merged?: readonly GuardException[];
     target?: Target;
+    without?: readonly string[];
 }
 
 export interface ListedStep {
@@ -168,16 +170,20 @@ export function plan(input: PlanInput): PlannedStep[] {
     const steps = allSteps(input.config, input.catalog);
     const chosen = selected(steps, input);
     const planned: PlannedStep[] = chosen.has(GUARDS_STEP) ? [guardsStep(input)] : [];
-    for (const step of steps.filter((candidate) => chosen.has(candidate.id))) {
+    const left = new Set(input.without ?? []);
+    for (const step of steps.filter((candidate) => chosen.has(candidate.id) && !left.has(candidate.id))) {
         const asked = input.target?.id === step.id;
         const run = chosenRun(step, input.quick);
         if (run === undefined) continue;
         const cwd = path.join(input.root, (step.profile === undefined ? undefined : input.config.directories[step.profile]) ?? "");
         const configured = input.config.configure[step.id];
+        const required = needed(step, input.config);
+        const orderOnly = (step.orderAfter ?? []).filter((id) => !required.includes(id));
         const base = {
             id: step.id,
             title: step.title,
-            after: [...needed(step, input.config), ...(step.orderAfter ?? [])],
+            after: [...required, ...orderOnly],
+            ...(orderOnly.length === 0 ? {} : { orderOnly }),
             limitSeconds: configured?.limitSeconds ?? step.limitSeconds ?? DEFAULT_LIMIT_SECONDS,
             environment: environmentOf(step, input.config),
         };

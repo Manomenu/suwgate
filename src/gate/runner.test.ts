@@ -48,6 +48,25 @@ describe("the runner", () => {
         ]);
     });
 
+    it("runs a step whose order-only predecessor failed, and still waits for it", async () => {
+        const mark = `${process.env["TMPDIR"] ?? "/tmp"}/suwgate-order-${String(process.pid)}`;
+        const results = await runSteps(
+            [
+                { ...shell("e2e", 'cat "$MARK"', { after: ["build", "tests"] }), orderOnly: ["tests"] },
+                shell("build", "true"),
+                shell("tests", 'sleep 0.3; echo waited > "$MARK"; exit 1'),
+            ],
+            { ...process.env, MARK: mark },
+            null,
+        );
+
+        expect(results.map((result) => [result.step.id, result.status, result.log.trim()])).toEqual([
+            ["e2e", "pass", "waited"],
+            ["build", "pass", ""],
+            ["tests", "fail", ""],
+        ]);
+    });
+
     it("reports a skipped step with its reason and kills a step above its ceiling", async () => {
         const results = await runSteps(
             [

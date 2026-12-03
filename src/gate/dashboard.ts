@@ -241,11 +241,13 @@ export function attentionOf(wall: readonly WallCheck[], stopped: readonly Stoppe
         ...wall
             .filter((check) => check.state === "broken")
             .map((check): AttentionItem => ({ kind: "wall", text: check.name, detail: "is not in place" })),
-        ...stopped.map((stopper): AttentionItem => ({
-            kind: "broken",
-            text: `${stopper.id} stopped the gate ${stopper.runs} time${stopper.runs === 1 ? "" : "s"}`,
-            detail: `on ${stopper.branches.join(", ")}`,
-        })),
+        ...stopped
+            .filter((stopper) => stopper.open.length > 0)
+            .map((stopper): AttentionItem => ({
+                kind: "broken",
+                text: `${stopper.id} stopped the gate ${stopper.runs} time${stopper.runs === 1 ? "" : "s"}`,
+                detail: `still red on ${stopper.open.join(", ")}`,
+            })),
         ...hooks
             .filter((hook) => !hook.wired)
             .map((hook): AttentionItem => ({ kind: "have", text: `the ${hook.id} hook is not wired`, detail: `in ${hook.where}` })),

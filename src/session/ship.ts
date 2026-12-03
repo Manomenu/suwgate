@@ -2,6 +2,8 @@ import { isClean, treeOf, writeShipRecord } from "./shipRecord.ts";
 
 const SHOWN_LINES = 80;
 
+export const LEFT_TO_CI = ["e2e", "criteria-ran"];
+
 export interface ShipVerdict {
     exitCode: 0 | 1;
     message: string;
@@ -9,7 +11,7 @@ export interface ShipVerdict {
 
 export interface ShipSteps {
     changedFiles: () => readonly string[];
-    quickCheck: () => Promise<{ exitCode: number; text: string }>;
+    gate: () => Promise<{ exitCode: number; text: string }>;
     e2e: (files: readonly string[]) => Promise<{ exitCode: number; text: string }>;
 }
 
@@ -24,9 +26,9 @@ export async function ship(root: string, steps: ShipSteps): Promise<ShipVerdict>
             message: "ship: the working tree has uncommitted or untracked changes: commit your work first, ship records the committed tree",
         };
     }
-    const quick = await steps.quickCheck();
-    if (quick.exitCode !== 0) {
-        return { exitCode: 1, message: `${tail(quick.text)}\nship: the quick gate is red (above): fix it, commit, and run ship again` };
+    const gate = await steps.gate();
+    if (gate.exitCode !== 0) {
+        return { exitCode: 1, message: `${tail(gate.text)}\nship: the gate is red (above): fix it, commit, and run ship again` };
     }
     const tests = steps.changedFiles().filter((file) => file.endsWith(".e2e.ts"));
     if (tests.length > 0) {
