@@ -46,7 +46,7 @@ The plugin has one hook, at session start, which only prints `suwgate context`: 
 
 ## Skills of this plugin
 
-`/suwgate:ship` takes a finished change to a pull request; `/suwgate:garden` is the weekly cleaning run; `/suwgate:doctor`, `/suwgate:dashboard` and `/suwgate:dashboard-open` run one command each; the `insights` skill reads the dashboard's data; `/suwgate:update` updates this plugin.
+`/suwgate:ship` takes a finished change to a pull request (it runs in a fork that starts in the session's folder, so when the change is in a worktree or another repository, give that folder's absolute path as its first argument); `/suwgate:garden` is the weekly cleaning run; `/suwgate:doctor`, `/suwgate:dashboard` and `/suwgate:dashboard-open` run one command each; the `insights` skill reads the dashboard's data; `/suwgate:update` updates this plugin.
 
 ## Rules for an agent
 
