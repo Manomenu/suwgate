@@ -116,13 +116,21 @@ async function run(
     const began = performance.now();
     const keep = options.runFolder !== undefined;
     const runFolder = options.runFolder ?? mkdtempSync(path.join(tmpdir(), "suwgate-run-"));
+    const failedTests = new Map<string, string[]>();
     const results = await runSteps(
         steps,
         { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder },
         prepared.stepLimit,
-    ).finally(() => {
-        if (!keep) rmSync(runFolder, { recursive: true, force: true });
-    });
+    )
+        .then((finished) => {
+            for (const result of finished.filter((one) => one.status === "fail")) {
+                failedTests.set(result.step.id, options.catalog.failedTests?.(runFolder, result.step.id) ?? []);
+            }
+            return finished;
+        })
+        .finally(() => {
+            if (!keep) rmSync(runFolder, { recursive: true, force: true });
+        });
     const totalSeconds = Math.round((performance.now() - began) / 1000);
     const { text, passed } = report({
         results,
@@ -143,6 +151,7 @@ async function run(
                 ...options.recorded,
                 root,
                 results,
+                failedTests,
                 passed,
                 elapsed: (performance.now() - began) / 1000,
                 overBudget: quickLimit !== null && totalSeconds > quickLimit && results.every((result) => result.status !== "fail"),
@@ -158,6 +167,7 @@ function runRecord(input: {
     source: RunSource;
     root: string;
     results: readonly StepResult[];
+    failedTests: ReadonlyMap<string, string[]>;
     passed: boolean;
     elapsed: number;
     overBudget: boolean;
@@ -172,7 +182,15 @@ function runRecord(input: {
         verdict: input.passed ? "green" : "red",
         seconds: tenths(input.elapsed),
         overBudget: input.overBudget,
-        steps: input.results.map((result) => ({ id: result.step.id, verdict: result.status, seconds: tenths(result.elapsed ?? 0) })),
+        steps: input.results.map((result) => {
+            const failed = input.failedTests.get(result.step.id) ?? [];
+            return {
+                id: result.step.id,
+                verdict: result.status,
+                seconds: tenths(result.elapsed ?? 0),
+                ...(failed.length === 0 ? {} : { failed }),
+            };
+        }),
         ran: tally?.ran ?? [],
         guards: tally?.failed ?? {},
         excepted: tally?.excepted ?? {},

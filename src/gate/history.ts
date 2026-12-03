@@ -12,6 +12,7 @@ interface StepRecord {
     id: string;
     verdict: "pass" | "fail" | "skip";
     seconds: number;
+    failed?: string[];
 }
 
 export interface RunRecord {
@@ -100,8 +101,9 @@ function counts(value: unknown): boolean {
 }
 
 function isStep(value: unknown): boolean {
-    const step = value as { id?: unknown; verdict?: unknown; seconds?: unknown } | null;
+    const step = value as { id?: unknown; verdict?: unknown; seconds?: unknown; failed?: unknown } | null;
     return (
+        (step?.failed === undefined || (Array.isArray(step.failed) && step.failed.every((name: unknown) => typeof name === "string"))) &&
         typeof step?.id === "string" &&
         typeof step.verdict === "string" &&
         STEP_VERDICTS.includes(step.verdict) &&

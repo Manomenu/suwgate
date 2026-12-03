@@ -83,6 +83,21 @@ describe("collecting the dashboard", () => {
         ]);
     });
 
+    it("AC-dashboard-12: names the tests that failed instead of their step, five at most and the rest as a count", () => {
+        const failing = (failed: string[]) => [
+            run({ at: "2026-12-01T10:00:00.000Z", verdict: "red", steps: [{ id: "e2e", verdict: "fail", seconds: 9, failed }] }),
+        ];
+        const two = collected({ ...wiredHooks, wall: [], runs: failing(["account menu shows sign out", "saves a draft"]) });
+        const seven = collected({ ...wiredHooks, wall: [], runs: failing(["a", "b", "c", "d", "e", "f", "g"]) });
+
+        expect(two.attention).toEqual([
+            { kind: "broken", text: "account menu shows sign out", detail: "e2e · still red on feature/x" },
+            { kind: "broken", text: "saves a draft", detail: "e2e · still red on feature/x" },
+        ]);
+        expect(seven.attention.map((item) => item.text)).toEqual(["a", "b", "c", "d", "e", "2 more failed tests of e2e"]);
+        expect(two.stopped[0]?.tests).toEqual(["account menu shows sign out", "saves a draft"]);
+    });
+
     it("AC-dashboard-12: raises every hook that is not wired, with the place it belongs in", () => {
         const data = collected({ wall: [], runs: [] });
 

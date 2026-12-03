@@ -236,18 +236,30 @@ export function hookRows(read: (file: string) => string | null, hooksPath: strin
     });
 }
 
+const TESTS_NAMED = 5;
+
+function brokenItems(stopper: Stopper): AttentionItem[] {
+    const where = `still red on ${stopper.open.join(", ")}`;
+    if (stopper.tests.length === 0) {
+        return [
+            { kind: "broken", text: `${stopper.id} stopped the gate ${stopper.runs} time${stopper.runs === 1 ? "" : "s"}`, detail: where },
+        ];
+    }
+    const named = stopper.tests
+        .slice(0, TESTS_NAMED)
+        .map((test): AttentionItem => ({ kind: "broken", text: test, detail: `${stopper.id} · ${where}` }));
+    const rest = stopper.tests.length - named.length;
+    return rest === 0
+        ? named
+        : [...named, { kind: "broken", text: `${rest} more failed test${rest === 1 ? "" : "s"} of ${stopper.id}`, detail: where }];
+}
+
 export function attentionOf(wall: readonly WallCheck[], stopped: readonly Stopper[], hooks: readonly HookRow[]): AttentionItem[] {
     return [
         ...wall
             .filter((check) => check.state === "broken")
             .map((check): AttentionItem => ({ kind: "wall", text: check.name, detail: "is not in place" })),
-        ...stopped
-            .filter((stopper) => stopper.open.length > 0)
-            .map((stopper): AttentionItem => ({
-                kind: "broken",
-                text: `${stopper.id} stopped the gate ${stopper.runs} time${stopper.runs === 1 ? "" : "s"}`,
-                detail: `still red on ${stopper.open.join(", ")}`,
-            })),
+        ...stopped.filter((stopper) => stopper.open.length > 0).flatMap(brokenItems),
         ...hooks
             .filter((hook) => !hook.wired)
             .map((hook): AttentionItem => ({ kind: "have", text: `the ${hook.id} hook is not wired`, detail: `in ${hook.where}` })),
