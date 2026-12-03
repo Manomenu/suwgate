@@ -1,6 +1,6 @@
 ---
 name: garden
-description: One weekly gardening run over a repository, in a fixed order. It finds where the documentation has drifted from the repository (commands, files, skills, guards or flags that no longer exist, wrong counts, one rule stated in several files with different words), reads what the gate says about itself (`suwgate stats` and `suwgate doctor`) and collects the guard candidates of recent review pages nobody acted on. It fixes documentation only, in small pull requests through /suwgate:ship, and lists everything else for the owner in at most ten lines. Start it only when the user asks for it or a schedule runs it, never on your own initiative.
+description: One weekly gardening run over a repository, in a fixed order. It finds where the documentation has drifted from the repository (commands, files, skills, guards or flags that no longer exist, wrong counts, one rule stated in several files with different words), reads what the gate says about itself (`suwgate stats` and `suwgate doctor`) collects the guard candidates of recent review pages nobody acted on, and finds the mistakes that came back (the same step red again, the same correction given twice, a revert) with the highest place each could be fixed for good. It fixes documentation only, in small pull requests through /suwgate:ship, and lists everything else for the owner in at most ten lines. Start it only when the user asks for it or a schedule runs it, never on your own initiative.
 when_to_use: The user says "garden", "ogródek", "weekly cleanup", "sprawdź czy dokumentacja się nie rozjechała", or a scheduled task runs it.
 argument-hint: "[empty: the current repository]"
 ---
@@ -34,6 +34,31 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
    machine's pages exist), read the review pages from the last weeks and collect the guard
    candidates (the `guards` section). Drop the ones the repository already has now (check the
    gate's config, lint config, tests). List the rest, grouped when several name the same guard.
+4. **Mistakes that came back.** A mistake is a class once it has happened twice; one occurrence is
+   an accident and is not listed. Collect occurrences from what already records them, cheapest first,
+   and skip a source that is not there:
+    - the gate's history, from the same `suwgate dashboard --json`: in `stopped`, a step or a guard
+      that went red on two or more days or branches, and one that went red in CI (`ci`) but never
+      locally, which means it is caught late; in `exceptions`, the same guard excepted twice;
+    - the guard candidates of step 3 that two review pages name;
+    - git, the last 30 days on the main branch: reverts, and a fix commit that follows a change to
+      the same files within days (`git log --since=30.days`), and review comments of merged pull
+      requests when `gh` answers;
+    - the owner's corrections: the Claude Code conversations of this repository from the last 7 days
+      on this machine, when their folder exists. Read only what the owner wrote, in a subagent, and
+      keep one line per correction: what the agent did and what the owner wanted instead. Quote nothing
+      else from a conversation.
+    - a rule that `AGENTS.md` states, was broken twice above, and that nothing enforces.
+
+    For each class name the highest level that would end it, and say in a few words why the level
+    above does not work:
+    1. the structure: one supported way, one owner of the state, the wrong import or the old way removed;
+    2. a type, a lint rule or a guard of the gate, whose message names what to use instead;
+    3. a test at the public boundary;
+    4. a line in `AGENTS.md`, only for a judgment nothing can check: nothing fails when an agent skips it.
+
+    A class that the gate catches late moves down, not up: say which earlier place could catch it
+    (the hook after an edit, the quick gate instead of CI).
 
 ## What to do with it
 
@@ -43,11 +68,14 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
   or one file per pull request, the next on `chore/garden-<date>-2` from the main branch again
   (never stacked). When the text is right and the repository is wrong, or it is unclear which,
   it is not a fix: it goes on the list.
+- **Mistake classes** (step 4) are never fixed by this run: a new guard, a lint rule or a change of
+  structure is the owner's decision and the next task's work. Each goes on the list as one line: the
+  class, how many times and where, the level proposed.
 - **Everything else** goes on one short list in chat: at most ten lines, most valuable first, each line
   one finding and who decides (the owner, or the next task). More than ten: keep the ten that save
   the most work and say how many were left out.
 - **Leave a trace**, when the repository has suwgate: as the last step run
-  `suwgate garden-ran docs=<n> gate=<n> guards=<n>` with the number of findings of steps 1, 2 and 3
+  `suwgate garden-ran docs=<n> gate=<n> guards=<n> lessons=<n>` with the number of findings of steps 1 to 4
   (zero counts too). `suwgate dashboard` shows the date and these numbers as the last cleaning run.
   A suwgate without this command: skip it and say so. End with the status line.
 
