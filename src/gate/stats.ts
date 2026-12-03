@@ -1,7 +1,7 @@
 import type { RunMode, RunRecord } from "./history.ts";
 
 const SLOWEST_STEPS = 5;
-const MODES: readonly RunMode[] = ["quick", "full", "ship"];
+const MODES: readonly RunMode[] = ["quick", "full", "ship", "step"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface Stats {

@@ -159,7 +159,7 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            branch, then records the tree (the pre-push and guard-pr hooks let a push of it through)
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
-                           directory (every run of check, ship, the Stop and pre-commit hooks appends a line there; step does not)
+                           directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
                            --days <n> the period (30 by default), --json the same numbers as one JSON object
   suwgate doctor           is the wall up: reads the rules and the branch protection of the main branch through gh and fails
                            when it needs no pull request, requires no status check or not the gate's, allows force pushes or

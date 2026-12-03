@@ -66,6 +66,13 @@ describe("the breakdown of the run history", () => {
         expect(found.redShare.buckets.at(-1)).toBe(67);
     });
 
+    it("AC-dashboard-26: leaves the runs of single steps out of the gate's red share", () => {
+        const withSteps = [...history, run({ at: "2026-12-02T09:30:00.000Z", mode: "step", verdict: "red" })];
+
+        expect(trends(withSteps, 30, NOW).redShare.now).toBe(trends(history, 30, NOW).redShare.now);
+        expect(stoppers(withSteps, 30, NOW).length).toBe(stoppers(history, 30, NOW).length);
+    });
+
     it("has no value for a period before the first run", () => {
         expect(trends([], 30, NOW).redShare).toEqual({ now: null, before: null, buckets: [0, 0, 0, 0, 0, 0] });
     });

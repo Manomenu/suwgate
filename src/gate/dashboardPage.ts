@@ -3,7 +3,7 @@ import type { DashboardData } from "./dashboard.ts";
 
 const LIST_LIMIT = 5;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const RECORDING_COMMANDS = "suwgate check, suwgate ship, the Stop hook and the pre-commit hook";
+const RECORDING_COMMANDS = "suwgate check, suwgate ship, suwgate step, the Stop hook and the pre-commit hook";
 
 const STYLE = `
 :root{--bg:#fafafa;--surface:#fff;--text:#1d1d1f;--muted:#6b6b70;--line:#e2e2e6;--spark:#8a8a90;--holds:#1a7f37;--broken:#cf222e;--unchecked:#9a6700}

@@ -113,7 +113,11 @@ function between(history: readonly RunRecord[], from: number, to: number): RunRe
 }
 
 function measures(window: readonly RunRecord[], end: number) {
-    const stats = summarize(window, Number.POSITIVE_INFINITY, new Date(end));
+    const stats = summarize(
+        window.filter((run) => run.mode !== "step"),
+        Number.POSITIVE_INFINITY,
+        new Date(end),
+    );
     const red = Object.values(stats.modes).reduce((total, mode) => total + mode.red, 0);
     return {
         redShare: stats.runs === 0 ? null : Math.round((red / stats.runs) * 100),

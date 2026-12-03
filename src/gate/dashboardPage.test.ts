@@ -134,7 +134,7 @@ describe("the dashboard page", () => {
 
         for (const slug of ["runs", "broken", "branches"]) {
             expect(text(partOf(html, slug))).toContain(
-                "No runs recorded in the last 30 days. Commands that record a run: suwgate check, suwgate ship, the Stop hook and the pre-commit hook.",
+                "No runs recorded in the last 30 days. Commands that record a run: suwgate check, suwgate ship, suwgate step, the Stop hook and the pre-commit hook.",
             );
         }
         expect(text(partOf(html, "have"))).toContain("Guards");

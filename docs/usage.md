@@ -167,9 +167,9 @@ criterion guarded only below it has no proof a reviewer can see.
 
 ## What the gate caught: suwgate stats
 
-Every run of `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to
+Every run of `suwgate check`, `suwgate ship`, `suwgate step`, the Stop hook and the pre-commit hook appends one line of JSON to
 `suwgate-runs.jsonl` in the git common directory (`git rev-parse --git-common-dir`), so every worktree of the repository shares
-one history and nothing is committed. `suwgate step` does not record, and a write error never changes a run's verdict. A file
+one history and nothing is committed. A run of `suwgate step` is recorded under its own mode `step`: it counts in what broke and where, not in the gate's red share. `suwgate ship` records two runs of the mode `ship`, the quick gate and the e2e tests of the change, so red e2e tests are a red ship. A write error never changes a run's verdict. A file
 above 5 MB loses its oldest half. `suwgate stats [--days <n>] [--json]` (30 days by default) reads it:
 
 ```text

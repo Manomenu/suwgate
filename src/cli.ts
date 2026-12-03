@@ -55,7 +55,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            branch, then records the tree (the pre-push and guard-pr hooks let a push of it through)
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
-                           directory (every run of check, ship, the Stop and pre-commit hooks appends a line there; step does not)
+                           directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
                            --days <n> the period (30 by default), --json the same numbers as one JSON object
   suwgate doctor           is the wall up: reads the rules and the branch protection of the main branch through gh and fails
                            when it needs no pull request, requires no status check or not the gate's, allows force pushes or
@@ -198,6 +198,7 @@ async function runStep(argv: readonly string[]): Promise<number> {
         cwd: process.cwd(),
         id: positionals[0],
         only: values.only === true,
+        recordedAs: "step",
         args,
         verbose: values.verbose === true,
         env: process.env,
@@ -387,7 +388,8 @@ async function main(argv: readonly string[]): Promise<number> {
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
             quickCheck: () => runCheck(root, true, false, { mode: "ship" }),
-            e2e: (files) => step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, env: process.env, catalog }),
+            e2e: (files) =>
+                step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, recordedAs: "ship", env: process.env, catalog }),
         });
         (verdict.exitCode === 0 ? console.log : console.error)(verdict.message);
         return verdict.exitCode;

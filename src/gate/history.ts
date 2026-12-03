@@ -5,7 +5,7 @@ import path from "node:path";
 export const HISTORY_FILE = "suwgate-runs.jsonl";
 const MAX_HISTORY_BYTES = 5 * 1024 * 1024;
 
-export type RunMode = "quick" | "full" | "ship";
+export type RunMode = "quick" | "full" | "ship" | "step";
 export type RunSource = "cli" | "stop" | "pre-commit";
 
 interface StepRecord {
@@ -92,7 +92,7 @@ export function readRuns(root: string): RunRecord[] {
     return parseRuns(text);
 }
 
-const MODES: readonly string[] = ["quick", "full", "ship"];
+const MODES: readonly string[] = ["quick", "full", "ship", "step"];
 const STEP_VERDICTS: readonly string[] = ["pass", "fail", "skip"];
 
 function counts(value: unknown): boolean {

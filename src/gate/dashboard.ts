@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import {
     branches,
     runsInPeriod,
@@ -138,17 +140,36 @@ function namesCriterion(text: string, id: string): boolean {
     );
 }
 
-function specsFolder(read: DashboardInput["read"]): string {
+interface OwnKind {
+    kind: string;
+    paths: string[];
+}
+
+function criteriaSettings(read: DashboardInput["read"]): { specs: string; kinds: OwnKind[] } {
     try {
-        const parsed = JSON.parse(read("criteria.json") ?? "{}") as { specs?: unknown };
-        return typeof parsed.specs === "string" ? parsed.specs : DEFAULT_SPECS_FOLDER;
+        const parsed = JSON.parse(read("criteria.json") ?? "{}") as { specs?: unknown; kinds?: unknown };
+        const kinds = Array.isArray(parsed.kinds) ? (parsed.kinds as { kind?: unknown; paths?: unknown }[]) : [];
+        return {
+            specs: typeof parsed.specs === "string" ? parsed.specs : DEFAULT_SPECS_FOLDER,
+            kinds: kinds.flatMap((kind) =>
+                typeof kind.kind === "string" && Array.isArray(kind.paths)
+                    ? [{ kind: kind.kind, paths: kind.paths.filter((entry): entry is string => typeof entry === "string") }]
+                    : [],
+            ),
+        };
     } catch {
-        return DEFAULT_SPECS_FOLDER;
+        return { specs: DEFAULT_SPECS_FOLDER, kinds: [] };
     }
 }
 
+function namesAsWord(text: string, id: string): boolean {
+    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(?<![A-Za-z0-9-])${escaped}(?![A-Za-z0-9-])`).test(text);
+}
+
 function criteriaOf(input: DashboardInput): CriterionRow[] | null {
-    const folder = specsFolder(input.read);
+    const settings = criteriaSettings(input.read);
+    const folder = settings.specs;
     const specs = input.files.filter(
         (file) => file.startsWith(`${folder}/`) && file.endsWith(".html") && !file.slice(folder.length + 1).includes("/"),
     );
@@ -159,11 +180,22 @@ function criteriaOf(input: DashboardInput): CriterionRow[] | null {
             const text = input.read(file);
             return text === null ? [] : [{ file, text }];
         });
+    const own = settings.kinds.flatMap((kind) =>
+        input.files
+            .filter((file) => !TEST_FILE.test(file) && kind.paths.some((pattern) => path.matchesGlob(file, pattern)))
+            .flatMap((file) => {
+                const text = input.read(file);
+                return text === null ? [] : [{ file, text, kind: kind.kind }];
+            }),
+    );
     return specs.flatMap((spec) =>
         input.criterionIds(input.read(spec) ?? "").map((id) => ({
             id,
             spec,
-            tests: tests.filter((test) => namesCriterion(test.text, id)).map((test) => ({ file: test.file, kind: testKind(test.file) })),
+            tests: [
+                ...tests.filter((test) => namesCriterion(test.text, id)).map((test) => ({ file: test.file, kind: testKind(test.file) })),
+                ...own.filter((test) => namesAsWord(test.text, id)).map((test) => ({ file: test.file, kind: test.kind })),
+            ],
         })),
     );
 }
