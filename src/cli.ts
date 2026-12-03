@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { check, step } from "./gate/check.ts";
@@ -30,6 +32,7 @@ import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
 import { prePush } from "./session/prePush.ts";
+import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
@@ -209,7 +212,28 @@ async function runStep(argv: readonly string[]): Promise<number> {
     return result.exitCode;
 }
 
+const HANDED_OVER = "SUWGATE_OWN";
+
+function ownVersionFirst(argv: readonly string[]): number | null {
+    if (process.env[HANDED_OVER] === "1") return null;
+    const root = repositoryRoot(process.cwd());
+    if (root === null) return null;
+    const own = findOwnInstall(root);
+    if (own.cli === null) {
+        if (own.declaredIn === null) return null;
+        console.error(
+            `suwgate: this repository pins its own suwgate in ${path.join(path.relative(root, own.declaredIn), "package.json")}, and it is not installed: run pnpm install there. Its version, not the one on this machine, is the one CI runs.`,
+        );
+        return 2;
+    }
+    if (realpathSync(own.cli) === realpathSync(fileURLToPath(import.meta.url))) return null;
+    const handed = spawnSync(process.execPath, [own.cli, ...argv], { stdio: "inherit", env: { ...process.env, [HANDED_OVER]: "1" } });
+    return handed.status ?? 1;
+}
+
 async function main(argv: readonly string[]): Promise<number> {
+    const handed = ownVersionFirst(argv);
+    if (handed !== null) return handed;
     if (argv[0] === "dev") return dev(argv.slice(1), realEnvironment(discoverApi, slowTestsSteps));
     if (argv[0] === "step") return runStep(argv.slice(1));
     if (argv[0] === "verdict") {

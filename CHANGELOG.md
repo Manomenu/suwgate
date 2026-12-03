@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.21.0
+
+### Minor Changes
+
+- `suwgate` is one command on a machine and still one pinned version per repository. Installed globally (`npm install --global @maniumek/suwgate`), it hands every command over to the version the repository's own `package.json` pins, in the root or one folder below, with the arguments and the exit code. A repository that pins a version and has not installed it gets a refusal that names the folder to install in. Outside a repository, or in one that declares no suwgate, the command runs itself. A repository needs no recipe that wraps the binary's path.
+
 ## 0.20.0
 
 ### Minor Changes
