@@ -30,7 +30,7 @@ import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
 import { prePush } from "./session/prePush.ts";
-import { ship } from "./session/ship.ts";
+import { LEFT_TO_CI, ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
 const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
@@ -51,8 +51,9 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
   suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
-  suwgate ship             needs a clean working tree: runs the quick gate and the e2e tests whose files changed on the
-                           branch, then records the tree (the pre-push and guard-pr hooks let a push of it through)
+  suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
+                           not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
+                           push of it through)
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
@@ -242,8 +243,12 @@ async function main(argv: readonly string[]): Promise<number> {
         console.log(version());
         return 0;
     }
-    const runCheck = (cwd: string, quick: boolean, verbose: boolean, label: { mode?: RunMode; source?: RunSource } = {}) =>
-        check({ cwd, quick, verbose, env: process.env, catalog, ...label });
+    const runCheck = (
+        cwd: string,
+        quick: boolean,
+        verbose: boolean,
+        label: { mode?: RunMode; source?: RunSource; without?: readonly string[] } = {},
+    ) => check({ cwd, quick, verbose, env: process.env, catalog, ...label });
     if (command === "doctor" && hook === undefined) {
         const verdict = await runDoctor(repositoryRoot(process.cwd()) ?? process.cwd());
         (verdict.exitCode === 0 ? console.log : console.error)(verdict.text);
@@ -387,7 +392,7 @@ async function main(argv: readonly string[]): Promise<number> {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
-            quickCheck: () => runCheck(root, true, false, { mode: "ship" }),
+            gate: () => runCheck(root, false, false, { mode: "ship", without: LEFT_TO_CI }),
             e2e: (files) =>
                 step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, recordedAs: "ship", env: process.env, catalog }),
         });

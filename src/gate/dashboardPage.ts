@@ -143,15 +143,12 @@ function noRuns(days: number): string {
     return sentence(`No runs recorded in the last ${days} days. Commands that record a run: ${RECORDING_COMMANDS}.`);
 }
 
-const PARTS = { wall: 1, broken: 3, have: 5 };
-
 function attention(data: DashboardData): string {
     const count = data.attention.length;
     const headline = count === 0 ? "Nothing needs you" : `${plural(count, "thing")} ${count === 1 ? "needs" : "need"} you`;
     const rows = data.attention.map((item) => {
-        const target = PARTS[item.kind];
         const label = mark("broken", item.kind === "have" ? "hook" : item.kind);
-        return row(`${label} ${escapeHtml(item.text)}`, [escapeHtml(item.detail), `<a href="#part-${item.kind}">&rarr; ${target}</a>`]);
+        return row(`${label} ${escapeHtml(item.text)}`, [escapeHtml(item.detail), `<a href="#part-${item.kind}">details</a>`]);
     });
     return `<section class="panel"><p class="headline">${escapeHtml(headline)}</p>${keyed("attention", list(rows, "items"))}</section>`;
 }

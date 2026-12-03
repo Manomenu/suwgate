@@ -23,6 +23,7 @@ export interface CheckOptions {
     catalog: Catalog;
     mode?: RunMode;
     source?: RunSource;
+    without?: readonly string[];
 }
 
 export interface StepOptions {
@@ -93,6 +94,7 @@ async function run(
         env: NodeJS.ProcessEnv;
         catalog: Catalog;
         target?: Target;
+        without?: readonly string[];
         runFolder?: string;
         recorded?: { mode: RunMode; source: RunSource };
     },
@@ -109,6 +111,7 @@ async function run(
         changed: () => (changed ??= changedFiles(root)),
         merged,
         ...(options.target === undefined ? {} : { target: options.target }),
+        ...(options.without === undefined ? {} : { without: options.without }),
     });
     const began = performance.now();
     const keep = options.runFolder !== undefined;

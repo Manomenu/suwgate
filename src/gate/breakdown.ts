@@ -12,6 +12,7 @@ export interface Stopper {
     ci: number;
     last: string;
     branches: string[];
+    open: string[];
 }
 
 export interface BranchSummary {
@@ -60,14 +61,32 @@ function newestFirst(a: RunRecord, b: RunRecord): number {
     return Date.parse(b.at) - Date.parse(a.at);
 }
 
+function ran(run: RunRecord, stopper: { kind: Stopper["kind"]; id: string }): boolean {
+    if (isRedIn(run, stopper)) return true;
+    if (stopper.kind === "guard") return run.ran.includes(stopper.id);
+    return run.steps.some((record) => record.id === stopper.id && record.verdict !== "skip");
+}
+
+function isRedIn(run: RunRecord, stopper: { kind: Stopper["kind"]; id: string }): boolean {
+    return stoppersOf(run).some((other) => other.kind === stopper.kind && other.id === stopper.id);
+}
+
+function stillRedOn(runs: readonly RunRecord[], stopper: Stopper): string[] {
+    return stopper.branches.filter((branch) => {
+        const newest = runs.find((run) => run.branch === branch && ran(run, stopper));
+        return newest !== undefined && isRedIn(newest, stopper);
+    });
+}
+
 export function stoppers(history: readonly RunRecord[], days: number, now: Date): Stopper[] {
     const found = new Map<string, Stopper>();
-    for (const run of runsInPeriod(history, days, now).toSorted(newestFirst)) {
+    const runs = runsInPeriod(history, days, now).toSorted(newestFirst);
+    for (const run of runs) {
         for (const { kind, id } of stoppersOf(run)) {
             const key = `${kind}:${id}`;
             const own = found.get(key);
             if (own === undefined) {
-                found.set(key, { kind, id, runs: 1, ci: run.ci ? 1 : 0, last: run.at, branches: [run.branch] });
+                found.set(key, { kind, id, runs: 1, ci: run.ci ? 1 : 0, last: run.at, branches: [run.branch], open: [] });
             } else {
                 own.runs += 1;
                 if (run.ci) own.ci += 1;
@@ -75,6 +94,7 @@ export function stoppers(history: readonly RunRecord[], days: number, now: Date)
             }
         }
     }
+    for (const stopper of found.values()) stopper.open = stillRedOn(runs, stopper);
     return [...found.values()].sort((a, b) => Date.parse(b.last) - Date.parse(a.last) || b.runs - a.runs || a.id.localeCompare(b.id));
 }
 

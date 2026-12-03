@@ -232,6 +232,43 @@ const toolCatalog: Catalog = { guards: [readme], dotnetGuards: [], stepsFor: () 
 const runStep = (root: string, id: string | undefined, only = false, args: string[] = [], env: NodeJS.ProcessEnv = {}) =>
     step({ cwd: root, id, only, args, verbose: true, env: { PATH: process.env["PATH"], ...env }, catalog: toolCatalog });
 
+describe("the gate as ship runs it", () => {
+    const redSuite: Catalog = {
+        guards: [readme],
+        dotnetGuards: [],
+        stepsFor: () => toolSteps.map((step) => (step.id === "full-test" ? { ...step, run: "echo suite is red; exit 1" } : step)),
+    };
+    const runGate = (root: string, catalog: Catalog, without?: readonly string[]) =>
+        check({
+            cwd: root,
+            quick: false,
+            verbose: true,
+            env: { PATH: process.env["PATH"] },
+            catalog,
+            ...(without === undefined ? {} : { without }),
+        });
+
+    it("runs a step that only waits for a failed step, so one run shows every failure", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+
+        const result = await runGate(root, redSuite);
+
+        expect(result.exitCode).toBe(1);
+        expect(result.text).toMatch(/PASS\s+\d+s\s+browser tests/);
+        expect(result.text).toMatch(/FAIL\s+\d+s\s+the whole suite/);
+    });
+
+    it("leaves out the steps it is told to, and runs the rest of the full gate", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+
+        const result = await runGate(root, toolCatalog, ["e2e"]);
+
+        expect(result.exitCode).toBe(0);
+        expect(result.text).toMatch(/PASS\s+\d+s\s+the whole suite/);
+        expect(result.text).not.toContain("browser tests");
+    });
+});
+
 describe("suwgate step", () => {
     it("lists the steps of the plan with their titles, the tool that takes arguments and the skips", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\nsteps:\n  skip:\n    - { step: lint, reason: no sources yet }\n" });

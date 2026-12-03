@@ -89,7 +89,9 @@ export async function runSteps(steps: readonly PlannedStep[], env: NodeJS.Proces
         const result = (async (): Promise<StepResult> => {
             const finished = await Promise.all(dependencies);
             if (step.skipped !== undefined) return { step, status: "skip", seconds: 0, log: step.skipped.reason };
-            const failed = finished.filter((dependency) => dependency.status === "fail").map((dependency) => dependency.step.id);
+            const failed = finished
+                .filter((dependency) => dependency.status === "fail" && !(step.orderOnly ?? []).includes(dependency.step.id))
+                .map((dependency) => dependency.step.id);
             if (failed.length > 0) return { step, status: "fail", seconds: 0, log: `not run: ${failed.join(", ")} failed first` };
             const began = performance.now();
             const limit = stepLimit ?? step.limitSeconds;

@@ -1,5 +1,15 @@
 # @maniumek/suwgate
 
+## 0.19.0
+
+### Minor Changes
+
+- A change reaches CI already checked, and one red run shows every failure.
+
+  - `suwgate ship` runs every step of the gate except the e2e tests whose files did not change and the `criteria-ran` check that needs all of them; before, it ran the quick gate, so a formatting or dead-code finding surfaced only in CI.
+  - A step that only waits for another for the order of the run (`orderAfter`) now runs when that step failed, so a red unit test no longer hides the e2e result until the next run. A step still does not run when a step it needs failed.
+  - The dashboard's "need you" list names a guard or step only while its newest run on a branch is still red, and says on which branches; what was fixed stays in Broken. `dashboard --json` has `stopped[].open`, the branches still red. The link of each line reads "details".
+
 ## 0.18.0
 
 ### Minor Changes

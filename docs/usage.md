@@ -169,7 +169,7 @@ criterion guarded only below it has no proof a reviewer can see.
 
 Every run of `suwgate check`, `suwgate ship`, `suwgate step`, the Stop hook and the pre-commit hook appends one line of JSON to
 `suwgate-runs.jsonl` in the git common directory (`git rev-parse --git-common-dir`), so every worktree of the repository shares
-one history and nothing is committed. A run of `suwgate step` is recorded under its own mode `step`: it counts in what broke and where, not in the gate's red share. `suwgate ship` records two runs of the mode `ship`, the quick gate and the e2e tests of the change, so red e2e tests are a red ship. A write error never changes a run's verdict. A file
+one history and nothing is committed. A run of `suwgate step` is recorded under its own mode `step`: it counts in what broke and where, not in the gate's red share. `suwgate ship` records two runs of the mode `ship`, the gate without the unchanged e2e tests and the e2e tests of the change, so red e2e tests are a red ship. A write error never changes a run's verdict. A file
 above 5 MB loses its oldest half. `suwgate stats [--days <n>] [--json]` (30 days by default) reads it:
 
 ```text
@@ -251,20 +251,20 @@ The `suwgate` plugin's SessionStart hook runs it with the repository's own binar
 `suwgate dashboard --json [--days <n>]` prints what the page shows as one JSON object on stdout and writes no file (exit codes as the page;
 `--json` with `--serve` or `--out` exits 2). The `insights` skill of the plugin says how an agent reads it.
 
-| Field                                    | What it holds                                                                                                                                                                                |
-| :--------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`                          | `1`; it changes when a field is renamed or removed                                                                                                                                           |
-| `repository`, `days`, `generated`        | the repository's name, the period and when the data was read (ISO, UTC)                                                                                                                      |
-| `attention`                              | what needs the owner: `kind` (`wall`, `broken`, `have`), `text`, `detail`, `part`                                                                                                            |
-| `wall`                                   | `checkedAt` and `checks[]` with `name`, `state` (`holds`, `broken`, `unchecked`) and `detail` (the fix, or why it was not checked)                                                           |
-| `runs`                                   | the numbers of `suwgate stats` (`runs`, `modes`, `quick`, `slowestSteps`, `guards`), `trends` (`redShare`, `quickMedian`, `overBudget`, each `now`, `before` and six `buckets`) and `perDay` |
-| `stopped`                                | the guards and steps that stopped the gate: `id`, `kind`, `runs`, `last`, `branches`, newest first                                                                                           |
-| `branches`                               | `branch`, `runs`, `red`, `lastRed` (`at`, `cause`)                                                                                                                                           |
-| `steps`, `guards`, `exceptions`, `hooks` | what the repository has: steps; guards with `set` and `state`; exceptions with `reason` and `covered`; hooks with `where` and `wired`                                                        |
-| `quietGuards`                            | guards with no finding in the period, as in `suwgate stats`                                                                                                                                  |
-| `criteria`                               | each acceptance criterion with its `spec` and `tests` (`file`, `kind`); `null` without a spec                                                                                                |
-| `plugin`, `garden`                       | the installed suwagent and the last cleaning trace, or `null`                                                                                                                                |
-| `about`                                  | one sentence for every part, as the page shows on hover                                                                                                                                      |
+| Field                                    | What it holds                                                                                                                                                                                             |
+| :--------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`                          | `1`; it changes when a field is renamed or removed                                                                                                                                                        |
+| `repository`, `days`, `generated`        | the repository's name, the period and when the data was read (ISO, UTC)                                                                                                                                   |
+| `attention`                              | what needs the owner: `kind` (`wall`, `broken`, `have`), `text`, `detail`, `part`                                                                                                                         |
+| `wall`                                   | `checkedAt` and `checks[]` with `name`, `state` (`holds`, `broken`, `unchecked`) and `detail` (the fix, or why it was not checked)                                                                        |
+| `runs`                                   | the numbers of `suwgate stats` (`runs`, `modes`, `quick`, `slowestSteps`, `guards`), `trends` (`redShare`, `quickMedian`, `overBudget`, each `now`, `before` and six `buckets`) and `perDay`              |
+| `stopped`                                | the guards and steps that stopped the gate: `id`, `kind`, `runs`, `last`, `branches`, newest first, and `open` (the branches where the newest run of it is still red; the need-you list names only those) |
+| `branches`                               | `branch`, `runs`, `red`, `lastRed` (`at`, `cause`)                                                                                                                                                        |
+| `steps`, `guards`, `exceptions`, `hooks` | what the repository has: steps; guards with `set` and `state`; exceptions with `reason` and `covered`; hooks with `where` and `wired`                                                                     |
+| `quietGuards`                            | guards with no finding in the period, as in `suwgate stats`                                                                                                                                               |
+| `criteria`                               | each acceptance criterion with its `spec` and `tests` (`file`, `kind`); `null` without a spec                                                                                                             |
+| `plugin`, `garden`                       | the installed suwagent and the last cleaning trace, or `null`                                                                                                                                             |
+| `about`                                  | one sentence for every part, as the page shows on hover                                                                                                                                                   |
 
 ### Keep it open beside the work: --serve
 
@@ -455,7 +455,7 @@ exec node_modules/.bin/suwgate hook pre-push
   `settings.hooks` adds the repository's own: `protected` (globs), `generated` (`path` and `command`), `recordings`, `migrations`.
 - `hook pre-commit` runs gitleaks on the staged changes, then the quick gate, and refuses the commit if either fails
   ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)).
-- `suwgate ship` (on a clean tree) runs the quick gate and the e2e tests whose files changed on the branch, then records the
+- `suwgate ship` (on a clean tree) runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran), then records the
   tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
 - `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no

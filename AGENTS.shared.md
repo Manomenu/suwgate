@@ -14,7 +14,7 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
   one step (`suwgate step` lists them). The full gate runs only in CI: an agent never runs `suwgate check` itself. `AGENTS.md` says
   how this repository runs suwgate.
 - Done building? `/suwgate:ship`: a small change gets the gate only, a normal one also simplify and review, a careful one cannot drop the review.
-  It runs `suwgate ship` (the quick gate and the changed e2e tests, which writes the ship record), pushes, opens the pull request,
+  It runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record), pushes, opens the pull request,
   waits for CI, fixes a red run and writes the PR proof. A push or a pull
   request without a ship record for its commit is refused; a person without the plugin runs `suwgate ship` before pushing.
 - What the PR proof shows, by the kind of change: a refactor, optimisation, performance or stability change none ("behaviour

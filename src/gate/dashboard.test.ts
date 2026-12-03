@@ -71,6 +71,18 @@ describe("collecting the dashboard", () => {
         ]);
     });
 
+    it("AC-dashboard-12: does not raise a step whose newest run on its branch is green again", () => {
+        const fixed = [
+            run({ at: "2026-11-30T10:00:00.000Z", verdict: "red", steps: [{ id: "e2e", verdict: "fail", seconds: 9 }] }),
+            run({ at: "2026-12-01T10:00:00.000Z", steps: [{ id: "e2e", verdict: "pass", seconds: 9 }] }),
+        ];
+
+        expect(collected({ ...wiredHooks, wall: [], runs: fixed }).attention).toEqual([]);
+        expect(collected({ ...wiredHooks, wall: [], runs: fixed.slice(0, 1) }).attention).toEqual([
+            { kind: "broken", text: "e2e stopped the gate 1 time", detail: "still red on feature/x" },
+        ]);
+    });
+
     it("AC-dashboard-12: raises every hook that is not wired, with the place it belongs in", () => {
         const data = collected({ wall: [], runs: [] });
 
