@@ -5,7 +5,8 @@ import { causeOf, runsInPeriod, stoppers } from "./breakdown.ts";
 import { loadConfig } from "./config.ts";
 import { attentionOf, hookRows } from "./dashboard.ts";
 import type { DashboardRequest } from "./dashboardFile.ts";
-import { branchOf, readRuns, type RunRecord } from "./history.ts";
+import { allRuns } from "./ciHistory.ts";
+import { branchOf, type RunRecord } from "./history.ts";
 import { git, repositoryRoot } from "./repository.ts";
 
 const MAX_CHARACTERS = 1800;
@@ -100,7 +101,7 @@ export function readContext(request: DashboardRequest, version: string, entry: s
         }
     };
     const now = request.now();
-    const runs = readRuns(root);
+    const runs = allRuns(root);
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
     const stopped = stoppers(runs, PERIOD_DAYS, now);

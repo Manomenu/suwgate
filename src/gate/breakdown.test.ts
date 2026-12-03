@@ -23,6 +23,7 @@ describe("the breakdown of the run history", () => {
             kind: "guard",
             id: "repository-layout",
             runs: 3,
+            ci: 0,
             last: "2026-12-01T10:00:00.000Z",
             branches: ["feature/x", "feature/z"],
         });
@@ -44,6 +45,7 @@ describe("the breakdown of the run history", () => {
         expect(found.find((branch) => branch.branch === "feature/y")).toEqual({
             branch: "feature/y",
             runs: 1,
+            ci: 0,
             red: 1,
             lastRed: { at: "2026-12-02T09:00:00.000Z", cause: "unit-tests" },
         });

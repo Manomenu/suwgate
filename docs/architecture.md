@@ -66,6 +66,14 @@ from the hooks' side (the checks of `suwgate doctor`, the installed suwagent in 
 
 `suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`stoppers`, `hookRows`, `attentionOf`) and local data only; the plugin's hook prints it at session start.
 
+The runs of CI come through `src/gate/ciHistory.ts`. `gate.yml` uploads the run's `suwgate-runs.jsonl` as the artifact `gate-history`
+(the file is removed before the gate, so a runner that keeps its checkout sends only this run). `syncCi()` lists the artifacts through
+`gh api`, takes those created after the time kept beside that file (`CI_SYNC_FILE`) (never older than 90 days), downloads them with
+`gh run download` six at a time, stamps each record with the branch, commit and address of its workflow run, and rewrites
+`suwgate-ci-runs.jsonl` without the records older than 90 days. It stops at the first download that fails and moves `syncedTo` only
+past what it read, so the next call continues there. `allRuns()` joins both histories; the dashboard, `suwgate stats` and
+`suwgate context` read it, and only the dashboard calls `syncCi()`. `gh` is injected, so the tests run without a network.
+
 `suwgate dashboard --json` prints `dashboardJson()` (`src/gate/dashboardJson.ts`), the collected data with a `schemaVersion`, instead of rendering it.
 
 `suwgate dashboard --serve` (`src/gate/dashboardServer.ts`, sources in `liveSources` of `dashboardFile.ts`) serves the same page with Node's

@@ -309,6 +309,9 @@ jobs:
           echo "a8023002fcb2eaa7f5758148a9303cb63d33b939886df312268bc0fc7b939140  oasdiff.tar.gz" | sha256sum --check
           tar -xzf oasdiff.tar.gz oasdiff
           install oasdiff bin/oasdiff
+      - name: Start the record of this run empty, so a runner that keeps its checkout sends only this run
+        if: inputs.consumer == ''
+        run: rm -f "$(git rev-parse --git-common-dir)/suwgate-runs.jsonl"
       - name: The gate
         run: ${{ inputs.command || format('"{0}/node_modules/.bin/suwgate" check --verbose', inputs.working-directory) }}
       - name: The stack, built and smoke-tested after the gate on a self-hosted runner (suwgate dev smoke --ci)
@@ -320,6 +323,25 @@ jobs:
           set -euo pipefail
           while IFS= read -r variable; do [ -z "$variable" ] || export "${variable?}"; done <<< "$SMOKE_ENV"
           "$SUWGATE" dev smoke --ci
+      - name: Copy the record of this run, green or red, out of the git directory for suwgate dashboard
+        id: history
+        if: always() && inputs.consumer == ''
+        run: |
+          set -euo pipefail
+          record="$(git rev-parse --git-common-dir)/suwgate-runs.jsonl"
+          if [ -s "$record" ]; then
+            mkdir -p "$RUNNER_TEMP/gate-history"
+            cp "$record" "$RUNNER_TEMP/gate-history/runs.jsonl"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Keep the record of this run for suwgate dashboard (actions/upload-artifact v7.0.2)
+        if: always() && steps.history.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gate-history
+          path: ${{ runner.temp }}/gate-history/runs.jsonl
+          retention-days: 90
+          overwrite: true
       - name: Keep the failure files (actions/upload-artifact v7.0.2)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

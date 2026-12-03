@@ -80,6 +80,7 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         days: 30,
         now: NOW,
         runs: history,
+        ci: { state: "off", syncedTo: null, reason: "" },
         config,
         catalog: fakeCatalog,
         wall: [

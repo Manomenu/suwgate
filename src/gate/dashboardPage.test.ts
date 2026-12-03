@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collected, wiredHooks } from "./dashboardTesting.ts";
+import { collected, wiredHooks, history, run } from "./dashboardTesting.ts";
 const demo = (number: number): string => ["AC", "demo", String(number)].join("-");
 
 import type { DashboardInput } from "./dashboard.ts";
@@ -144,6 +144,34 @@ describe("the dashboard page", () => {
         expect(text(page())).toContain("suwgate · owner/repo last 30 days · this machine · 2 Dec 2026 10:40 UTC");
         expect(text(page({ days: 7 }))).toContain("last 7 days · this machine");
         expect(partOf(page({ days: 1 }), "runs")).toContain("1 run");
+    });
+
+    it("AC-dashboard-24: counts the runs of CI with the local ones and says how many of each row came from CI", () => {
+        const runs = [
+            ...history,
+            run({
+                at: "2026-12-02T08:00:00.000Z",
+                mode: "full",
+                ci: true,
+                verdict: "red",
+                branch: "feature/y",
+                guards: { "repository-layout": 1 },
+            }),
+        ];
+        const html = page({ runs, ci: { state: "synced", syncedTo: "2026-12-02T08:05:00Z", reason: "" } });
+
+        expect(text(html)).toContain("last 30 days · this machine and CI up to 2 Dec 2026 08:05 UTC · 2 Dec 2026 10:40 UTC");
+        expect(text(partOf(html, "broken"))).toContain("2 runs (1 in CI) last 2 Dec");
+        expect(text(partOf(html, "branches"))).toContain("2 runs (1 in CI) 2 red");
+        expect(text(partOf(html, "runs"))).toContain("full");
+    });
+
+    it("AC-dashboard-25: says in the first line that CI was not read and why, and still shows the runs of this machine", () => {
+        const html = page({ ci: { state: "unavailable", syncedTo: null, reason: "gh: To get started, run gh auth login" } });
+
+        expect(text(html)).toContain("this machine · CI not read: gh: To get started, run gh auth login");
+        expect(text(partOf(html, "broken"))).toContain("repository-layout");
+        expect(text(page({ ci: { state: "off", syncedTo: null, reason: "" } }))).toContain("last 30 days · this machine · 2 Dec");
     });
 
     it("AC-dashboard-12: opens with one sentence and a panel of links to the parts, or with one sentence alone", () => {

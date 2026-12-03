@@ -27,6 +27,8 @@ export interface RunRecord {
     guards: Record<string, number>;
     excepted: Record<string, number>;
     ci: boolean;
+    commit?: string;
+    run?: string;
 }
 
 function git(root: string, args: readonly string[]): string {
@@ -87,6 +89,10 @@ export function readRuns(root: string): RunRecord[] {
     } catch {
         return [];
     }
+    return parseRuns(text);
+}
+
+export function parseRuns(text: string): RunRecord[] {
     return text.split("\n").flatMap((line) => {
         try {
             const parsed: unknown = JSON.parse(line);

@@ -121,7 +121,7 @@ function keyed(prefix: string, html: string): string {
 
 export const ABOUT: Record<string, string> = {
     wall: "Can the gate be bypassed? The protection of the main branch on GitHub and the hooks of this checkout. When every check holds, nothing reaches the main branch without a pull request whose gate passed.",
-    runs: "How often is the gate red, and how long does it take? Every run of the gate recorded on this machine, beside the previous period.",
+    runs: "How often is the gate red, and how long does it take? Every run of the gate recorded on this machine and read from CI, where alone the full gate runs, beside the previous period.",
     broken: "What stopped the gate, when and how often? Each guard and step that turned a run red, the newest first, with its branches.",
     branches: "Where does it break? Each branch with its runs, its red runs and the cause of the last red one.",
     have: "What guards this repository? The steps of the gate, the guards with their sets, the exceptions with their reasons, and the hooks.",
@@ -194,6 +194,18 @@ function runsPart(data: DashboardData): string {
     );
 }
 
+function inCi(count: number): string {
+    return count === 0 ? "" : ` (${count} in CI)`;
+}
+
+function sourcesOf(ci: DashboardData["ci"]): string {
+    const upTo = ci.syncedTo === null ? "" : ` up to ${escapeHtml(stamp(new Date(ci.syncedTo)))}`;
+    if (ci.state === "off") return "this machine";
+    if (ci.state === "syncing") return `this machine and CI${upTo} · reading CI now`;
+    if (ci.state === "unavailable") return `this machine${upTo === "" ? "" : ` and CI${upTo}`} · CI not read: ${escapeHtml(ci.reason)}`;
+    return ci.syncedTo === null ? "this machine and CI · no run of CI recorded yet" : `this machine and CI${upTo}`;
+}
+
 function brokenPart(data: DashboardData): string {
     if (data.stats.runs === 0) return part("broken", 3, "Broken", "no runs recorded", noRuns(data.days));
     if (data.stopped.length === 0)
@@ -206,7 +218,7 @@ function brokenPart(data: DashboardData): string {
     const rows = data.stopped.map((stopper) =>
         row(
             `${escapeHtml(stopper.id)} <span class="note">${stopper.kind}</span>`,
-            [plural(stopper.runs, "run"), `last ${escapeHtml(day(stopper.last))}`],
+            [`${plural(stopper.runs, "run")}${inCi(stopper.ci)}`, `last ${escapeHtml(day(stopper.last))}`],
             `on ${stopper.branches.map(escapeHtml).join(", ")}`,
         ),
     );
@@ -221,7 +233,7 @@ function branchesPart(data: DashboardData): string {
         row(
             escapeHtml(branch.branch),
             [
-                plural(branch.runs, "run"),
+                `${plural(branch.runs, "run")}${inCi(branch.ci)}`,
                 `${branch.red} red`,
                 branch.lastRed === null ? "-" : `last red ${escapeHtml(day(branch.lastRed.at))}`,
             ],
@@ -379,7 +391,7 @@ export function renderDashboard(data: DashboardData): string {
 <body data-version="">
 <main id="live-root">
 <h1>${escapeHtml(title)}</h1>
-<p class="sub">last ${data.days} days · this machine · ${escapeHtml(stamp(data.generated))}${data.live ? ' · <span class="live">live</span> <span id="live-note"></span>' : ""}</p>
+<p class="sub">last ${data.days} days · ${sourcesOf(data.ci)} · ${escapeHtml(stamp(data.generated))}${data.live ? ' · <span class="live">live</span> <span id="live-note"></span>' : ""}</p>
 ${attention(data)}
 ${wallPart(data)}
 ${runsPart(data)}

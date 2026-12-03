@@ -11,6 +11,7 @@ export function dashboardJson(data: DashboardData): Record<string, unknown> {
         days: data.days,
         generated: data.generated.toISOString(),
         attention: data.attention.map((item) => ({ kind: item.kind, text: item.text, detail: item.detail, part: item.kind })),
+        ci: data.ci,
         wall: { checkedAt: data.wallCheckedAt.toISOString(), checks: data.wall },
         runs: { ...stats, trends: data.trends, perDay: data.perDay },
         stopped: data.stopped,

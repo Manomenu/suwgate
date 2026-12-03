@@ -450,7 +450,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
   <h2>Ekran</h2>
   <p>Tak wygląda strona zaraz po otwarciu: panel uwagi i osiem części zwiniętych do jednej linii. Całość mieści się na jednym ekranie laptopa. Poniżej jedna część rozwinięta. Liczby w częściach 1–5 pochodzą z prawdziwej historii tego repozytorium. Części 6 i 8 to przykład.</p>
   <div class="wire after"><span class="wf-label">po otwarciu</span>
-    <div class="wf-bar"><b>suwgate · Manomenu/suwgate</b><span class="wf-grow"></span><span class="wf-muted">last 30 days · this machine · 2 Dec 2026 10:40</span></div>
+    <div class="wf-bar"><b>suwgate · Manomenu/suwgate</b><span class="wf-grow"></span><span class="wf-muted">last 30 days · this machine and CI up to 2 Dec 2026 10:31 · 2 Dec 2026 10:40</span></div>
     <div class="wf-body">
       <div class="wf-card">
         <div class="wf-row"><b>2 things need you</b></div>
@@ -499,7 +499,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
   <div class="callout decision"><p>Etykiety strony są po angielsku, jak wszystkie wydruki suwgate.</p></div>
   <div class="callout decision"><p>Wygenerowanie strony nie jest przebiegiem bramki: niczego nie sprawdza i nie dopisuje się do historii.</p></div>
   <div class="callout decision"><p>Jedna strona na repozytorium, bez widoku zbiorczego: komenda działa w repozytorium, w którym ją wpisano, i pokazuje tylko jego analitykę.</p></div>
-  <div class="callout decision"><p>Liczby pochodzą z historii tej maszyny. Przebiegi z CI to następny krok: gate w CI wrzuca plik historii jako artefakt przebiegu, a dashboard ściąga artefakty ostatnich przebiegów przez <code>gh</code> i dokłada je do lokalnych. Nic nie jest commitowane.</p></div>
+  <div class="callout decision"><p>Liczby pochodzą z dwóch historii złączonych w jedną: z przebiegów tej maszyny i z przebiegów CI, bo pełna bramka biegnie tylko tam. Bramka w CI zostawia zapis każdego przebiegu jako artefakt <code>gate-history</code>, a dashboard dociąga przez <code>gh</code> tylko artefakty nowsze niż ostatni, który już odczytał, i trzyma je lokalnie. Obie strony trzymają dane 90 dni, tyle co GitHub, więc strona nigdy nie obiecuje okresu, którego nie da się odtworzyć. Nic nie jest commitowane.</p></div>
   <div class="callout note" data-label="Poza zakresem"><p>Strażnicy .NET są na stronie tylko jako krok bramki, bez rozbicia na pojedynczych strażników.</p></div>
   <h3>Odrzucone podejścia</h3>
   <div class="cols two">
@@ -514,7 +514,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
   <h2>Kryteria akceptacji</h2>
   <ul class="checks">
     <li><code>AC-dashboard-1</code> <code>suwgate dashboard</code> w repozytorium z <code>suwgate.yml</code> tworzy jeden plik HTML i wypisuje jego ścieżkę. Plik otwarty w przeglądarce bez sieci i bez serwera pokazuje wszystkie części.</li>
-    <li><code>AC-dashboard-2</code> Komenda nie zmienia niczego poza tym plikiem: nie uruchamia bramki, nie dopisuje przebiegu do historii, nie zmienia ustawień GitHuba. Strona nie ma przycisku ani formularza, który cokolwiek uruchamia.</li>
+    <li><code>AC-dashboard-2</code> Komenda nie zmienia niczego poza tym plikiem i własną kopią przebiegów CI w katalogu gita: nie uruchamia bramki, nie dopisuje przebiegu do historii, nie zmienia ustawień GitHuba. Strona nie ma przycisku ani formularza, który cokolwiek uruchamia.</li>
     <li><code>AC-dashboard-3</code> Część „Złamane” podaje dla każdego strażnika i kroku, który zatrzymał bramkę w okresie: liczbę takich przebiegów, datę ostatniego i gałęzie, na których to się stało. Kolejność od najświeższego.</li>
     <li><code>AC-dashboard-4</code> Część „Gałęzie” podaje dla każdej gałęzi z przebiegami: liczbę przebiegów, liczbę czerwonych oraz datę i przyczynę ostatniego czerwonego.</li>
     <li><code>AC-dashboard-5</code> Liczby w części „Przebiegi” i lista strażników bez znaleziska są takie same jak w <code>suwgate stats</code> dla tego samego okresu.</li>
@@ -523,7 +523,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
     <li><code>AC-dashboard-8</code> Część „Suwagent” podaje zainstalowaną wersję, każdą umiejętność z opisem i sposobem uruchomienia, każdy hak z tym, co blokuje albo o co pyta, i każdego agenta. Bez zainstalowanego suwagenta jest jednym zdaniem.</li>
     <li><code>AC-dashboard-9</code> Część „Sprzątanie” podaje datę ostatniego sprzątania i liczbę znalezionych pozycji w podziale na rodzaje albo zdanie, że sprzątanie jeszcze nie biegło. Nie podaje następnego terminu.</li>
     <li><code>AC-dashboard-10</code> Bez zapisanych przebiegów strona powstaje, części 2–4 mówią, że nie ma przebiegów, i wymieniają komendy, które je zapisują.</li>
-    <li><code>AC-dashboard-11</code> Nagłówek strony podaje repozytorium, okres, czas wygenerowania i to, że liczby pochodzą z historii tej maszyny. <code>--days n</code> zmienia okres wszystkich liczb.</li>
+    <li><code>AC-dashboard-11</code> Nagłówek strony podaje repozytorium, okres, czas wygenerowania i źródła liczb: tę maszynę oraz CI z czasem, do którego je odczytano. <code>--days n</code> zmienia okres wszystkich liczb, najwyżej do 90 dni.</li>
     <li><code>AC-dashboard-12</code> Pierwsza linia strony mówi jednym zdaniem, czy coś wymaga właściciela. Pod nią panel wymienia te rzeczy: każde niespełnione sprawdzenie muru, każdego strażnika albo krok, który zatrzymał bramkę w okresie, i każdy niepodpięty hak, z odnośnikiem do części. Gdy nic nie wymaga działania, panel jest jednym zdaniem.</li>
     <li><code>AC-dashboard-13</code> Po otwarciu każda część jest zwinięta do jednej linii z wnioskiem, a szczegóły rozwija się na żądanie. Każda lista pokazuje najwyżej 5 wierszy przed „pokaż więcej”.</li>
     <li><code>AC-dashboard-14</code> Udział czerwonych przebiegów, mediana czasu szybkiej bramki i liczba przekroczeń budżetu stoją obok wartości z poprzedniego okresu tej samej długości i wykresu trendu w okresie.</li>
@@ -531,15 +531,19 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
     <li><code>AC-dashboard-16</code> Część „Kryteria” wymienia każde kryterium akceptacji ze specyfikacji repozytorium z plikami testów, które je nazywają, i oznacza każde kryterium, którego nie nazywa żaden test. Bez specyfikacji jest jednym zdaniem.</li>
     <li><code>AC-dashboard-17</code> <code>suwgate dashboard --serve</code> uruchamia stronę pod adresem lokalnym, wypisuje ten adres i działa do przerwania. Każde otwarcie strony pokazuje dane z tej chwili.</li>
     <li><code>AC-dashboard-18</code> Strona otwarta w trybie na żywo pokazuje nowy przebieg bramki, nowy ślad sprzątania i zmianę konfiguracji w ciągu 5 sekund, bez przeładowania przez człowieka. Rozwinięte części zostają rozwinięte.</li>
-    <li><code>AC-dashboard-19</code> W trybie na żywo strona odpowiada tylko na zapytania z tej maszyny i nadal niczego nie zmienia. Mur jest sprawdzany na GitHubie najwyżej raz na 5 minut, a część „Mur” podaje, kiedy był sprawdzany.</li>
+    <li><code>AC-dashboard-19</code> W trybie na żywo strona odpowiada tylko na zapytania z tej maszyny i nie zmienia niczego poza własną kopią przebiegów CI. Mur jest sprawdzany na GitHubie najwyżej raz na 5 minut, a część „Mur” podaje, kiedy był sprawdzany.</li>
     <li><code>AC-dashboard-20</code> Najechanie na zwiniętą część pokazuje jednym–dwoma zdaniami, na jakie pytanie ta część odpowiada i co zawiera. Po rozwinięciu to samo wyjaśnienie stoi na górze części.</li>
     <li><code>AC-dashboard-21</code> <code>suwgate dashboard --json</code> wypisuje te same dane co strona jako jeden obiekt dla programu, z wyjaśnieniem każdej części, i nie zapisuje pliku. Liczby są takie same jak na stronie.</li>
+    <li><code>AC-dashboard-22</code> Bramka w CI (<code>gate.yml</code>) zostawia zapis każdego przebiegu, zielonego i czerwonego, jako artefakt <code>gate-history</code> przechowywany 90 dni.</li>
+    <li><code>AC-dashboard-23</code> Dashboard dociąga z GitHuba tylko przebiegi CI nowsze niż ostatni, który już odczytał; pierwszy raz bierze ostatnie 90 dni. Gdy nie ma nowych przebiegów, nie pobiera żadnego artefaktu. Odczytane przebiegi trzyma lokalnie 90 dni, a każdy ma gałąź, commit i adres swojego przebiegu w CI.</li>
+    <li><code>AC-dashboard-24</code> Przebiegi CI i przebiegi tej maszyny tworzą jedną historię: części „Przebiegi”, „Złamane” i „Gałęzie” liczą oba rodzaje, pełna bramka ma własny wiersz w podziale na tryby, a każda pozycja „Złamanych” i każda gałąź podaje, ile jej przebiegów pochodzi z CI.</li>
+    <li><code>AC-dashboard-25</code> Gdy GitHuba nie da się zapytać (brak <code>gh</code>, brak logowania, brak sieci), strona powstaje z przebiegów tej maszyny i z tego, co odczytano wcześniej, a jej pierwszy wiersz mówi, że CI nie odczytano i dlaczego. Przerwane dociąganie następnym razem zaczyna od miejsca, w którym stanęło. <code>--no-ci</code> nie pyta GitHuba o żadne przebiegi.</li>
   </ul>
 </section>
 
 <section data-role="risks">
   <h2>Ryzyka i założenia</h2>
-  <div class="callout risk"><p><b>Niepełny obraz.</b> Historia przebiegów jest zapisywana na maszynie, na której biegła bramka. Przebiegi z CI i z innych komputerów nie są na stronie. Nagłówek mówi to wprost, ale ktoś może wziąć „0 czerwonych” za stan całego zespołu. Pełna bramka biegnie tylko w CI, więc lokalna historia zna wyłącznie szybką bramkę i <code>suwgate ship</code>: czerwonych pełnych bramek strona nie pokaże, dopóki nie zbiera przebiegów z CI.</p></div>
+  <div class="callout risk"><p><b>Niepełny obraz.</b> Na stronie są przebiegi tej maszyny i przebiegi CI. Przebiegów lokalnych z innych komputerów nie ma, a przebiegi CI kończą się na czasie ostatniego odczytu, który podaje nagłówek. Ktoś bez zalogowanego <code>gh</code> widzi tylko własną szybką bramkę i może wziąć „0 czerwonych” za stan całego zespołu; nagłówek mówi wtedy wprost, że CI nie odczytano.</p></div><div class="callout risk"><p><b>Repozytoria na starszej bramce.</b> Artefakt <code>gate-history</code> powstaje dopiero od wersji <code>gate.yml</code>, która go zostawia. Repozytorium przypięte do starszej nie ma w CI czego oddać i strona pokazuje u niego „brak zapisanych przebiegów CI”.</p></div>
   <div class="callout risk"><p><b>Mur nie widzi haka agenta.</b> <code>suwgate doctor</code> sprawdza ochronę gałęzi i <code>core.hooksPath</code>, ale nie wpis <code>guard-pr</code> w <code>.claude/settings.json</code>, który blokuje agentowi otwarcie pull requesta bez ship recordu. Bez niego część 1 może pokazać „trzyma”, choć agent ominie ship.</p></div>
   <div class="callout risk"><p><b>Co wycieka przy publikacji.</b> Strona zawiera nazwy gałęzi, powody wyjątków i nazwę repozytorium. Publikacja na otwartym hostingu ujawnia je każdemu.</p></div>
   <div class="callout assumption"><p>Suwagent potrafi opisać swoje umiejętności, haki i agentów w formie, którą da się odczytać bez uruchamiania agenta. Dziś ta informacja jest w plikach pluginu.</p></div>

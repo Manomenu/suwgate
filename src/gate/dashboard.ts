@@ -1,5 +1,6 @@
-import { branches, runsPerDay, stoppers, trends, type BranchSummary, type DayCount, type Stopper, type Trends } from "./breakdown.ts";
+import { branches, runsInPeriod, runsPerDay, stoppers, trends, type BranchSummary, type DayCount, type Stopper, type Trends } from "./breakdown.ts";
 import { takesGuard, type Catalog, type Config } from "./config.ts";
+import type { CiView } from "./ciHistory.ts";
 import type { RunRecord } from "./history.ts";
 import { listSteps, type ListedStep } from "./plan.ts";
 import { summarize, type Stats } from "./stats.ts";
@@ -31,6 +32,7 @@ export interface DashboardInput {
     days: number;
     now: Date;
     runs: readonly RunRecord[];
+    ci: CiView;
     config: Config;
     catalog: Catalog;
     wall: readonly WallCheck[];
@@ -85,6 +87,7 @@ export interface DashboardData {
     wall: readonly WallCheck[];
     wallCheckedAt: Date;
     live: boolean;
+    ci: CiView & { runs: number };
     stats: Stats;
     trends: Trends;
     perDay: DayCount[];
@@ -217,6 +220,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         wall: input.wall,
         wallCheckedAt: input.wallCheckedAt,
         live: input.live,
+        ci: { ...input.ci, runs: runsInPeriod(input.runs, input.days, input.now).filter((run) => run.ci).length },
         stats: summarize(input.runs, input.days, input.now),
         trends: trends(input.runs, input.days, input.now),
         perDay: runsPerDay(input.runs, input.days, input.now),

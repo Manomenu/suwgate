@@ -9,6 +9,7 @@ export interface Stopper {
     kind: "guard" | "step";
     id: string;
     runs: number;
+    ci: number;
     last: string;
     branches: string[];
 }
@@ -16,6 +17,7 @@ export interface Stopper {
 export interface BranchSummary {
     branch: string;
     runs: number;
+    ci: number;
     red: number;
     lastRed: { at: string; cause: string } | null;
 }
@@ -65,9 +67,10 @@ export function stoppers(history: readonly RunRecord[], days: number, now: Date)
             const key = `${kind}:${id}`;
             const own = found.get(key);
             if (own === undefined) {
-                found.set(key, { kind, id, runs: 1, last: run.at, branches: [run.branch] });
+                found.set(key, { kind, id, runs: 1, ci: run.ci ? 1 : 0, last: run.at, branches: [run.branch] });
             } else {
                 own.runs += 1;
+                if (run.ci) own.ci += 1;
                 if (!own.branches.includes(run.branch)) own.branches.push(run.branch);
             }
         }
@@ -83,8 +86,9 @@ export function causeOf(run: RunRecord): string {
 export function branches(history: readonly RunRecord[], days: number, now: Date): BranchSummary[] {
     const found = new Map<string, BranchSummary & { lastRedRun: RunRecord | null }>();
     for (const run of runsInPeriod(history, days, now)) {
-        const own = found.get(run.branch) ?? { branch: run.branch, runs: 0, red: 0, lastRed: null, lastRedRun: null };
+        const own = found.get(run.branch) ?? { branch: run.branch, runs: 0, ci: 0, red: 0, lastRed: null, lastRedRun: null };
         own.runs += 1;
+        if (run.ci) own.ci += 1;
         if (run.verdict === "red") {
             own.red += 1;
             if (own.lastRedRun === null || newestFirst(own.lastRedRun, run) > 0) own.lastRedRun = run;

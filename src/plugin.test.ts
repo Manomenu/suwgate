@@ -5,8 +5,10 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { CI_ARTIFACT, CI_ARTIFACT_FILE, RETENTION_DAYS } from "./gate/ciHistory.ts";
 import { dashboardJson } from "./gate/dashboardJson.ts";
 import { collected } from "./gate/dashboardTesting.ts";
+import { HISTORY_FILE } from "./gate/history.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PLUGIN = path.join(ROOT, "claude-plugin");
@@ -118,6 +120,20 @@ describe("the suwgate plugin", () => {
         expect(frontmatter(skill("ship"))["agent"]).toBe("suwgate:shipper");
         expect(skill("ship")).toContain("suwgate:simplifier");
         expect(skill("ship")).not.toContain("suwgate:reviewer");
+    });
+
+    it("AC-dashboard-22: the gate workflow keeps the record of every run, green or red, as the artifact the dashboard reads, for 90 days", () => {
+        const workflow = read(".github", "workflows", "gate.yml");
+        const upload = /- name: Keep the record of this run[\s\S]*?(?=\n {6}- name:)/.exec(workflow)?.[0] ?? "";
+        const copy = /- name: Copy the record of this run[\s\S]*?(?=\n {6}- name:)/.exec(workflow)?.[0] ?? "";
+
+        expect(upload).toContain(`name: ${CI_ARTIFACT}`);
+        expect(upload).toContain(`/${CI_ARTIFACT}/${CI_ARTIFACT_FILE}`);
+        expect(upload).toContain(`retention-days: ${RETENTION_DAYS}`);
+        expect(upload).toContain("if: always()");
+        expect(copy).toContain("if: always()");
+        expect(copy).toContain(HISTORY_FILE);
+        expect(workflow.indexOf("Start the record of this run empty")).toBeLessThan(workflow.indexOf("- name: The gate"));
     });
 
     it("has a ship skill that names the artifact and the status context the gate workflow really uses", () => {

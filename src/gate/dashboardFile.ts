@@ -2,11 +2,12 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { allRuns, CI_HISTORY_FILE, syncedTo, type CiView } from "./ciHistory.ts";
 import { CONFIG_FILE, loadConfig, type Catalog, type Config } from "./config.ts";
 import { collectDashboard, type DashboardData, type GardenView, type PluginView, type WallCheck } from "./dashboard.ts";
 import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
-import { HISTORY_FILE, inCommonDir, readRuns } from "./history.ts";
+import { HISTORY_FILE, inCommonDir } from "./history.ts";
 import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
@@ -23,6 +24,7 @@ export interface DashboardRequest {
     catalog: Catalog;
     extraFiles: readonly string[];
     wall: (root: string) => Promise<readonly WallCheck[]>;
+    ci: (root: string, now: Date) => Promise<CiView>;
     criterionIds: (spec: string) => string[];
     plugin: (root: string) => PluginView | null;
     garden: (file: string | null) => GardenView | null;
@@ -69,12 +71,13 @@ function prepare(request: DashboardRequest): Prepared {
     return { root, config: loaded.config };
 }
 
-function collect(request: DashboardRequest, root: string, config: Config, wall: Wall, live: boolean): DashboardData {
+function collect(request: DashboardRequest, root: string, config: Config, wall: Wall, ci: CiView, live: boolean): DashboardData {
     return collectDashboard({
         name: repositoryName(root),
         days: request.days,
         now: request.now(),
-        runs: readRuns(root),
+        runs: allRuns(root),
+        ci,
         config,
         catalog: request.catalog,
         wall: wall.checks,
@@ -89,15 +92,12 @@ function collect(request: DashboardRequest, root: string, config: Config, wall: 
     });
 }
 
-function build(request: DashboardRequest, root: string, config: Config, wall: Wall, live: boolean): string {
-    return renderDashboard(collect(request, root, config, wall, live));
-}
-
 export async function dashboardAsJson(request: DashboardRequest): Promise<{ exitCode: 0 | 2; text: string }> {
     const prepared = prepare(request);
     if ("exitCode" in prepared) return prepared;
     const wall = { checks: await request.wall(prepared.root), checkedAt: request.now() };
-    return { exitCode: 0, text: JSON.stringify(dashboardJson(collect(request, prepared.root, prepared.config, wall, false))) };
+    const ci = await request.ci(prepared.root, request.now());
+    return { exitCode: 0, text: JSON.stringify(dashboardJson(collect(request, prepared.root, prepared.config, wall, ci, false))) };
 }
 
 export async function dashboard(request: DashboardRequest): Promise<{ exitCode: 0 | 2; text: string }> {
@@ -105,7 +105,7 @@ export async function dashboard(request: DashboardRequest): Promise<{ exitCode: 
     if ("exitCode" in prepared) return prepared;
     const { root, config } = prepared;
     const wall = { checks: await request.wall(root), checkedAt: request.now() };
-    const html = build(request, root, config, wall, false);
+    const html = renderDashboard(collect(request, root, config, wall, await request.ci(root, request.now()), false));
     const target = request.out === undefined ? inCommonDir(root, DASHBOARD_FILE) : path.resolve(request.cwd, request.out);
     if (target === null) return { exitCode: 2, text: "suwgate dashboard: no place to write the page: pass --out <path>" };
     writeFileSync(target, html);
@@ -129,6 +129,35 @@ function cachedWall(read: () => Promise<readonly WallCheck[]>, now: () => Date) 
                     pending = null;
                 });
             return await pending;
+        },
+    };
+}
+
+function backgroundCi(read: () => Promise<CiView>, before: string | null, now: () => Date) {
+    let current: CiView = { state: "syncing", syncedTo: before, reason: "" };
+    let finishedAt = 0;
+    let pending = false;
+    return {
+        get: (): CiView => {
+            if (!pending && now().getTime() - finishedAt >= WALL_TTL_MS) {
+                pending = true;
+                read()
+                    .then((view) => {
+                        current = view;
+                    })
+                    .catch((error: unknown) => {
+                        current = {
+                            state: "unavailable",
+                            syncedTo: current.syncedTo,
+                            reason: error instanceof Error ? error.message : String(error),
+                        };
+                    })
+                    .finally(() => {
+                        finishedAt = now().getTime();
+                        pending = false;
+                    });
+            }
+            return current;
         },
     };
 }
@@ -157,8 +186,10 @@ export function liveSources(request: DashboardRequest): LiveSources | { exitCode
     if ("exitCode" in prepared) return prepared;
     const { root } = prepared;
     const wall = cachedWall(() => request.wall(root), request.now);
+    const ci = backgroundCi(() => request.ci(root, request.now()), syncedTo(root), request.now);
     const watched = [
         inCommonDir(root, HISTORY_FILE),
+        inCommonDir(root, CI_HISTORY_FILE),
         inCommonDir(root, GARDEN_FILE),
         path.join(root, CONFIG_FILE),
         path.join(root, ".claude", "settings.json"),
@@ -169,7 +200,7 @@ export function liveSources(request: DashboardRequest): LiveSources | { exitCode
         page: async () => {
             const current = prepare(request);
             if ("exitCode" in current) throw new Error(current.text);
-            return build(request, root, current.config, await wall.get(), true);
+            return renderDashboard(collect(request, root, current.config, await wall.get(), ci.get(), true));
         },
         fingerprint: () =>
             createHash("sha1")
@@ -178,6 +209,7 @@ export function liveSources(request: DashboardRequest): LiveSources | { exitCode
                         ...watched.map((file) => (file === null ? "-" : fileStamp(file))),
                         ...folderStamps(path.join(root, SPECS_FOLDER)),
                         wall.stamp(),
+                        JSON.stringify(ci.get()),
                         request.now().toISOString().slice(0, 10),
                     ].join("\n"),
                 )
