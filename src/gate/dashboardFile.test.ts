@@ -92,6 +92,27 @@ describe("suwgate dashboard", () => {
         expect(html.match(/No runs recorded in the last 30 days\. Commands that record a run: suwgate check/g)).toHaveLength(3);
     });
 
+    it("AC-dashboard-25: makes the page of this machine's runs when GitHub cannot be asked, and asks nothing with --no-ci", () => {
+        const root = repository("no-github");
+        seedHistory(root);
+
+        const asked = readFileSync(suwgate(root, "dashboard").out, "utf8");
+        const notAsked = readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8");
+
+        expect(asked).toContain("this machine · CI not read: ");
+        expect(asked).toContain("feature/seed");
+        expect(notAsked).not.toContain("CI not read");
+        expect(existsSync(path.join(root, ".git", "suwgate-ci-runs.jsonl"))).toBe(false);
+
+        const at = new Date(new Date().getTime() - 7_200_000).toISOString();
+        writeFileSync(
+            path.join(root, ".git", "suwgate-ci-runs.jsonl"),
+            `${JSON.stringify(run({ at, mode: "full", ci: true, branch: "feature/from-ci" }))}\n`,
+        );
+        expect(readFileSync(suwgate(root, "dashboard").out, "utf8")).toContain("feature/from-ci");
+        expect(readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8")).not.toContain("feature/from-ci");
+    });
+
     it("AC-dashboard-11: changes the period of every number with --days and writes where --out says", () => {
         const root = repository("eleven");
         const target = path.join(parent, "elsewhere.html");
@@ -101,6 +122,7 @@ describe("suwgate dashboard", () => {
         expect(result.out).toBe(target);
         expect(readFileSync(target, "utf8")).toContain("last 7 days · this machine");
         expect(suwgate(root, "dashboard", "--days", "0").exitCode).toBe(2);
+        expect(suwgate(root, "dashboard", "--days", "91").err).toContain("from 1 to 90");
     });
 
     it("exits 2 with the configuration problems and writes no file when suwgate.yml is not valid", () => {

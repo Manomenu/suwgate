@@ -37,6 +37,7 @@ function fixture() {
         days: 30,
         out: undefined,
         now: () => clock.now,
+        ci: () => Promise.resolve({ state: "off" as const, syncedTo: null, reason: "" }),
         catalog: fakeCatalog,
         extraFiles: [],
         wall: () => {

@@ -43,6 +43,7 @@ describe("suwgate dashboard --json", () => {
             "days",
             "generated",
             "attention",
+            "ci",
             "wall",
             "runs",
             "stopped",

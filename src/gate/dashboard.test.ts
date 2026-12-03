@@ -115,6 +115,24 @@ describe("collecting the dashboard", () => {
         ]);
     });
 
+    it("AC-dashboard-16: counts a file of a kind criteria.json adds as a test when it names the criterion as a whole word", () => {
+        const data = collected({
+            ...fakeFiles({
+                "docs/visual/spec/demo.html": spec,
+                "criteria.json": JSON.stringify({ kinds: [{ kind: "smoke test (helm)", paths: ["deploy/**/smoke-test.yaml"], how: "x" }] }),
+                "deploy/chart/templates/smoke-test.yaml": `expect ${demo(1)} "the page answers"\nexpect ${demo(2)}0 "another id"`,
+                "deploy/chart/values.yaml": `# ${demo(3)}`,
+            }),
+            criterionIds,
+        });
+
+        expect(data.criteria?.map((criterion) => criterion.tests)).toEqual([
+            [{ file: "deploy/chart/templates/smoke-test.yaml", kind: "smoke test (helm)" }],
+            [],
+            [],
+        ]);
+    });
+
     it("AC-dashboard-16: has no criteria when the repository has no spec", () => {
         expect(collected({ ...fakeFiles({ "src/a.test.ts": "x" }), criterionIds }).criteria).toBeNull();
     });

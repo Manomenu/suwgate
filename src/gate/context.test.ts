@@ -48,6 +48,7 @@ function requestFor(root: string, wall: DashboardRequest["wall"] = () => Promise
         days: 30,
         out: undefined,
         now: () => new Date(),
+        ci: () => Promise.resolve({ state: "off" as const, syncedTo: null, reason: "" }),
         catalog: fakeCatalog,
         extraFiles: [],
         wall,

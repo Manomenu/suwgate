@@ -167,9 +167,9 @@ criterion guarded only below it has no proof a reviewer can see.
 
 ## What the gate caught: suwgate stats
 
-Every run of `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to
+Every run of `suwgate check`, `suwgate ship`, `suwgate step`, the Stop hook and the pre-commit hook appends one line of JSON to
 `suwgate-runs.jsonl` in the git common directory (`git rev-parse --git-common-dir`), so every worktree of the repository shares
-one history and nothing is committed. `suwgate step` does not record, and a write error never changes a run's verdict. A file
+one history and nothing is committed. A run of `suwgate step` is recorded under its own mode `step`: it counts in what broke and where, not in the gate's red share. `suwgate ship` records two runs of the mode `ship`, the quick gate and the e2e tests of the change, so red e2e tests are a red ship. A write error never changes a run's verdict. A file
 above 5 MB loses its oldest half. `suwgate stats [--days <n>] [--json]` (30 days by default) reads it:
 
 ```text
@@ -223,11 +223,18 @@ exceptions with the findings they covered in the latest run, hooks), the accepta
 files that name them, the installed suwagent (read from the plugin's own files) and the last cleaning.
 
 - The file is `suwgate-dashboard.html` in the git common directory, next to `suwgate-runs.jsonl`, so the working tree stays clean;
-  `--out <path>` writes it elsewhere. `--days` (30 by default) sets the period of every number.
+  `--out <path>` writes it elsewhere. `--days` (30 by default, 90 at most) sets the period of every number.
 - It is read-only: the page has no script, no form and no button, asks for nothing outside itself and opens without a server or a
-  network. Generating it is not a gate run: nothing is checked and no line is added to the history. Only `gh` is called, as `suwgate
-doctor` does; when it cannot answer, the wall says not checked with the reason and the command still exits 0.
-- The numbers come from the history of this machine: runs of CI and of other computers are not on the page. The page holds branch names,
+  network. Generating it is not a gate run: nothing is checked and no line is added to the history of this machine. Only `gh` is called, as `suwgate
+doctor` does and to read the runs of CI; when it cannot answer, the wall says not checked with the reason and the command still exits 0.
+- The numbers come from two histories joined into one: the runs of this machine and the runs of CI, where alone the full gate runs.
+  `gate.yml` leaves the record of every run, green or red, as the artifact `gate-history-<attempt>` (kept 90 days; a run that is run again leaves one per attempt). Each call of the dashboard
+  asks GitHub through `gh` only for the artifacts newer than the last one it read (the first call: the last 90 days), and keeps what it
+  read in `suwgate-ci-runs.jsonl` in the git common directory, also for 90 days; a small file beside it holds up to when CI
+  was read. A run of CI carries the branch and commit of its workflow run. The first line of the page says up to when CI was read, or
+  that it was not and why (no `gh`, not logged in, no network); the page is then made of this machine's runs and what was read before.
+  `--no-ci` asks GitHub for no run and counts this machine's runs only. `suwgate stats` and `suwgate context` count the same joined history and never ask GitHub. Runs of
+  other computers are not on the page. The page holds branch names,
   the reasons of exceptions and the repository's name, so think before publishing it on an open host.
 - Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
 
@@ -268,8 +275,9 @@ until interrupted (Ctrl-C), so start it in its own terminal or in the background
 `.claude/settings.json`, the specs or the installed plugin, or a new day) it loads the page again in place. Opened parts stay open and
 the scroll position stays.
 
-- Local only: it listens on 127.0.0.1, answers only GET and only requests addressed to this machine, and writes no file, runs no gate
+- Local only: it listens on 127.0.0.1, answers only GET and only requests addressed to this machine, writes no file but the runs of CI it read, runs no gate
   and records no run. The file written without `--serve` still has no script; only the live page carries a small one.
+- The runs of CI are read in the background at most once per 5 minutes, and the page loads again when new ones arrive.
 - The wall is asked of GitHub at most once per 5 minutes, whatever the number of tabs or loads; the wall part says when it was checked.
 - `--serve` cannot be combined with `--out`.
 

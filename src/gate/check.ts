@@ -32,6 +32,7 @@ export interface StepOptions {
     args: readonly string[];
     verbose: boolean;
     runFolder?: string;
+    recordedAs?: RunMode;
     env: NodeJS.ProcessEnv;
     catalog: Catalog;
 }
@@ -229,5 +230,6 @@ export async function step(options: StepOptions): Promise<CheckResult> {
         catalog: options.catalog,
         target: { id: options.id, only: options.only, args: options.args },
         ...(options.runFolder === undefined ? {} : { runFolder: options.runFolder }),
+        ...(options.recordedAs === undefined ? {} : { recorded: { mode: options.recordedAs, source: "cli" as const } }),
     });
 }

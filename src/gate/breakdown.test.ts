@@ -23,6 +23,7 @@ describe("the breakdown of the run history", () => {
             kind: "guard",
             id: "repository-layout",
             runs: 3,
+            ci: 0,
             last: "2026-12-01T10:00:00.000Z",
             branches: ["feature/x", "feature/z"],
         });
@@ -44,6 +45,7 @@ describe("the breakdown of the run history", () => {
         expect(found.find((branch) => branch.branch === "feature/y")).toEqual({
             branch: "feature/y",
             runs: 1,
+            ci: 0,
             red: 1,
             lastRed: { at: "2026-12-02T09:00:00.000Z", cause: "unit-tests" },
         });
@@ -62,6 +64,13 @@ describe("the breakdown of the run history", () => {
         expect(found.overBudget).toMatchObject({ now: 1, before: 0 });
         expect(found.redShare.buckets).toHaveLength(6);
         expect(found.redShare.buckets.at(-1)).toBe(67);
+    });
+
+    it("AC-dashboard-26: leaves the runs of single steps out of the gate's red share", () => {
+        const withSteps = [...history, run({ at: "2026-12-02T09:30:00.000Z", mode: "step", verdict: "red" })];
+
+        expect(trends(withSteps, 30, NOW).redShare.now).toBe(trends(history, 30, NOW).redShare.now);
+        expect(stoppers(withSteps, 30, NOW).length).toBe(stoppers(history, 30, NOW).length);
     });
 
     it("has no value for a period before the first run", () => {

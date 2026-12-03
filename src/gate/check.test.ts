@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { check, step } from "./check.ts";
+import { readRuns } from "./history.ts";
 import type { Catalog } from "./config.ts";
 import type { Guard, Step } from "./contract.ts";
 
@@ -246,6 +247,24 @@ describe("suwgate step", () => {
             "  full-test  the whole suite",
             "  e2e        browser tests [-- args: playwright test]",
             "  lint       lint [skipped in suwgate.yml: no sources yet]",
+        ]);
+    });
+
+    it("AC-dashboard-26: records a run of one step under its own mode, and the e2e tests of ship as a ship run, red when they fail", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "" });
+        const failing: Catalog = {
+            ...toolCatalog,
+            stepsFor: () => [{ id: "e2e", title: "browser tests", run: "exit 1", args: "playwright test" }],
+        };
+        const base = { cwd: root, id: "e2e", only: false, args: [], verbose: false, env: { PATH: process.env["PATH"] } };
+
+        await step({ ...base, catalog: toolCatalog });
+        await step({ ...base, recordedAs: "step", catalog: toolCatalog });
+        await step({ ...base, recordedAs: "ship", catalog: failing });
+
+        expect(readRuns(root).map((run) => [run.mode, run.verdict, run.steps.at(-1)?.id])).toEqual([
+            ["step", "green", "e2e"],
+            ["ship", "red", "e2e"],
         ]);
     });
 

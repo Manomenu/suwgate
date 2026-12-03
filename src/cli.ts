@@ -11,7 +11,8 @@ import { dev, realEnvironment } from "./dev/index.ts";
 import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
-import { branchOf, inCommonDir, readRuns, type RunMode, type RunSource } from "./gate/history.ts";
+import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
+import { branchOf, inCommonDir, type RunMode, type RunSource } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson, GARDEN_FILE, liveSources } from "./gate/dashboardFile.ts";
 import { startDashboardServer } from "./gate/dashboardServer.ts";
@@ -32,7 +33,7 @@ import { prePush } from "./session/prePush.ts";
 import { ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -54,7 +55,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            branch, then records the tree (the pre-push and guard-pr hooks let a push of it through)
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
-                           directory (every run of check, ship, the Stop and pre-commit hooks appends a line there; step does not)
+                           directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
                            --days <n> the period (30 by default), --json the same numbers as one JSON object
   suwgate doctor           is the wall up: reads the rules and the branch protection of the main branch through gh and fails
                            when it needs no pull request, requires no status check or not the gate's, allows force pushes or
@@ -67,15 +68,18 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            the wall (as suwgate doctor reads it), runs, what broke and on which branch, what the repository has,
                            which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
                            suwgate-dashboard.html in the git common directory (--out <path> elsewhere), the path is printed;
-                           --days <n> the period (30 by default); never runs the gate and never records a run; exit 2 on a bad suwgate.yml
+                           --days <n> the period (30 by default, 90 at most); never runs the gate and never records a run; exit 2 on a
+                           bad suwgate.yml; the runs are this machine's and CI's: each call asks GitHub (gh) only for the gate-history
+                           artifacts newer than the last one it read, keeps them 90 days in the git common directory and says in the
+                           page's first line up to when CI was read, or why it was not; --no-ci reads this machine only
   suwgate dashboard --json
-                           the data of the page as one JSON object on stdout (schemaVersion, attention, wall, runs, stopped,
+                           the data of the page as one JSON object on stdout (schemaVersion, attention, ci, wall, runs, stopped,
                            branches, steps, guards, exceptions, hooks, quietGuards, criteria, plugin, garden, about), no file
   suwgate dashboard --serve [--port <n>]
                            the same page live, at http://127.0.0.1:<port>/ (4780, else the next free port), for a browser tab kept
                            open beside the work: it follows new runs, cleaning traces and changes of suwgate.yml within seconds and
-                           keeps the opened parts open; answers only this machine, asks GitHub for the wall at most every 5 minutes,
-                           writes nothing; runs until interrupted, so start it in the background  suwgate garden-ran <kind>=<count> ...
+                           keeps the opened parts open; answers only this machine, asks GitHub for the wall and for new runs of CI at
+                           most every 5 minutes, writes only the runs of CI it read; runs until interrupted, so start it in the background  suwgate garden-ran <kind>=<count> ...
                            records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
                            git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
@@ -194,6 +198,7 @@ async function runStep(argv: readonly string[]): Promise<number> {
         cwd: process.cwd(),
         id: positionals[0],
         only: values.only === true,
+        recordedAs: "step",
         args,
         verbose: values.verbose === true,
         env: process.env,
@@ -222,6 +227,7 @@ async function main(argv: readonly string[]): Promise<number> {
             version: { type: "boolean" },
             days: { type: "string" },
             json: { type: "boolean" },
+            "no-ci": { type: "boolean" },
             out: { type: "string" },
             serve: { type: "boolean" },
             port: { type: "string" },
@@ -253,6 +259,7 @@ async function main(argv: readonly string[]): Promise<number> {
                 catalog,
                 extraFiles: [],
                 wall: () => Promise.resolve([]),
+                ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
                 criterionIds,
                 plugin: () => null,
                 garden: () => null,
@@ -265,8 +272,10 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "dashboard" && hook === undefined) {
         const days = values.days === undefined ? 30 : Number(values.days);
-        if (!Number.isInteger(days) || days < 1) {
-            console.error(`suwgate dashboard: --days takes a whole number of days, not '${values.days}': pass e.g. --days 30`);
+        if (!Number.isInteger(days) || days < 1 || days > RETENTION_DAYS) {
+            console.error(
+                `suwgate dashboard: --days takes a whole number of days from 1 to ${RETENTION_DAYS}, not '${values.days}': pass e.g. --days 30`,
+            );
             return 2;
         }
         const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
@@ -293,6 +302,8 @@ async function main(argv: readonly string[]): Promise<number> {
             catalog,
             extraFiles: [path.join(configDir, "plugins", "installed_plugins.json")],
             wall: async (root: string) => (await runDoctor(root)).checks,
+            ci: (root: string, now: Date): Promise<CiView> =>
+                values["no-ci"] === true ? Promise.resolve({ state: "off", syncedTo: null, reason: "" }) : syncCi(root, now),
             criterionIds,
             plugin: (root: string) => findSuwagent(configDir, root, pluginFiles),
             garden: lastGarden,
@@ -349,7 +360,7 @@ async function main(argv: readonly string[]): Promise<number> {
             console.error(`suwgate stats: ${process.cwd()} is not inside a git repository: run it in a checkout`);
             return 2;
         }
-        const stats = summarize(readRuns(root), days, new Date());
+        const stats = summarize(allRuns(root), days, new Date());
         console.log(values.json === true ? JSON.stringify(stats) : formatStats(stats));
         return 0;
     }
@@ -377,7 +388,8 @@ async function main(argv: readonly string[]): Promise<number> {
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
             quickCheck: () => runCheck(root, true, false, { mode: "ship" }),
-            e2e: (files) => step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, env: process.env, catalog }),
+            e2e: (files) =>
+                step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, recordedAs: "ship", env: process.env, catalog }),
         });
         (verdict.exitCode === 0 ? console.log : console.error)(verdict.message);
         return verdict.exitCode;
