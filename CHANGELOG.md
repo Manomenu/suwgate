@@ -1,5 +1,15 @@
 # @maniumek/suwgate
 
+## 0.20.0
+
+### Minor Changes
+
+- The dashboard's "need you" list names the tests that failed, not the step they belong to.
+
+  - A red step of a test tool (vitest, playwright, xunit) records the names of its failed tests in the run history, at most 20, read from the tool's own report. Runs of CI carry them too.
+  - The list shows up to five failed tests of a step by name, with the step and the branches still red beside each, and the rest as a count. A step with no tests of its own (lint, format, typecheck) and a guard are named as before.
+  - `dashboard --json` has `stopped[].tests`, the failed tests of the newest red run.
+
 ## 0.19.0
 
 ### Minor Changes

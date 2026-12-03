@@ -21,7 +21,7 @@ import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
 import { criterionIds } from "./profiles/criteriaRan.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
-import { discoverApiIn, dotnetGuards, holdoutStep, stepsFor, verdict } from "./profiles/index.ts";
+import { discoverApiIn, dotnetGuards, failedTests, holdoutStep, stepsFor, verdict } from "./profiles/index.ts";
 import { readTimes, reportLocation } from "./profiles/reports.ts";
 import { doctor, type DoctorVerdict } from "./session/doctor.ts";
 import { lastGarden, parseFound, recordGarden } from "./session/gardenRecord.ts";
@@ -98,7 +98,7 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 const DEFAULT_PORT = 4780;
 const PORT_FALLBACKS = 20;
 
-const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep };
+const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests };
 
 function version(): string {
     const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };

@@ -258,6 +258,25 @@ describe("the gate as ship runs it", () => {
         expect(result.text).toMatch(/FAIL\s+\d+s\s+the whole suite/);
     });
 
+    it("records the names of the tests that failed in a red step, as the catalog reads them from the run folder", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        const asked: string[] = [];
+        const naming: Catalog = {
+            ...redSuite,
+            failedTests: (_run, step) => {
+                asked.push(step);
+                return step === "full-test" ? ["notes > trims"] : [];
+            },
+        };
+
+        await check({ cwd: root, quick: false, verbose: false, env: { PATH: process.env["PATH"] }, catalog: naming, mode: "full" });
+
+        const recorded = readRuns(root).at(-1);
+        expect(asked).toEqual(["full-test"]);
+        expect(recorded?.steps.find((step) => step.id === "full-test")).toMatchObject({ verdict: "fail", failed: ["notes > trims"] });
+        expect(recorded?.steps.find((step) => step.id === "lint")).not.toHaveProperty("failed");
+    });
+
     it("leaves out the steps it is told to, and runs the rest of the full gate", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
 

@@ -27,6 +27,7 @@ describe("the breakdown of the run history", () => {
             last: "2026-12-01T10:00:00.000Z",
             branches: ["feature/x", "feature/z"],
             open: ["feature/x", "feature/z"],
+            tests: [],
         });
     });
 

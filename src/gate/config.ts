@@ -87,6 +87,7 @@ export interface Catalog {
     dotnetGuards: readonly DotnetGuard[];
     stepsFor(profiles: readonly Profile[]): readonly Step[];
     holdoutStep?(holdout: Holdout): Step;
+    failedTests?(run: string, step: string): string[];
 }
 
 export type Loaded = { config: Config } | { problems: string[] };

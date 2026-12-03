@@ -177,6 +177,49 @@ export function readRun(format: ReportFormat, location: string): TestRun | null 
     return format === "vitest" ? vitestRun(report) : playwrightRun(report);
 }
 
+const FAILED_SHOWN = 20;
+const NAME_LENGTH = 200;
+
+function vitestFailed(report: VitestReport): string[] {
+    return (report.testResults ?? [])
+        .flatMap((file) => file.assertionResults ?? [])
+        .filter((assertion) => assertion.status === "failed")
+        .map((assertion) => assertion.fullName ?? "");
+}
+
+function playwrightFailed(report: PlaywrightReport): string[] {
+    return (report.suites ?? [])
+        .flatMap((suite) => specsOf(suite, []))
+        .filter((spec) => spec.statuses.some((status) => status === "unexpected"))
+        .map((spec) => spec.title);
+}
+
+function xunitFailed(xml: string): string[] {
+    return Array.from(xml.matchAll(XUNIT_TEST), (tag) => tag[1] ?? "")
+        .filter((attributes) => /\bresult="Fail"/.test(attributes))
+        .map((attributes) => unescaped(/\bname="([^"]*)"/.exec(attributes)?.[1] ?? ""));
+}
+
+function parsed(file: string): object {
+    if (!existsSync(file)) return {};
+    try {
+        return (JSON.parse(readFileSync(file, "utf8")) as object | null) ?? {};
+    } catch {
+        return {};
+    }
+}
+
+export function failedTests(run: string, step: string): string[] {
+    return [
+        ...vitestFailed(parsed(reportLocation(run, step, "vitest"))),
+        ...playwrightFailed(parsed(reportLocation(run, step, "playwright"))),
+        ...files(reportLocation(run, step, "xunit"), ".xml").flatMap((report) => xunitFailed(readFileSync(report, "utf8"))),
+    ]
+        .filter((name) => name !== "")
+        .slice(0, FAILED_SHOWN)
+        .map((name) => name.slice(0, NAME_LENGTH));
+}
+
 export function readTimes(format: ReportFormat, location: string): TestTime[] | null {
     if (format === "xunit") {
         const reports = files(location, ".xml");

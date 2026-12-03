@@ -13,6 +13,7 @@ export interface Stopper {
     last: string;
     branches: string[];
     open: string[];
+    tests: string[];
 }
 
 export interface BranchSummary {
@@ -86,7 +87,8 @@ export function stoppers(history: readonly RunRecord[], days: number, now: Date)
             const key = `${kind}:${id}`;
             const own = found.get(key);
             if (own === undefined) {
-                found.set(key, { kind, id, runs: 1, ci: run.ci ? 1 : 0, last: run.at, branches: [run.branch], open: [] });
+                const tests = kind === "step" ? (run.steps.find((step) => step.id === id)?.failed ?? []) : [];
+                found.set(key, { kind, id, runs: 1, ci: run.ci ? 1 : 0, last: run.at, branches: [run.branch], open: [], tests });
             } else {
                 own.runs += 1;
                 if (run.ci) own.ci += 1;
