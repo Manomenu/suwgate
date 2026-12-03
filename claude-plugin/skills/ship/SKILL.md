@@ -2,7 +2,7 @@
 name: ship
 description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. It simplifies the change, runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, has a separate subagent simplify and review the diff when the size of the change calls for it, and writes the PR proof page with before/after recordings (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
 when_to_use: The change is built and committed on its feature branch; or a push or `gh pr create` was refused for a missing ship record; or the user says "ship", "shipuj", "wypchnij", "zrób PR".
-argument-hint: "[the owner's own words about this ship, e.g. without review, bez upraszczania; empty: the current branch, the size rule decides]"
+argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, bez upraszczania; empty: the current branch, the size rule decides]"
 context: fork
 agent: suwgate:shipper
 ---
@@ -16,6 +16,23 @@ never watches it: not the tests, not CI.
 You run in a fork: you do not see the conversation. Everything comes from the repository:
 the branch, its diff against `master`, the living specs in `docs/visual/spec/`, the
 snapshots of the `visual` step, `AGENTS.md`.
+
+## Where the change is, settled before anything else
+
+A fork starts in the folder the session started in, which is not always where the change is: the
+caller may have worked in a worktree or in another repository. Settle the folder first, and never
+ship from a folder you did not check:
+
+1. When the arguments begin with an absolute path of a folder that exists, that is the repository:
+   work there. Start every command with `cd <that path> &&` (or `git -C`), hand the same path to
+   every agent and skill you start, and treat the rest of the arguments as the owner's words.
+2. Otherwise the current folder is the repository.
+3. Check it, in that folder: `git rev-parse --show-toplevel` answers, `suwgate.yml` is at that root,
+   and the current branch is not `master` and has commits `master` lacks
+   (`git rev-list --count master..HEAD`). When any of these fails, stop and change nothing. Say in
+   one message which folder you looked at and what it lacked, and that ship takes the path of the
+   repository or worktree as its first argument. Doing nothing in the wrong folder and reporting a
+   ship is the failure this section exists for.
 
 ## Size of the change, computed first
 

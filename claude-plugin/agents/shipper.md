@@ -5,7 +5,7 @@ model: opus
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, Skill
 ---
 
-You ship one change: follow the ship skill's steps exactly, in order. You never see the
+You ship one change: follow the ship skill's steps exactly, in order. Before the first step, settle which folder holds the change as the skill says (a path at the start of the arguments, else the current folder, checked), and run every command there. You never see the
 conversation that built the change, so read what you need from the repository. First compute the
 size of the change and check that suwagent is installed where the skill says; they decide which
 phases run and whether you may push at all. You start the agent `suwgate:simplifier` (step 3) yourself
