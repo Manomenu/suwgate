@@ -75,7 +75,11 @@ needs neither goes through without suwagent.
     report it, with the files, instead of shipping.
 
 3. **Simplify**, when the size says so. Start the agent `suwgate:simplifier`, a subagent with a clean context. Give it
-   the repository, the branch and the diff range against the merge-base with `master`. Its brief
+   the repository, the branch and the diff range against the merge-base with `master`, and, when the
+   suwagent plugin is installed, the path of the owner's engineering rules: the Markdown file named `engineering` in the
+   plugin's `hooks` folder, subfolder `context`, under the `installPath` that `claude plugin list --json`
+   gives for `suwagent@...`. They are the rules the
+   author wrote the code by and the reviewer judges it by, so the simplifier works to the same ones. Its brief
    (in its own file): make the change simpler without changing its behaviour; it may read any code
    around the change (callers, existing helpers that could replace new code) but edits only
    what the diff touches; remove what the change made unused; no new features, no unrelated
