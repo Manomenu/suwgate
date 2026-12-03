@@ -127,13 +127,15 @@ describe("the suwgate plugin", () => {
         const upload = /- name: Keep the record of this run[\s\S]*?(?=\n {6}- name:)/.exec(workflow)?.[0] ?? "";
         const copy = /- name: Copy the record of this run[\s\S]*?(?=\n {6}- name:)/.exec(workflow)?.[0] ?? "";
 
-        expect(upload).toContain(`name: ${CI_ARTIFACT}`);
+        expect(upload).toContain(`name: ${CI_ARTIFACT}-\${{ github.run_attempt }}`);
         expect(upload).toContain(`/${CI_ARTIFACT}/${CI_ARTIFACT_FILE}`);
         expect(upload).toContain(`retention-days: ${RETENTION_DAYS}`);
         expect(upload).toContain("if: always()");
         expect(copy).toContain("if: always()");
         expect(copy).toContain(HISTORY_FILE);
-        expect(workflow.indexOf("Start the record of this run empty")).toBeLessThan(workflow.indexOf("- name: The gate"));
+        const gateJob = workflow.slice(workflow.indexOf("\n  gate:"));
+        const steps = [...gateJob.matchAll(/\n {6}- name: (.*)/g)].map((match) => match[1] ?? "");
+        expect(steps[steps.findIndex((step) => step.startsWith("actions/checkout")) + 1]).toContain("Start the record of this run empty");
     });
 
     it("has a ship skill that names the artifact and the status context the gate workflow really uses", () => {

@@ -92,11 +92,48 @@ export function readRuns(root: string): RunRecord[] {
     return parseRuns(text);
 }
 
+const MODES: readonly string[] = ["quick", "full", "ship"];
+const STEP_VERDICTS: readonly string[] = ["pass", "fail", "skip"];
+
+function counts(value: unknown): boolean {
+    return typeof value === "object" && value !== null && Object.values(value).every((count) => typeof count === "number");
+}
+
+function isStep(value: unknown): boolean {
+    const step = value as { id?: unknown; verdict?: unknown; seconds?: unknown } | null;
+    return (
+        typeof step?.id === "string" &&
+        typeof step.verdict === "string" &&
+        STEP_VERDICTS.includes(step.verdict) &&
+        typeof step.seconds === "number"
+    );
+}
+
+function isRun(value: unknown): value is RunRecord {
+    if (typeof value !== "object" || value === null) return false;
+    const run = value as Partial<Record<keyof RunRecord, unknown>>;
+    return (
+        typeof run.at === "string" &&
+        !Number.isNaN(Date.parse(run.at)) &&
+        typeof run.mode === "string" &&
+        MODES.includes(run.mode) &&
+        typeof run.branch === "string" &&
+        (run.verdict === "green" || run.verdict === "red") &&
+        typeof run.seconds === "number" &&
+        Array.isArray(run.steps) &&
+        run.steps.every(isStep) &&
+        Array.isArray(run.ran) &&
+        run.ran.every((id: unknown) => typeof id === "string") &&
+        counts(run.guards) &&
+        counts(run.excepted)
+    );
+}
+
 export function parseRuns(text: string): RunRecord[] {
     return text.split("\n").flatMap((line) => {
         try {
             const parsed: unknown = JSON.parse(line);
-            return typeof parsed === "object" && parsed !== null && "at" in parsed ? [parsed as RunRecord] : [];
+            return isRun(parsed) ? [parsed] : [];
         } catch {
             return [];
         }

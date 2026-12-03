@@ -1,4 +1,14 @@
-import { branches, runsInPeriod, runsPerDay, stoppers, trends, type BranchSummary, type DayCount, type Stopper, type Trends } from "./breakdown.ts";
+import {
+    branches,
+    runsInPeriod,
+    runsPerDay,
+    stoppers,
+    trends,
+    type BranchSummary,
+    type DayCount,
+    type Stopper,
+    type Trends,
+} from "./breakdown.ts";
 import { takesGuard, type Catalog, type Config } from "./config.ts";
 import type { CiView } from "./ciHistory.ts";
 import type { RunRecord } from "./history.ts";

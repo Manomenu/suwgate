@@ -7,7 +7,7 @@ import { CONFIG_FILE, loadConfig, type Catalog, type Config } from "./config.ts"
 import { collectDashboard, type DashboardData, type GardenView, type PluginView, type WallCheck } from "./dashboard.ts";
 import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
-import { HISTORY_FILE, inCommonDir } from "./history.ts";
+import { HISTORY_FILE, inCommonDir, readRuns } from "./history.ts";
 import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
@@ -76,7 +76,7 @@ function collect(request: DashboardRequest, root: string, config: Config, wall: 
         name: repositoryName(root),
         days: request.days,
         now: request.now(),
-        runs: allRuns(root),
+        runs: ci.state === "off" ? readRuns(root) : allRuns(root),
         ci,
         config,
         catalog: request.catalog,

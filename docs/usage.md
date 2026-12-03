@@ -228,12 +228,12 @@ files that name them, the installed suwagent (read from the plugin's own files) 
   network. Generating it is not a gate run: nothing is checked and no line is added to the history of this machine. Only `gh` is called, as `suwgate
 doctor` does and to read the runs of CI; when it cannot answer, the wall says not checked with the reason and the command still exits 0.
 - The numbers come from two histories joined into one: the runs of this machine and the runs of CI, where alone the full gate runs.
-  `gate.yml` leaves the record of every run, green or red, as the artifact `gate-history` (kept 90 days). Each call of the dashboard
+  `gate.yml` leaves the record of every run, green or red, as the artifact `gate-history-<attempt>` (kept 90 days; a run that is run again leaves one per attempt). Each call of the dashboard
   asks GitHub through `gh` only for the artifacts newer than the last one it read (the first call: the last 90 days), and keeps what it
   read in `suwgate-ci-runs.jsonl` in the git common directory, also for 90 days; a small file beside it holds up to when CI
   was read. A run of CI carries the branch and commit of its workflow run. The first line of the page says up to when CI was read, or
   that it was not and why (no `gh`, not logged in, no network); the page is then made of this machine's runs and what was read before.
-  `--no-ci` asks GitHub for no run. `suwgate stats` and `suwgate context` count the same joined history and never ask GitHub. Runs of
+  `--no-ci` asks GitHub for no run and counts this machine's runs only. `suwgate stats` and `suwgate context` count the same joined history and never ask GitHub. Runs of
   other computers are not on the page. The page holds branch names,
   the reasons of exceptions and the repository's name, so think before publishing it on an open host.
 - Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).

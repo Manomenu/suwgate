@@ -103,6 +103,14 @@ describe("suwgate dashboard", () => {
         expect(asked).toContain("feature/seed");
         expect(notAsked).not.toContain("CI not read");
         expect(existsSync(path.join(root, ".git", "suwgate-ci-runs.jsonl"))).toBe(false);
+
+        const at = new Date(new Date().getTime() - 7_200_000).toISOString();
+        writeFileSync(
+            path.join(root, ".git", "suwgate-ci-runs.jsonl"),
+            `${JSON.stringify(run({ at, mode: "full", ci: true, branch: "feature/from-ci" }))}\n`,
+        );
+        expect(readFileSync(suwgate(root, "dashboard").out, "utf8")).toContain("feature/from-ci");
+        expect(readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8")).not.toContain("feature/from-ci");
     });
 
     it("AC-dashboard-11: changes the period of every number with --days and writes where --out says", () => {

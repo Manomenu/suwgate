@@ -6,8 +6,8 @@
 
 - The dashboard shows the runs of CI beside the runs of this machine.
 
-  - `gate.yml` keeps the record of every run of the gate, green or red, as the artifact `gate-history` for 90 days. A repository gets it by pointing its workflow at this version of `gate.yml`.
-  - `suwgate dashboard` (the file, `--serve` and `--json`) asks GitHub through `gh` only for the artifacts newer than the last one it read (the first time: the last 90 days) and keeps them 90 days in `suwgate-ci-runs.jsonl` in the git common directory. Each run of CI carries the branch, the commit and the address of its workflow run. The first line of the page says up to when CI was read, or why it was not; `--no-ci` reads this machine only. The live page reads CI in the background at most every 5 minutes.
+  - `gate.yml` keeps the record of every run of the gate, green or red, as the artifact `gate-history-<attempt>` for 90 days. A repository gets it by pointing its workflow at this version of `gate.yml`.
+  - `suwgate dashboard` (the file, `--serve` and `--json`) asks GitHub through `gh` only for the artifacts newer than the last one it read (the first time: the last 90 days) and keeps them 90 days in `suwgate-ci-runs.jsonl` in the git common directory. Each run of CI carries the branch, the commit and the address of its workflow run. The first line of the page says up to when CI was read, or why it was not; `--no-ci` reads this machine only. A line of an artifact that is not a run record is dropped. The live page reads CI in the background at most every 5 minutes.
   - Runs, Broken and Branches count both kinds of run, so the full gate has its own row; every row of Broken and Branches says how many of its runs came from CI. `suwgate stats` and `suwgate context` count the same joined history without asking GitHub.
   - `--days` takes at most 90. `dashboard --json` has the new field `ci` (`state`, `syncedTo`, `reason`, `runs`), and `stopped[]` and `branches[]` have `ci`.
 
