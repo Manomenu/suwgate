@@ -105,7 +105,7 @@ describe("the names of the tests that failed", () => {
                         title: "a.e2e.ts",
                         file: "a.e2e.ts",
                         specs: [
-                            { title: "AC-notes-1: saves a note", tests: [{ status: "unexpected" }] },
+                            { title: "notes: saves a note", tests: [{ status: "unexpected" }] },
                             { title: "lists notes", tests: [{ status: "expected" }] },
                             { title: "retried and passed", tests: [{ status: "flaky" }] },
                         ],
@@ -131,7 +131,7 @@ describe("the names of the tests that failed", () => {
         writeFileSync(path.join(run, "broken", "vitest.json"), "{ not json");
 
         expect(failedTests(run, "dotnet-test")).toEqual(["Notes.Wait"]);
-        expect(failedTests(run, "e2e")).toEqual(["AC-notes-1: saves a note"]);
+        expect(failedTests(run, "e2e")).toEqual(["notes: saves a note"]);
         expect(failedTests(run, "unit-tests")).toEqual(["notes > trims"]);
         expect(failedTests(run, "broken")).toEqual([]);
         expect(failedTests(run, "lint")).toEqual([]);
