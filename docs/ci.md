@@ -128,8 +128,10 @@ The caller's gate job must grant what these jobs use, or the workflow does not s
 ## Proof media: recordings of the e2e tests
 
 In CI the e2e preset records a video and a screenshot of every test (locally only a screenshot of a failed one). When the gate
-passes, `gate.yml` keeps the Playwright output folder, `e2e/test-results` of `working-directory`, as the artifact `proof-media` for
-14 days; a repository without e2e tests keeps nothing, and the consumer test keeps none. A pull request's proof takes "before" from
+passes, `gate.yml` keeps the Playwright output folder as the artifact `proof-media` for
+14 days. It looks in two places: `e2e/test-results` of `working-directory`, where Playwright writes beside its config, and
+`.artifacts/e2e/test-results` in the repository root, where the applications' own config sends it (`outputDir`). A repository
+without e2e tests keeps nothing, and the consumer test keeps none. A pull request's proof takes "before" from
 the run that stamped master's tree (the `ci/tree` status, see below) and "after" from the pull request's own run.
 
 ## Superseded pull request runs are cancelled
