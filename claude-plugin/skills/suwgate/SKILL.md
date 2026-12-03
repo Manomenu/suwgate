@@ -8,7 +8,7 @@ when_to_use: A repository has suwgate.yml and you run its gate, read a red step,
 
 suwgate is the one quality gate of a repository: `suwgate.yml` names the profiles (web, library, dotnet, database), and `suwgate check` runs their steps (typecheck, lint, tests, and so on) plus the repository guards, which keep rules about the files true. Hooks run the quick gate after every agent turn and before every commit, and refuse a push or a pull request without a ship record. Every run is recorded in the history of this machine, which `suwgate stats` and `suwgate dashboard` read.
 
-Describes suwgate 0.20.0.
+Describes suwgate 0.21.0.
 
 ## Find the binary
 
@@ -32,6 +32,7 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 - `suwgate agents-shared` writes `AGENTS.shared.md`, the shared rules, as this suwgate ships it. Run it after upgrading suwgate when the `agents-shared` guard is red.
 - `suwgate verdict tests|holdout|guards|tsconfig|eslint` is what the steps call after their tool. Not for you.
 - `suwgate --help` and `suwgate --version`.
+- `suwgate` on the path of the machine (installed once with `npm install --global`) hands over to the version the repository pins, so type `suwgate <command>` in any folder of the repository; without the global command the binary is under `node_modules` of the folder whose `package.json` declares it.
 
 ## Besides the gate
 
@@ -67,4 +68,4 @@ The plugin has one hook, at session start, which only prints `suwgate context`: 
 
 ## When a command does not exist
 
-Check `suwgate --version`. This plugin describes 0.20.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.
+Check `suwgate --version`. This plugin describes 0.21.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.

@@ -19,6 +19,17 @@ pnpm add -D --save-exact @maniumek/suwgate
 pnpm installs a version only once it is a day old (`minimumReleaseAge`). To take a new suwgate the day it is published, exclude the
 package by name in `pnpm-workspace.yaml`: `minimumReleaseAgeExclude: ["@maniumek/suwgate"]`.
 
+Once per machine, so that `suwgate` is a command in every repository:
+
+```sh
+npm install --global @maniumek/suwgate
+```
+
+The command on the machine is only a way in: started in a repository, it hands over to the version that repository pins, which is
+the one CI runs, so the verdict is the same in both places. A repository that pins a version and has not installed it gets a
+refusal with the folder to run `pnpm install` in, never a verdict from another version. Hooks keep calling the repository's own
+binary by its path, so they work on a machine without the global command.
+
 ## Quick start
 
 ```sh
@@ -252,7 +263,7 @@ The plugin has two agents, each with its own clean context. `/suwgate:ship` star
 | `suwgate:shipper`    | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, and starts the simplifier and the suwagent skills |
 | `suwgate:simplifier` | shell, files                   | makes the change simpler without changing its behaviour; commits it, never pushes                               |
 
-The plugin describes suwgate 0.20.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, and the skills say so instead of working around it.
+The plugin describes suwgate 0.21.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, and the skills say so instead of working around it.
 
 ## Configuration
 
