@@ -122,6 +122,15 @@ describe("the suwgate plugin", () => {
         expect(skill("ship")).not.toContain("suwgate:reviewer");
     });
 
+    it("the gate workflow keeps the recordings from where Playwright writes by default and from where the applications send them", () => {
+        const workflow = read(".github", "workflows", "gate.yml");
+        const upload = /- name: Keep the recordings of the e2e tests[\s\S]*?(?=\n {2}\w|\n {6}- name:)/.exec(workflow)?.[0] ?? "";
+
+        expect(upload).toContain("name: proof-media");
+        expect(upload).toContain("${{ inputs.working-directory }}/e2e/test-results");
+        expect(upload).toMatch(/\n\s+\.artifacts\/e2e\/test-results\n/);
+    });
+
     it("AC-dashboard-22: the gate workflow keeps the record of every run, green or red, as the artifact the dashboard reads, for 90 days", () => {
         const workflow = read(".github", "workflows", "gate.yml");
         const upload = /- name: Keep the record of this run[\s\S]*?(?=\n {6}- name:)/.exec(workflow)?.[0] ?? "";

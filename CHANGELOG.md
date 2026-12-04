@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.21.1
+
+### Patch Changes
+
+- `gate.yml` keeps the recordings of the e2e tests (`proof-media`) from `.artifacts/e2e/test-results` in the repository root too, where the applications' Playwright config sends them. It looked only in `e2e/test-results` beside the config, so no run of an application kept its recordings. A repository gets the fix by pointing its workflow at this version of `gate.yml`.
+
 ## 0.21.0
 
 ### Minor Changes
