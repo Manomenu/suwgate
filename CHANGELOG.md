@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.21.3
+
+### Patch Changes
+
+- The ship skill no longer stops before its pull request: when the simplifier runs in the background, the ship waits in the foreground for the result file the simplifier leaves, instead of ending its turn and never being resumed.
+
 ## 0.21.2
 
 ### Patch Changes
