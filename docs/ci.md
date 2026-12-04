@@ -206,6 +206,9 @@ task may run; `renovate/default.json` is the shared preset every repository gets
   The `holds` job of the same workflow runs `ci/renovate-holds.sh --update` and, when that package moved its range, opens a pull
   request with the new hold; a later run merges it once its checks pass. Nobody has to remember a hold. The gate's
   `renovate-holds` step refuses a hold that `holds.json` does not list, so none is added without what lifts it.
+- corepack, which Node no longer ships, is pinned by hand in each web image (`RUN npm install -g corepack@<version> && ...` in a
+  `Dockerfile`), where no manager of Renovate sees it: a regex manager of the preset (`customManagers`) reads that version and
+  bumps it from npm with the other updates.
 - The .NET platform stays on its major (`Microsoft.AspNetCore.*`, `Microsoft.Extensions.*`, Entity Framework, `System.*`, the SDK
   in `global.json` and the .NET images): a new major of .NET is a migration of every project's target framework, decided by a
   person, not a bump; its packages of the next major do not even restore on the current one, which would fail the whole pull request.

@@ -10,6 +10,15 @@
     "vulnerabilityAlerts": {
         "enabled": true
     },
+    "customManagers": [
+        {
+            "customType": "regex",
+            "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+            "matchStrings": ["npm install -g corepack@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+            "depNameTemplate": "corepack",
+            "datasourceTemplate": "npm"
+        }
+    ],
     "packageRules": [
         {
             "matchPackageNames": ["*"],

@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.21.2
+
+### Patch Changes
+
+- The Renovate preset bumps corepack where a web image pins it by hand (`RUN npm install -g corepack@<version>` in a `Dockerfile`): a regex manager reads the version and Renovate moves it from npm in the pull request of the minor and patch updates. A repository needs to do nothing: it gets the preset from suwgate's master at the next Renovate run.
+
 ## 0.21.1
 
 ### Patch Changes
