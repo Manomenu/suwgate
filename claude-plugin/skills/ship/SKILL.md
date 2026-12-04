@@ -101,6 +101,12 @@ needs neither goes through without suwagent.
    around the change (callers, existing helpers that could replace new code) but edits only
    what the diff touches; remove what the change made unused; no new features, no unrelated
    refactors. It commits its result as its own commit when it changed something, and never pushes.
+   Also give it a result file, `<git dir>/suwgate-simplify-result` (`git rev-parse --absolute-git-dir` gives the
+   folder; delete an old file first): the simplifier writes its lines there as its last act. When starting it
+   returns those lines, go on. When it returns only that the agent runs in the background, do not end your turn:
+   a ship that ends its turn is over, and nobody resumes it. Wait in the foreground instead, with
+   `until [ -f "<result file>" ]; do sleep 15; done` in Bash (a long timeout; run it again when it times out),
+   then read the file. No file after 15 minutes: go on without simplify and say so in the size line.
 4. **`suwgate ship`.** A package released with changesets carries its new version: when
    `.changeset/` holds a changeset, run `pnpm changeset version` and commit, so the merge
    publishes with no second pull request. Then run `suwgate ship`. Red: fix it, rerun only the failed step with

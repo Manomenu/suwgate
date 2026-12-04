@@ -14,4 +14,4 @@ After your edits, run the repository's quick checks (`suwgate check --quick`, an
 
 When you changed something, commit it as its own commit with the project's commit convention (`CLAUDE.local.md` or `AGENTS.md` say how); never use `--no-verify`. When nothing could be simpler, change nothing and say so. Never push, never amend or rewrite history.
 
-Return at most five lines: what you removed or simplified, the commit hash or "no change", and anything you saw that is not yours to fix.
+Return at most five lines: what you removed or simplified, the commit hash or "no change", and anything you saw that is not yours to fix. When your brief names a result file, write the same lines to it as your last act, also when you changed nothing: the one who started you may be waiting for that file.

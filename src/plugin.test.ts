@@ -122,6 +122,15 @@ describe("the suwgate plugin", () => {
         expect(skill("ship")).not.toContain("suwgate:reviewer");
     });
 
+    it("a ship never ends its turn to wait for the simplifier: the simplifier leaves its lines in a result file the shipper waits for", () => {
+        const step = skill("ship").split("3. **Simplify**")[1]?.split("4. **`suwgate ship`.**")[0] ?? "";
+        expect(step).toContain("suwgate-simplify-result");
+        expect(step).toMatch(/do not end your turn/i);
+        expect(step).toContain("until [ -f");
+        expect(read("claude-plugin", "agents", "simplifier.md")).toContain("result file");
+        expect(read("claude-plugin", "agents", "shipper.md")).toMatch(/never end your turn before/i);
+    });
+
     it("the gate workflow keeps the recordings from where Playwright writes by default and from where the applications send them", () => {
         const workflow = read(".github", "workflows", "gate.yml");
         const upload = /- name: Keep the recordings of the e2e tests[\s\S]*?(?=\n {2}\w|\n {6}- name:)/.exec(workflow)?.[0] ?? "";
