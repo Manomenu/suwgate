@@ -24,7 +24,19 @@ describe("dev smoke", () => {
         expect(baseUrlOf(settings, parseSmoke(["http://host:1/"]))).toBe("http://host:1");
     });
 
-    it.each([[["a", "b"]], [["--nope"]], [["--ci", "http://host:1"]]])("refuses %j", (args) => {
+    it("takes --e2e only after --ci", () => {
+        expect(parseSmoke(["--ci", "--e2e"])).toEqual({ baseUrl: null, ci: true, e2e: true });
+        expect(parseSmoke(["--ci"])).toEqual({ baseUrl: null, ci: true, e2e: false });
+    });
+
+    it.each([
+        [["a", "b"]],
+        [["--nope"]],
+        [["--ci", "http://host:1"]],
+        [["--e2e"]],
+        [["--ci", "--e2e", "--e2e"]],
+        [["http://host:1", "--e2e"]],
+    ])("refuses %j", (args) => {
         expect(() => parseSmoke(args)).toThrow(UsageError);
     });
 
@@ -68,8 +80,9 @@ const CONFIG = JSON.stringify({
         db: { ports: [{ target: 5432, published: "5533", host_ip: "127.0.0.1", protocol: "tcp" }] },
         mail: {
             ports: [
+                { target: 8000, published: "8085", protocol: "udp" },
                 { target: 1025, published: "1085", protocol: "tcp" },
-                { target: 8025, published: "8085", protocol: "udp" },
+                { target: 1143, published: "1143", protocol: "tcp" },
             ],
         },
         server: {},
@@ -77,14 +90,19 @@ const CONFIG = JSON.stringify({
     },
 });
 
-function ciEnvironment(answer: (argv: readonly string[]) => { status?: number; stdout?: string }, fetcher: Fetch = HEALTHY) {
+function ciEnvironment(
+    answer: (argv: readonly string[]) => { status?: number; stdout?: string },
+    fetcher: Fetch = HEALTHY,
+    { e2e = false, settings = settingsOf() } = {},
+) {
     const { exec, calls } = fakeExec(answer);
     const { io, out, err } = recordingIo();
     const files: Record<string, string> = {};
     const interrupts: (readonly string[])[] = [];
     let released = 0;
     const environment: SmokeCiEnvironment = {
-        settings: settingsOf(),
+        settings,
+        e2e,
         exec,
         fetch: fetcher,
         io,
@@ -102,22 +120,29 @@ function ciEnvironment(answer: (argv: readonly string[]) => { status?: number; s
 
 function stack(overrides: Record<string, { status?: number; stdout?: string }> = {}) {
     return (argv: readonly string[]): { status?: number; stdout?: string } => {
-        const verb = argv.includes("config") ? "config" : (argv.find((word) => ["up", "port", "logs", "down"].includes(word)) ?? "");
+        const verb = argv.includes("config")
+            ? "config"
+            : argv.includes("playwright")
+              ? "playwright"
+              : (argv.find((word) => ["up", "port", "logs", "down"].includes(word)) ?? "");
         if (verb in overrides) return overrides[verb] ?? {};
         if (verb === "config") return { stdout: CONFIG };
-        if (verb === "port") return { stdout: "127.0.0.1:49153\n" };
+        if (verb === "port") return { stdout: `127.0.0.1:${String(49000 + (Number(argv.at(-1)) % 1000))}\n` };
         return {};
     };
 }
 
-const PROJECT = ["docker", "compose", "-f", "/repo/compose.yaml", "-f", "/tmp/x/compose.ci.yaml", "-p", "myapp-ci", "--profile", "db"];
+const PROFILES = ["--profile", "db", "--profile", "twins"];
+
+const PROJECT = ["docker", "compose", "-f", "/repo/compose.yaml", "-f", "/tmp/x/compose.ci.yaml", "-p", "myapp-ci", ...PROFILES];
 
 describe("dev smoke --ci", () => {
     it("reads every published port of the resolved compose file", () => {
         expect(publishedPorts(CONFIG)).toEqual([
             { service: "db", target: 5432, published: "5533", protocol: "tcp" },
+            { service: "mail", target: 8000, published: "8085", protocol: "udp" },
             { service: "mail", target: 1025, published: "1085", protocol: "tcp" },
-            { service: "mail", target: 8025, published: "8085", protocol: "udp" },
+            { service: "mail", target: 1143, published: "1143", protocol: "tcp" },
             { service: "web", target: 8080, published: "8190", protocol: "tcp" },
         ]);
     });
@@ -131,8 +156,9 @@ describe("dev smoke --ci", () => {
                 '      - "127.0.0.1::5432"',
                 "  mail:",
                 "    ports: !override",
+                '      - "127.0.0.1::8000/udp"',
                 '      - "127.0.0.1::1025"',
-                '      - "127.0.0.1::8025/udp"',
+                '      - "127.0.0.1::1143"',
                 "  web:",
                 "    ports: !override",
                 '      - "127.0.0.1::8080"',
@@ -141,11 +167,50 @@ describe("dev smoke --ci", () => {
         );
     });
 
+    it("runs the browser tests against the stack after the smoke test passed, with the address of the stack and of the first tcp port of every service", async () => {
+        const { environment, calls, out } = ciEnvironment(stack(), HEALTHY, { e2e: true });
+        expect(await runSmokeCi(environment)).toBe(0);
+        const playwright = calls.find((call) => call.argv.includes("playwright"));
+        expect(playwright?.argv).toEqual(["pnpm", "exec", "playwright", "test", "-c", "e2e/playwright.config.ts"]);
+        expect(playwright?.options?.cwd).toBe("/repo/Myapp.Web");
+        expect(playwright?.options?.env).toMatchObject({
+            SUWGATE_STACK_URL: "http://127.0.0.1:49080",
+            SUWGATE_STACK_WEB_URL: "http://127.0.0.1:49080",
+            SUWGATE_STACK_DB_URL: "http://127.0.0.1:49432",
+            SUWGATE_STACK_MAIL_URL: "http://127.0.0.1:49025",
+        });
+        expect(out.at(-1)).toContain("e2e   against http://127.0.0.1:49080");
+        expect(calls.at(-1)?.argv.slice(PROJECT.length)).toEqual(["down", "--remove-orphans", "--volumes"]);
+    });
+
+    it("fails when a browser test fails against the stack, prints the logs and removes the project", async () => {
+        const { environment, calls, err } = ciEnvironment(stack({ playwright: { status: 1 } }), HEALTHY, { e2e: true });
+        expect(await runSmokeCi(environment)).toBe(1);
+        expect(err[0]).toContain("the browser tests failed against the stack");
+        expect(calls.map((call) => call.argv.slice(PROJECT.length).join(" ")).slice(-2)).toEqual([
+            "logs --no-color",
+            "down --remove-orphans --volumes",
+        ]);
+    });
+
+    it("runs no browser test when the smoke test fails", async () => {
+        const failing: Fetch = () => Promise.resolve({ status: 502, body: "" });
+        const { environment, calls } = ciEnvironment(stack(), failing, { e2e: true });
+        expect(await runSmokeCi(environment)).toBe(1);
+        expect(calls.some((call) => call.argv.includes("playwright"))).toBe(false);
+    });
+
+    it("refuses --e2e without directories.web, before starting anything", async () => {
+        const { environment, calls } = ciEnvironment(stack(), HEALTHY, { e2e: true, settings: settingsOf(undefined, {}) });
+        await expect(runSmokeCi(environment)).rejects.toThrow("set directories.web");
+        expect(calls.some((call) => call.argv.includes("up"))).toBe(false);
+    });
+
     it("builds and starts its own project with the image tag ci, smoke-tests the port standing for dev.ports.stack, and removes it", async () => {
         const { environment, calls, out, files, interrupts, released } = ciEnvironment(stack());
         expect(await runSmokeCi(environment)).toBe(0);
         expect(calls.map((call) => call.argv)).toEqual([
-            ["docker", "compose", "-f", "/repo/compose.yaml", "-p", "myapp-ci", "--profile", "db", "config", "--format", "json"],
+            ["docker", "compose", "-f", "/repo/compose.yaml", "-p", "myapp-ci", ...PROFILES, "config", "--format", "json"],
             [...PROJECT, "up", "-d", "--build", "--wait"],
             [...PROJECT, "port", "web", "8080"],
             [...PROJECT, "down", "--remove-orphans", "--volumes"],

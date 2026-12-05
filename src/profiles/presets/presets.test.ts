@@ -118,6 +118,15 @@ describe("the Playwright presets", () => {
         vi.unstubAllEnvs();
     });
 
+    it("test the stack suwgate dev smoke --ci --e2e started, instead of the app's own servers, when SUWGATE_STACK_URL names it", () => {
+        vi.stubEnv("SUWGATE_STACK_URL", "http://127.0.0.1:49080");
+        const config = e2eTests({ use: { baseURL: "http://127.0.0.1:3301" }, webServer: [{ command: "vite" }] });
+
+        expect(config.use.baseURL).toBe("http://127.0.0.1:49080");
+        expect(config.webServer).toBeUndefined();
+        vi.unstubAllEnvs();
+    });
+
     it("record a video and a screenshot of every e2e test in CI only", () => {
         const previous = process.env["CI"];
         try {

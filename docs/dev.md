@@ -79,7 +79,13 @@ and suwageval -70.
   the same machine keeps its containers, volumes and images. Every published port moves to a free port on the loopback, through an
   override generated from `docker compose config` (no `compose.ci.yaml` in the repository); the smoke test goes to the port that
   stands for `ports.stack`. It prints the logs when anything fails and always ends with `down --remove-orphans --volumes`, also when
-  the job is cancelled. Variables the stack needs (for example a model the server must name) come from the environment.
+  the job is cancelled. Variables the stack needs (for example a model the server must name) come from the environment. Besides
+  `compose.profile` it starts the profile `twins`: the stand-ins of external services the stack needs and a deployment never runs.
+  `--e2e` then runs the web app's browser tests (`e2e/playwright.config.ts` of `directories.web`) against the stack, after its smoke
+  test passed, with `SUWGATE_STACK_URL`, the stack's address, and `SUWGATE_STACK_<SERVICE>_URL`, the address of each service's first
+  published tcp port (`SUWGATE_STACK_TWINS_URL` for the service `twins`). `e2eTests()` of `@maniumek/suwgate/playwright` takes
+  `SUWGATE_STACK_URL` as the `baseURL` and starts none of the config's `webServer`s; a test that reaches a service on its own (a twin
+  it scripts, the server's own port) reads the matching variable.
 - `server` loads `.env` of the repository root, runs `dotnet watch` on the server project and tees the output to the log file.
   An edit that hot reload cannot apply restarts the app without asking; when `dotnet watch` exits it starts again after a pause that
   doubles from 2 to 60 seconds while it keeps failing within a minute. Ctrl+C stops it.
