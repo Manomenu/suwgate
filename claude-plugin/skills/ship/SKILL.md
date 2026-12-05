@@ -66,8 +66,8 @@ The PR proof follows the kind of change (step 2), whatever the size.
 
 ## The suwagent plugin is required for the review and the PR proof
 
-This skill assumes the suwagent plugin, which writes the review page (`/suwagent:agent-review`) and the PR proof
-(`/suwagent:pr-proof`). Check at the start, before step 3, that it is installed: `claude plugin list` shows
+This skill assumes the suwagent plugin, which reviews the diff and returns its findings as a list
+(`/suwagent:agent-review`) and writes the PR proof (`/suwagent:pr-proof`). Check at the start, before step 3, that it is installed: `claude plugin list` shows
 `suwagent@...`. When it is not, and the size calls for a review or the kind calls for a PR proof, stop before
 pushing, change nothing, and say in one message: suwagent is required for the review and the PR proof; install it
 with `/plugin marketplace add Manomenu/suwalski-agent-plugin` and `/plugin install suwagent@suwalski-agent-plugin`;
@@ -79,17 +79,33 @@ needs neither goes through without suwagent.
 1. **Check the start.** On a feature branch, never `master`; the work is committed. If the tree
    is dirty, commit what belongs to the change with the project's commit convention
    (`CLAUDE.local.md` or `AGENTS.md` say how); if it is unclear what belongs, stop and report.
-2. **Kind of change**, read from the diff against the merge-base with `master`:
+2. **Kind of change**, read from the diff against the merge-base with `master`; the first row that fits decides:
 
-    | The diff                                          | Kind                                           | PR proof                            |
-    | :------------------------------------------------ | :--------------------------------------------- | :---------------------------------- |
-    | a spec in `docs/visual/spec/` added               | new feature                                    | after only                          |
-    | a spec edited                                     | behaviour                                      | one scenario, before and after      |
-    | snapshots of the `visual` step changed, specs not | UI                                             | screenshots and video, before/after |
-    | neither                                           | refactor, optimisation, performance, stability | none: "behaviour unchanged"         |
+    | The diff                                                         | Kind                                           | PR proof                                                |
+    | :--------------------------------------------------------------- | :--------------------------------------------- | :------------------------------------------------------ |
+    | a spec in `docs/visual/spec/` added                              | new feature                                    | after only                                              |
+    | a spec edited                                                    | behaviour                                      | one scenario, before and after                          |
+    | snapshots of the `visual` step changed, specs not                | UI                                             | screenshots and video, before/after                     |
+    | a test added or changed that is red on the merge-base, specs not | bug fix                                        | one scenario, before and after, where before is the bug |
+    | none of these                                                    | refactor, optimisation, performance, stability | none: "behaviour unchanged"                             |
 
-    Code that visibly changes behaviour while no spec changed is a contradiction: stop and
-    report it, with the files, instead of shipping.
+    Red on the merge-base is proven by running only that test against the code before the change, never the
+    full gate. The order of the commits proves nothing: the pre-commit hook refuses a red quick gate, so a failing
+    test and its fix usually land in one commit. In a new, empty scratch folder outside the repository (never one
+    an earlier run left behind):
+    `git worktree add --detach <folder>/before <merge-base>`, then `git -C <folder>/before checkout <branch> -- <test file>`
+    for each added or changed test file, install the dependencies there as the repository's development docs say, and run
+    only those tests with `suwgate step <its test step> -- <selector>`, where the selector is the one the step's tool
+    takes (`suwgate step` lists the tool: a file path for Vitest or Playwright, `--filter-class` for xUnit v3). It must fail on an assertion that describes
+    the bug; a failure only because the test names code the fix added (a compile error, a missing export) proves
+    nothing. Keep the failing lines for step 8, then `git worktree remove --force <folder>/before`, also when the
+    install or the run stops early.
+
+    Code that visibly changes behaviour while no spec changed and no test is red on the merge-base is a
+    contradiction: stop and report it, with the files, instead of shipping, and name the two ways out: add the
+    failing test that reproduces the bug (red on `master`, green with the fix), or put the missing promise into the
+    spec. A bug fix edits the spec only when the bug revealed a promise that matters and no criterion holds it; it
+    then ships as a behaviour change.
 
 3. **Simplify**, when the size says so. Start the agent `suwgate:simplifier`, a subagent with a clean context. Give it
    the repository, the branch and the diff range against the merge-base with `master`, and, when the
@@ -118,8 +134,9 @@ needs neither goes through without suwagent.
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
    The same failure twice after a real fix: stop and report with the log lines.
 7. **Review**, when the size says so: run `/suwagent:agent-review` on the branch. It starts suwagent's own
-   read-only reviewer in a clean context and writes the review page. A blocker or should-fix finding:
-   fix it and go back to step 4. Keep the page's guard candidates (finding and guard) for the hand-back.
+   read-only reviewer in a clean context and returns its findings as a short list, each with a severity,
+   file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding:
+   fix it and go back to step 4. Keep every finding left unfixed, with its guard, for step 8 and the hand-back.
 8. **PR proof.** The recordings are where this repository's CI puts them, which only this skill knows, so hand
    them over before calling the proof skill:
     1. The "after" recordings are the `proof-media` artifact of the green CI run of the pull request that step 6
@@ -128,22 +145,24 @@ needs neither goes through without suwagent.
        `master`: `gh api repos/{owner}/{repo}/commits/<sha>/statuses` lists the statuses of that commit, the one
        with the context ci/tree and the state `success` whose description is the tree has the run in its
        target URL (when the commit has none, the same on the head of the pull request that was merged into it).
-       A test that is new in this pull request has no "before".
+       A test that is new in this pull request has no "before"; for a bug fix, the "before" is the failing lines
+       step 2 kept, so put them in the request.
     3. Download both into a scratch folder outside the repository:
        `gh run download <id> -n proof-media -D <folder>/after` and `gh run download <id> -n proof-media -D <folder>/before`.
        Then run `/suwagent:pr-proof` with the pull request number, the kind from step 2 and the folders in the request:
        "the recordings are in <folder>/after and <folder>/before". When a run has no `proof-media` artifact (no
        end-to-end test recorded anything), say so in the request instead of naming a folder; the proof skill then
-       follows its own rule for a screen without a recording. A refactor gets no page:
-       add "Behaviour unchanged: <kind>, CI green" to the pull request description instead.
+       follows its own rule for a screen without a recording. Name the review findings left unfixed (step 7) in the
+       request too, as what remains. A refactor gets no page: add "Behaviour unchanged: <kind>, CI green" and the
+       findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
-   change, what simplify removed, the review's guard candidates (finding · guard, or "none"), and
-   anything that waits on the user. Do not merge: the user approves the pull request.
+   change, what simplify removed, the review findings left unfixed (finding · guard, or "none"), and anything that
+   waits on the user. Do not merge: the user approves the pull request.
 
 ## Stop and report instead of guessing
 
 - a secret, an account or a permission is missing (`gh` not logged in, no CI access);
-- the kind of change contradicts the specs (step 2);
+- behaviour changes with neither a spec nor a failing test behind it (step 2);
 - the same CI failure comes back after a real fix;
 - the change needs a decision about what to build: hand back a page (a spec delta or an
   explanation) instead of a pull request.

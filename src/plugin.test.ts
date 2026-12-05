@@ -187,6 +187,42 @@ describe("the suwgate plugin", () => {
         }
     });
 
+    it("has a ship skill that knows a bug fix: a test red on the merge-base, proven by one scenario whose before is the bug", () => {
+        const kind = skill("ship").split("2. **Kind of change**")[1]?.split("3. **Simplify**")[0]?.replace(/\s+/g, " ") ?? "";
+        const proof = skill("ship").split("8. **PR proof.**")[1]?.replace(/\s+/g, " ") ?? "";
+
+        expect(kind).toMatch(/\| bug fix +\| one scenario, before and after, where before is the bug/);
+        expect(kind).toContain("Red on the merge-base is proven by running only that test");
+        expect(proof).toContain("bug fix");
+        expect(read("AGENTS.shared.md").replace(/\s+/g, " ")).toContain(
+            "a bug fix one scenario, before and after, where before is the bug",
+        );
+    });
+
+    it("has a ship skill whose contradiction stop names the two ways out: the failing test or the promise in the spec", () => {
+        const step = skill("ship").split("2. **Kind of change**")[1]?.split("3. **Simplify**")[0] ?? "";
+        const stop =
+            step
+                .split("\n\n")
+                .find((paragraph) => paragraph.includes("contradiction"))
+                ?.replace(/\s+/g, " ") ?? "";
+
+        expect(stop).toContain("failing test");
+        expect(stop).toContain("put the missing promise into the spec");
+    });
+
+    it("has no ship text that mentions a review page: the review returns its findings as a list", () => {
+        const texts = [
+            "claude-plugin/skills/ship/SKILL.md",
+            "claude-plugin/skills/garden/SKILL.md",
+            "claude-plugin/agents/shipper.md",
+            "README.md",
+            "AGENTS.shared.md",
+        ];
+
+        expect(texts.filter((file) => /review page/i.test(read(file).replace(/\s+/g, " ")))).toEqual([]);
+    });
+
     it("has a ship skill that computes the size, names the overrides in both languages and never skips a phase silently", () => {
         const text = skill("ship").replace(/\s+/g, " ");
 
