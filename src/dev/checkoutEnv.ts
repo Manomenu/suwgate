@@ -110,16 +110,12 @@ export function gitCheckout(root: string): GitCheckout {
 
 export function linkedCheckoutSuffixes(root: string): Set<string> {
     const { repository } = gitCheckout(root);
-    const paths = (gitPath(root, ["worktree", "list", "--porcelain"]) ?? "")
+    const linkedNames = (gitPath(root, ["worktree", "list", "--porcelain"]) ?? "")
         .split("\n")
         .filter((line) => line.startsWith("worktree "))
-        .map((line) => line.slice("worktree ".length));
-    return new Set(
-        paths.slice(1).map((checkout) => {
-            const name = path.basename(checkout);
-            return suffixOf(name, checkoutHash(repository, name));
-        }),
-    );
+        .slice(1)
+        .map((line) => path.basename(line.slice("worktree ".length)));
+    return new Set(linkedNames.map((name) => suffixOf(name, checkoutHash(repository, name))));
 }
 
 function checkoutEnvOf(settings: DevSettings, env: Readonly<Record<string, string | undefined>>): CheckoutEnv {
