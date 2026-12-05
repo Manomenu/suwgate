@@ -29,12 +29,16 @@ describe("dev smoke", () => {
         expect(parseSmoke(["--ci"])).toEqual({ baseUrl: null, ci: true, e2e: false });
     });
 
-    it.each([[["a", "b"]], [["--nope"]], [["--ci", "http://host:1"]], [["--e2e"]], [["--ci", "--e2e", "--e2e"]], [["http://host:1", "--e2e"]]])(
-        "refuses %j",
-        (args) => {
+    it.each([
+        [["a", "b"]],
+        [["--nope"]],
+        [["--ci", "http://host:1"]],
+        [["--e2e"]],
+        [["--ci", "--e2e", "--e2e"]],
+        [["http://host:1", "--e2e"]],
+    ])("refuses %j", (args) => {
         expect(() => parseSmoke(args)).toThrow(UsageError);
-        },
-    );
+    });
 
     it("passes when every check answers 200 with its text", async () => {
         const { io, out, err } = recordingIo();
@@ -122,7 +126,7 @@ function stack(overrides: Record<string, { status?: number; stdout?: string }> =
               : (argv.find((word) => ["up", "port", "logs", "down"].includes(word)) ?? "");
         if (verb in overrides) return overrides[verb] ?? {};
         if (verb === "config") return { stdout: CONFIG };
-        if (verb === "port") return { stdout: `127.0.0.1:${String(49000 + Number(argv.at(-1)) % 1000)}\n` };
+        if (verb === "port") return { stdout: `127.0.0.1:${String(49000 + (Number(argv.at(-1)) % 1000))}\n` };
         return {};
     };
 }

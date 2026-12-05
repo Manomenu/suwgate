@@ -27,7 +27,8 @@ const TIMEOUT_MS = 10_000;
 
 export function parseSmoke(args: readonly string[]): SmokeCommand {
     const [first, ...rest] = args;
-    if (first === "--ci" && rest.length <= 1 && (rest[0] ?? "--e2e") === "--e2e") return { baseUrl: null, ci: true, e2e: rest.length === 1 };
+    if (first === "--ci" && rest.length <= 1 && (rest[0] ?? "--e2e") === "--e2e")
+        return { baseUrl: null, ci: true, e2e: rest.length === 1 };
     if (rest.length > 0 || first?.startsWith("-") === true) throw new UsageError(SMOKE_USAGE);
     return { baseUrl: first ?? null, ci: false, e2e: false };
 }
@@ -199,7 +200,9 @@ async function smokeStack(compose: readonly string[], stack: Stack, environment:
     }
     const entry = await addressOf(compose, stack.entry, exec);
     if (entry === null) {
-        io.err(`FAIL  ${stack.entry.service} publishes no port for ${String(stack.entry.target)} (${compose.join(" ")} port); its logs follow`);
+        io.err(
+            `FAIL  ${stack.entry.service} publishes no port for ${String(stack.entry.target)} (${compose.join(" ")} port); its logs follow`,
+        );
         return 1;
     }
     const smoked = await runSmoke({ baseUrl: entry, ci: false, e2e: false }, environment.settings, environment.fetch, io);
