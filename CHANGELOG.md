@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.21.4
+
+### Patch Changes
+
+- The ship skill ships a bug fix instead of stopping on it: a test added or changed that is red on the merge-base, with no spec changed, is the kind bug fix, whose PR proof is one scenario before and after, where before is the bug. The contradiction stop names the two ways out (the failing test, or the promise in the spec), and the shared rules list the kind. The review of a ship returns its findings as a list instead of a page; findings left unfixed go to the PR proof as what remains.
+
 ## 0.21.3
 
 ### Patch Changes
