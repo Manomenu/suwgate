@@ -419,7 +419,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "timing") {
         const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
-        recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date(), (file, line) => appendCapped(file, line));
+        recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date(), appendCapped);
         return 0;
     }
     if (command === "check" && hook === undefined) {

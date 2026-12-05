@@ -284,7 +284,7 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
     }));
     const totals = new Map(rows.map((row) => [JSON.stringify(row.path), row.totalMs]));
     const order = (row: TimingRow): number[] =>
-        row.path.flatMap((_, depth) => [-(totals.get(JSON.stringify(row.path.slice(0, depth + 1))) ?? 0)]);
+        row.path.map((_, depth) => -(totals.get(JSON.stringify(row.path.slice(0, depth + 1))) ?? 0));
     const work = rows.sort((a, b) => {
         const left = order(a);
         const right = order(b);
@@ -327,7 +327,7 @@ export function formatTiming(summary: TimingSummary): string {
                 share(item.totalMs),
             ]),
         ),
-        row(["all work", "", formatDuration(summary.workMs), "", summary.workMs === 0 ? "-" : "100%"]),
+        row(["all work", "", formatDuration(summary.workMs), "", share(summary.workMs)]),
         "",
         row(["waiting for a person", "times", "total"]),
         row(["  permission prompts", String(summary.waiting.permission.times), formatDuration(summary.waiting.permission.totalMs)]),
