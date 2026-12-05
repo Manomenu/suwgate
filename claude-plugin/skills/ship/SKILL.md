@@ -102,7 +102,7 @@ needs neither goes through without suwagent.
     contradiction: stop and report it, with the files, instead of shipping, and name the two ways out: add the
     failing test that reproduces the bug (red on `master`, green with the fix), or put the missing promise into the
     spec. A bug fix edits the spec only when the bug revealed a promise that matters and no criterion holds it; it
-    then ships as a behaviour change, with the same proof.
+    then ships as a behaviour change.
 
 3. **Simplify**, when the size says so. Start the agent `suwgate:simplifier`, a subagent with a clean context. Give it
    the repository, the branch and the diff range against the merge-base with `master`, and, when the
@@ -153,9 +153,8 @@ needs neither goes through without suwagent.
        request too, as what remains. A refactor gets no page: add "Behaviour unchanged: <kind>, CI green" and the
        findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
-   change (new feature, behaviour, UI, bug fix or refactor), what simplify removed, the review findings left unfixed
-   (finding · guard, or "none"), and
-   anything that waits on the user. Do not merge: the user approves the pull request.
+   change, what simplify removed, the review findings left unfixed (finding · guard, or "none"), and anything that
+   waits on the user. Do not merge: the user approves the pull request.
 
 ## Stop and report instead of guessing
 
