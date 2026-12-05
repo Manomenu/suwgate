@@ -322,6 +322,7 @@ describe("the suwgate plugin", () => {
             ]);
             expect(entry?.hooks[0]?.args[1], event).toContain("hook timing");
         }
+        expect(new Set(timed.map((event) => hooks.hooks[event]?.[0]?.hooks[0]?.args[1])).size).toBe(1);
         const input = JSON.stringify({ hook_event_name: "Stop", session_id: "s" });
         const result = spawnSync("sh", hooks.hooks["Stop"]?.[0]?.hooks[0]?.args ?? [], {
             env: { ...process.env, CLAUDE_PROJECT_DIR: tmpdir() },

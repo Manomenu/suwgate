@@ -44,7 +44,7 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 
 ## Context at session start
 
-The plugin has one hook, at session start, which only prints `suwgate context`: a short map of how work reaches a pull request here and where the gate stands. It enforces nothing; the gate's own hooks are wired per repository.
+The plugin's hook at session start prints `suwgate context`: a short map of how work reaches a pull request here and where the gate stands. Its other hooks only record in the background what `suwgate timing` shows. They enforce nothing; the gate's own hooks are wired per repository.
 
 ## Skills of this plugin
 
@@ -57,7 +57,7 @@ The plugin has one hook, at session start, which only prints `suwgate context`: 
 - A pull request only after `suwgate ship` passed for the pushed tree, through `/suwgate:ship`: a small change gets the gate only, a normal one also simplify and review, a careful one cannot drop the review.
 - Never weaken a guard to make a change pass: fix the change. A guard's message states the fix.
 - Exceptions live in `suwgate.yml`, each with a reason, which the owner edits. A guard reports every finding; the file decides.
-- Hooks are wired per repository, not by this plugin. `suwgate doctor` and the `hooks` guard say when one is missing.
+- The gate's hooks are wired per repository, not by this plugin. `suwgate doctor` and the `hooks` guard say when one is missing.
 
 ## Reading the output
 
@@ -69,4 +69,4 @@ The plugin has one hook, at session start, which only prints `suwgate context`: 
 
 ## When a command does not exist
 
-Check `suwgate --version`. This plugin describes 0.25.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.
+Check `suwgate --version`. This plugin describes 0.25.0. A repository on an older version lacks `stats`, `doctor`, `dashboard`, `garden-ran` and `timing`. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.

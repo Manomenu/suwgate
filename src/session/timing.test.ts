@@ -36,6 +36,11 @@ describe("recording", () => {
         expect(stepOf("git status")).toBeNull();
     });
 
+    it("does not take a step named inside a quoted message for the step itself", () => {
+        expect(stepOf('gh pr create --title x --body "Ran suwgate ship; CI green"')).toBe("pull request: open");
+        expect(stepOf("git commit -m 'Run suwgate step before push'")).toBe("git: commit");
+    });
+
     it("writes a line for a shipping step, a skill, an agent and a turn, and none for other tools without a pending permission", () => {
         const folder = mkdtempSync(path.join(tmpdir(), "suwgate-timing-"));
         const file = path.join(folder, TIMING_FILE);
@@ -67,10 +72,15 @@ describe("recording", () => {
     });
 
     it("ignores input that is not a hook's", () => {
-        const file = path.join(mkdtempSync(path.join(tmpdir(), "suwgate-timing-")), TIMING_FILE);
+        const folder = mkdtempSync(path.join(tmpdir(), "suwgate-timing-"));
+        const file = path.join(folder, TIMING_FILE);
         writeFileSync(file, "");
-        expect(timingEvent("{}", new Date(START), file)).toBeNull();
-        expect(timingEvent(hook({ hook_event_name: "Notification" }), new Date(START), file)).toBeNull();
+        const results = [
+            timingEvent("{}", new Date(START), file),
+            timingEvent(hook({ hook_event_name: "Notification" }), new Date(START), file),
+        ];
+        rmSync(folder, { recursive: true, force: true });
+        expect(results).toEqual([null, null]);
     });
 });
 
@@ -118,6 +128,27 @@ describe("summary", () => {
         expect(text).toMatch(/^ {2}ci: wait +1 +10m00s +10m00s +32%$/m);
         expect(text).toMatch(/^ {2}permission prompts +1 +9m00s$/m);
         expect(text).toMatch(/^ {2}between turns +1 +2h19m$/m);
+    });
+
+    it("counts a turn from the last stop before the person's prompt, so a stop the gate refused is not waiting", () => {
+        const turns: TimingEvent[] = [
+            { at: at(10), event: "Stop", session: "s" },
+            { at: at(29), event: "PostToolUse", session: "s", step: "git: commit", durationMs: 19 * MINUTE },
+            { at: at(30), event: "Stop", session: "s" },
+            { at: at(40), event: "UserPromptSubmit", session: "s" },
+        ];
+
+        expect(summarizeTiming(turns, 7, new Date(START + 60 * MINUTE)).waiting.turn).toEqual({ times: 1, totalMs: 10 * MINUTE });
+    });
+
+    it("counts parallel permission prompts answered together once in time, not once per prompt", () => {
+        const prompts: TimingEvent[] = [
+            { at: at(0), event: "PermissionRequest", session: "s", tool: "Bash" },
+            { at: at(0), event: "PermissionRequest", session: "s", tool: "Bash" },
+            { at: at(5), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
+        ];
+
+        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).waiting.permission).toEqual({ times: 2, totalMs: 5 * MINUTE });
     });
 
     it("leaves out what is older than the period, and says so when nothing is left", () => {

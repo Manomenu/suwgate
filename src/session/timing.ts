@@ -29,8 +29,11 @@ export interface TimingEvent {
     durationMs?: number;
 }
 
+const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
+
 export function stepOf(command: string): string | null {
-    return STEPS.find(([pattern]) => pattern.test(command))?.[1] ?? null;
+    const unquoted = command.replace(QUOTED, "''");
+    return STEPS.find(([pattern]) => pattern.test(unquoted))?.[1] ?? null;
 }
 
 function text(value: unknown): string | undefined {
@@ -144,14 +147,16 @@ function waitsOf(events: readonly TimingEvent[]): Wait[] {
     return events.flatMap((event, index): Wait[] => {
         const later = events.slice(index + 1);
         if (event.event === "PermissionRequest") {
-            const next = later.find((other) => contextOf(other) === contextOf(event) && other.event !== "PermissionRequest");
+            const next = later.find((other) => contextOf(other) === contextOf(event));
             if (next === undefined) return [];
             const end = next.event.startsWith("PostToolUse") ? time(next) - (next.durationMs ?? 0) : time(next);
             return [{ kind: "permission", session: event.session, context: contextOf(event), start: time(event), end }];
         }
         if (event.event === "Stop") {
-            const next = later.find((other) => other.event === "UserPromptSubmit");
-            return next === undefined ? [] : [{ kind: "turn", session: event.session, context: MAIN, start: time(event), end: time(next) }];
+            const next = later.find((other) => other.event === "Stop" || other.event === "UserPromptSubmit");
+            return next?.event !== "UserPromptSubmit"
+                ? []
+                : [{ kind: "turn", session: event.session, context: MAIN, start: time(event), end: time(next) }];
         }
         return [];
     });
