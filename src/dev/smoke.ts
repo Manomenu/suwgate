@@ -175,22 +175,15 @@ async function addressOf(compose: readonly string[], port: PublishedPort, exec: 
     return hostPort === null ? null : `http://127.0.0.1:${hostPort}`;
 }
 
-export function stackVariables(entry: string, services: readonly { service: string; address: string }[]): Record<string, string> {
-    const variables: Record<string, string> = { SUWGATE_STACK_URL: entry };
-    for (const { service, address } of services) {
-        variables[`SUWGATE_STACK_${service.toUpperCase().replaceAll(/[^A-Z0-9]/g, "_")}_URL`] ??= address;
-    }
-    return variables;
-}
-
 async function e2eAgainst(compose: readonly string[], entry: string, ports: readonly PublishedPort[], environment: SmokeCiEnvironment) {
     const { exec, io, settings } = environment;
-    const services: { service: string; address: string }[] = [];
+    const variables: Record<string, string> = { SUWGATE_STACK_URL: entry };
     for (const port of ports.filter((published) => published.protocol === "tcp")) {
+        const name = `SUWGATE_STACK_${port.service.toUpperCase().replaceAll(/[^A-Z0-9]/g, "_")}_URL`;
+        if (name in variables) continue;
         const address = await addressOf(compose, port, exec);
-        if (address !== null) services.push({ service: port.service, address });
+        if (address !== null) variables[name] = address;
     }
-    const variables = stackVariables(entry, services);
     io.out(`e2e   against ${entry} (${Object.keys(variables).join(", ")})`);
     const run = await exec(E2E_TESTS, { cwd: `${settings.root}/${needWebDirectory(settings)}`, env: { ...CI_ENV, ...variables } });
     if (run.status !== 0) io.err(`FAIL  the browser tests failed against the stack (${E2E_TESTS.join(" ")}); the stack's logs follow`);
