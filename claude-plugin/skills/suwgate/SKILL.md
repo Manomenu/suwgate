@@ -69,4 +69,4 @@ The plugin has one hook, at session start, which only prints `suwgate context`: 
 
 ## When a command does not exist
 
-Check `suwgate --version`. This plugin describes 0.24.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.
+Check `suwgate --version`. This plugin describes 0.25.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.
