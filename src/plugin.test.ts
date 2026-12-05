@@ -208,7 +208,7 @@ describe("the suwgate plugin", () => {
                 ?.replace(/\s+/g, " ") ?? "";
 
         expect(stop).toContain("failing test");
-        expect(stop).toContain("spec");
+        expect(stop).toContain("put the missing promise into the spec");
     });
 
     it("has no ship text that mentions a review page: the review returns its findings as a list", () => {

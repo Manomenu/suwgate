@@ -98,7 +98,8 @@ needs neither goes through without suwagent.
     only those tests with `suwgate step <its test step> -- <selector>`, where the selector is the one the step's tool
     takes (`suwgate step` lists the tool: a file path for Vitest or Playwright, `--filter-class` for xUnit v3). It must fail on an assertion that describes
     the bug; a failure only because the test names code the fix added (a compile error, a missing export) proves
-    nothing. Keep the failing lines for step 8, then `git worktree remove --force <folder>/before`.
+    nothing. Keep the failing lines for step 8, then `git worktree remove --force <folder>/before`, also when the
+    install or the run stops early.
 
     Code that visibly changes behaviour while no spec changed and no test is red on the merge-base is a
     contradiction: stop and report it, with the files, instead of shipping, and name the two ways out: add the
