@@ -1,4 +1,5 @@
 import type { Finding, Guard } from "../../gate/contract.ts";
+import { numberedLines, RECIPE } from "./text.ts";
 
 const BLOCKS =
     "It is built from blocks given as arguments, one block per thing a person does or sees on a screen (open a path, type into a field, " +
@@ -17,10 +18,6 @@ const RECIPES: Readonly<Record<string, string>> = {
         "the justfile has no recipe screenshot: add just screenshot, which walks the app to a state with the same blocks as just record and saves a picture of it, without a video.",
 };
 
-function hasRecipe(justfile: string, name: string): boolean {
-    return new RegExp(`^@?${name}(\\s[^:\\n]*)?:(?!=)`, "m").test(justfile);
-}
-
 export const mediaRecipes: Guard = {
     id: "media-recipes",
     description:
@@ -29,8 +26,9 @@ export const mediaRecipes: Guard = {
     set: "stack",
     check(context) {
         const justfile = context.files.includes("justfile") ? context.read("justfile") : "";
+        const recipes = new Set(numberedLines(justfile).map(({ text }) => RECIPE.exec(text)?.[1]));
         return Object.entries(RECIPES)
-            .filter(([name]) => !hasRecipe(justfile, name))
+            .filter(([name]) => !recipes.has(name))
             .map(([, missing]): Finding => ({ target: "justfile", message: `${missing} ${BLOCKS}` }));
     },
 };
