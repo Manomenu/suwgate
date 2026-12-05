@@ -133,6 +133,7 @@ async function dispatch(command: string, args: readonly string[], environment: D
             const { exec, fetch } = environment;
             return runSmokeCi({
                 settings: settings(),
+                e2e: parsed.e2e,
                 exec,
                 fetch,
                 io,

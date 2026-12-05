@@ -22,7 +22,16 @@ function withGateReport(reporter: string | readonly ReporterDescription[]): Repo
     return wanted ? [...listed, ["json"]] : listed;
 }
 
-export function e2eTests<Config extends PlaywrightConfig>(config: Config) {
+const STACK_URL = "SUWGATE_STACK_URL";
+
+function againstStack<Config extends PlaywrightConfig>(config: Config): Config {
+    const stack = process.env[STACK_URL] ?? "";
+    if (stack === "") return config;
+    return { ...config, webServer: undefined, use: { ...config.use, baseURL: stack } };
+}
+
+export function e2eTests<Config extends PlaywrightConfig>(appConfig: Config) {
+    const config = againstStack(appConfig);
     return {
         testDir: "../src",
         testMatch: "**/*.e2e.ts",

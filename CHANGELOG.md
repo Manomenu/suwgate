@@ -1,5 +1,16 @@
 # @maniumek/suwgate
 
+## 0.24.0
+
+### Minor Changes
+
+- `suwgate dev smoke --ci --e2e` runs the web app's browser tests against the built compose stack once its smoke test passed, and
+  `gate.yml` does it in the parallel stack job with `stack-e2e: true` (with `smoke` and `browser`): the tests then see the app as it is
+  deployed (the images, nginx, the headers a proxy hands on), not only the development servers. The tests get `SUWGATE_STACK_URL` and
+  `SUWGATE_STACK_<SERVICE>_URL`; `e2eTests()` takes `SUWGATE_STACK_URL` as the `baseURL` and starts no `webServer` then. The CI stack
+  also starts the compose profile `twins`, for the stand-ins of external services. Nothing changes for a repository that does not ask
+  for `stack-e2e`, unless its compose file already has a profile named `twins`.
+
 ## 0.23.1
 
 ### Patch Changes

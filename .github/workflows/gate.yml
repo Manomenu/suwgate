@@ -30,6 +30,10 @@ on:
         description: Variables the smoke test's compose stack needs, one NAME=value per line
         type: string
         default: ""
+      stack-e2e:
+        description: With smoke, also run the web app's browser tests against the built stack (suwgate dev smoke --ci --e2e), so they see the app as it is deployed (nginx, the images) and not only as it runs in development; needs browser
+        type: boolean
+        default: false
       consumer:
         description: A public repository (owner/name) that installs this repository's package; the gate job then runs that repository's gate, at its default branch or consumer-ref, against the package packed from this commit, instead of this repository's gate, and proof, stack and stamp are skipped; working-directory, browser, command and failure-artifacts then describe the consumer
         type: string
@@ -314,15 +318,18 @@ jobs:
           install oasdiff bin/oasdiff
       - name: The gate
         run: ${{ inputs.command || format('"{0}/node_modules/.bin/suwgate" check --verbose', inputs.working-directory) }}
-      - name: The stack, built and smoke-tested after the gate on a self-hosted runner (suwgate dev smoke --ci)
+      - name: The stack, built and smoke-tested after the gate on a self-hosted runner, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
         if: inputs.smoke && needs.proof.outputs.hosted != 'true'
         env:
           SMOKE_ENV: ${{ inputs.smoke-env }}
+          STACK_E2E: ${{ inputs.stack-e2e }}
           SUWGATE: ${{ inputs.working-directory }}/node_modules/.bin/suwgate
         run: |
           set -euo pipefail
           while IFS= read -r variable; do [ -z "$variable" ] || export "${variable?}"; done <<< "$SMOKE_ENV"
-          "$SUWGATE" dev smoke --ci
+          options=(--ci)
+          [ "$STACK_E2E" != true ] || options+=(--e2e)
+          "$SUWGATE" dev smoke "${options[@]}"
       - name: Copy the record of this run, green or red, out of the git directory for suwgate dashboard
         id: history
         if: always() && inputs.consumer == ''
@@ -391,17 +398,36 @@ jobs:
           node-version: ${{ inputs.node-version }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - name: Install the packages (for suwgate)
+      - name: Install the packages (for suwgate, and for the browser tests with stack-e2e)
         working-directory: ${{ inputs.working-directory }}
         run: pnpm install --frozen-lockfile
-      - name: The stack, built and smoke-tested beside the gate on a GitHub-hosted runner (suwgate dev smoke --ci)
+      - name: Install the browser with its system packages (stack-e2e)
+        if: inputs.stack-e2e
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          BROWSER: ${{ inputs.browser }}
+        run: |
+          set -euo pipefail
+          [ -n "$BROWSER" ] || { echo "stack-e2e needs browser: name the Playwright browser the tests use, e.g. chromium" >&2; exit 1; }
+          pnpm exec playwright install --with-deps "$BROWSER"
+      - name: The stack, built and smoke-tested beside the gate on a GitHub-hosted runner, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
         env:
           SMOKE_ENV: ${{ inputs.smoke-env }}
           SUWGATE: ${{ inputs.working-directory }}/node_modules/.bin/suwgate
+          STACK_E2E: ${{ inputs.stack-e2e }}
         run: |
           set -euo pipefail
           while IFS= read -r variable; do [ -z "$variable" ] || export "${variable?}"; done <<< "$SMOKE_ENV"
-          "$SUWGATE" dev smoke --ci
+          options=(--ci)
+          [ "$STACK_E2E" != true ] || options+=(--e2e)
+          "$SUWGATE" dev smoke "${options[@]}"
+      - name: Keep the failure files of the browser tests against the stack (actions/upload-artifact v7.0.2)
+        if: failure() && inputs.stack-e2e
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stack-failure
+          path: ${{ inputs.failure-artifacts }}
+          if-no-files-found: ignore
 
   stamp:
     needs: [proof, gate, stack]
