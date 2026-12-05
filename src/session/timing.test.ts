@@ -1,0 +1,126 @@
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import {
+    formatDuration,
+    formatTiming,
+    parseTiming,
+    recordTiming,
+    stepOf,
+    summarizeTiming,
+    TIMING_FILE,
+    type TimingEvent,
+    timingEvent,
+} from "./timing.ts";
+
+const START = Date.parse("2026-12-01T10:00:00Z");
+const MINUTE = 60_000;
+
+function at(minutes: number): string {
+    return new Date(START + minutes * MINUTE).toISOString();
+}
+
+function hook(fields: Record<string, unknown>): string {
+    return JSON.stringify({ session_id: "s", ...fields });
+}
+
+describe("recording", () => {
+    it("names the shipping steps of a Bash command and leaves the rest out", () => {
+        expect(stepOf("cd /repo && node_modules/.bin/suwgate ship")).toBe("gate: suwgate ship");
+        expect(stepOf("gh pr checks 12 --watch --interval 30")).toBe("ci: wait");
+        expect(stepOf("gh run watch 123 --exit-status")).toBe("ci: wait");
+        expect(stepOf("gh pr checks 12")).toBeNull();
+        expect(stepOf("git status")).toBeNull();
+    });
+
+    it("writes a line for a shipping step, a skill, an agent and a turn, and none for other tools without a pending permission", () => {
+        const folder = mkdtempSync(path.join(tmpdir(), "suwgate-timing-"));
+        const file = path.join(folder, TIMING_FILE);
+        const now = new Date(START);
+        const inputs = [
+            hook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "suwgate ship" }, duration_ms: 1000 }),
+            hook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "ls" }, duration_ms: 5 }),
+            hook({ hook_event_name: "PostToolUse", tool_name: "Read", tool_input: {}, duration_ms: 5 }),
+            hook({ hook_event_name: "PostToolUse", tool_name: "Skill", tool_input: { skill: "suwagent:pr-proof" }, duration_ms: 5 }),
+            hook({ hook_event_name: "SubagentStart", agent_id: "a", agent_type: "suwgate:simplifier" }),
+            hook({ hook_event_name: "PermissionRequest", agent_id: "a", tool_name: "Edit" }),
+            hook({ hook_event_name: "PostToolUse", agent_id: "a", tool_name: "Edit", duration_ms: 7 }),
+            hook({ hook_event_name: "PostToolUse", agent_id: "a", tool_name: "Edit", duration_ms: 7 }),
+            hook({ hook_event_name: "Stop" }),
+            "not json",
+        ];
+        for (const input of inputs) recordTiming(input, file, now, (target, line) => appendFileSync(target, `${line}\n`));
+
+        const written = parseTiming(readFileSync(file, "utf8"));
+        rmSync(folder, { recursive: true, force: true });
+        expect(written.map((event) => [event.event, event.agent, event.step ?? event.skill ?? event.agentType ?? event.tool])).toEqual([
+            ["PostToolUse", undefined, "gate: suwgate ship"],
+            ["PostToolUse", undefined, "suwagent:pr-proof"],
+            ["SubagentStart", "a", "suwgate:simplifier"],
+            ["PermissionRequest", "a", "Edit"],
+            ["PostToolUse", "a", "Edit"],
+            ["Stop", undefined, undefined],
+        ]);
+    });
+
+    it("ignores input that is not a hook's", () => {
+        const file = path.join(mkdtempSync(path.join(tmpdir(), "suwgate-timing-")), TIMING_FILE);
+        writeFileSync(file, "");
+        expect(timingEvent("{}", new Date(START), file)).toBeNull();
+        expect(timingEvent(hook({ hook_event_name: "Notification" }), new Date(START), file)).toBeNull();
+    });
+});
+
+describe("summary", () => {
+    const shipper = "a1";
+    const events: TimingEvent[] = [
+        { at: at(0), event: "SubagentStart", session: "s", agent: shipper, agentType: "suwgate:shipper" },
+        { at: at(1), event: "SubagentStart", session: "s", agent: "a2", agentType: "suwgate:simplifier" },
+        { at: at(3), event: "SubagentStop", session: "s", agent: "a2", agentType: "suwgate:simplifier" },
+        { at: at(5), event: "PostToolUse", session: "s", agent: shipper, step: "gate: suwgate ship", durationMs: 4 * MINUTE },
+        { at: at(6), event: "PermissionRequest", session: "s", agent: shipper, tool: "Bash" },
+        { at: at(16), event: "PostToolUse", session: "s", agent: shipper, step: "pull request: open", durationMs: MINUTE },
+        { at: at(30), event: "PostToolUse", session: "s", agent: shipper, step: "ci: wait", durationMs: 10 * MINUTE },
+        { at: at(31), event: "PostToolUse", session: "s", agent: shipper, skill: "suwagent:pr-proof", durationMs: 10 },
+        { at: at(40), event: "SubagentStop", session: "s", agent: shipper, agentType: "suwgate:shipper" },
+        { at: at(41), event: "Stop", session: "s" },
+        { at: at(180), event: "UserPromptSubmit", session: "s" },
+        { at: at(181), event: "PostToolUse", session: "s", step: "merge", durationMs: 5000 },
+    ];
+
+    it("nests the steps under the agent they ran in, gives it its own work, and keeps the waiting for a person out of the steps", () => {
+        const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
+
+        expect(summary.work.map((row) => [row.path.join(" > "), formatDuration(row.totalMs)])).toEqual([
+            ["suwgate:shipper", "31m00s"],
+            ["suwgate:shipper > ci: wait", "10m00s"],
+            ["suwgate:shipper > skill suwagent:pr-proof", "9m00s"],
+            ["suwgate:shipper > own work", "5m00s"],
+            ["suwgate:shipper > gate: suwgate ship", "4m00s"],
+            ["suwgate:shipper > suwgate:simplifier", "2m00s"],
+            ["suwgate:shipper > pull request: open", "1m00s"],
+            ["merge", "5s"],
+        ]);
+        expect(summary.waiting).toEqual({
+            permission: { times: 1, totalMs: 9 * MINUTE },
+            turn: { times: 1, totalMs: 139 * MINUTE },
+        });
+        expect(formatDuration(summary.workMs)).toBe("31m05s");
+    });
+
+    it("prints the steps indented under their agent with their share, and the waiting apart", () => {
+        const text = formatTiming(summarizeTiming(events, 7, new Date(START + 200 * MINUTE)));
+
+        expect(text).toMatch(/^suwgate:shipper +1 +31m00s +31m00s +100%$/m);
+        expect(text).toMatch(/^ {2}ci: wait +1 +10m00s +10m00s +32%$/m);
+        expect(text).toMatch(/^ {2}permission prompts +1 +9m00s$/m);
+        expect(text).toMatch(/^ {2}between turns +1 +2h19m$/m);
+    });
+
+    it("leaves out what is older than the period, and says so when nothing is left", () => {
+        expect(formatTiming(summarizeTiming(events, 1, new Date(START + 3 * 24 * 60 * MINUTE)))).toContain("nothing recorded");
+    });
+});

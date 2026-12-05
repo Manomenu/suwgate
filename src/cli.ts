@@ -14,7 +14,7 @@ import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
 import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
-import { branchOf, inCommonDir, type RunMode, type RunSource } from "./gate/history.ts";
+import { appendCapped, branchOf, inCommonDir, type RunMode, type RunSource } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson, GARDEN_FILE, liveSources } from "./gate/dashboardFile.ts";
 import { startDashboardServer } from "./gate/dashboardServer.ts";
@@ -35,8 +35,9 @@ import { prePush } from "./session/prePush.ts";
 import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
+import { formatTiming, readTiming, recordTiming, summarizeTiming, TIMING_FILE } from "./session/timing.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate timing [--days <n>] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -54,6 +55,11 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
   suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
+  suwgate hook timing      Claude Code hook, wired by the plugin to run in the background: appends one line to suwgate-timing.jsonl in
+                           the git common directory for a subagent's start and stop, a Skill call, a Bash command that is a step of
+                           shipping (suwgate ship and step, waiting for CI, opening and merging the pull request, the recordings, git
+                           commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
+                           prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
                            push of it through)
@@ -61,6 +67,10 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
                            --days <n> the period (30 by default), --json the same numbers as one JSON object
+  suwgate timing           where the time of shipping goes, from suwgate-timing.jsonl: every subagent, skill and shipping step with
+                           its times, total, median and share of the work, nested under the agent or skill it ran in, with that one's
+                           own work; the waiting for a person apart and never inside a step: permission prompts and the time between
+                           turns; --days <n> the period (7 by default)
   suwgate doctor           is the wall up: reads the rules and the branch protection of the main branch through gh and fails
                            when it needs no pull request, requires no status check or not the gate's, allows force pushes or
                            deletion, or when core.hooksPath and the hooks are not wired here; exit 2 when gh cannot answer
@@ -391,6 +401,25 @@ async function main(argv: readonly string[]): Promise<number> {
         }
         const stats = summarize(allRuns(root), days, new Date());
         console.log(values.json === true ? JSON.stringify(stats) : formatStats(stats));
+        return 0;
+    }
+    if (command === "timing" && hook === undefined) {
+        const days = values.days === undefined ? 7 : Number(values.days);
+        if (!Number.isInteger(days) || days < 1) {
+            console.error(`suwgate timing: --days takes a whole number of days, not '${values.days}': pass e.g. --days 7`);
+            return 2;
+        }
+        const root = repositoryRoot(process.cwd());
+        if (root === null) {
+            console.error(`suwgate timing: ${process.cwd()} is not inside a git repository: run it in a checkout`);
+            return 2;
+        }
+        console.log(formatTiming(summarizeTiming(readTiming(inCommonDir(root, TIMING_FILE)), days, new Date())));
+        return 0;
+    }
+    if (command === "hook" && rest.length === 0 && hook === "timing") {
+        const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
+        recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date(), (file, line) => appendCapped(file, line));
         return 0;
     }
     if (command === "check" && hook === undefined) {

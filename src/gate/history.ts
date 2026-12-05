@@ -66,16 +66,20 @@ function dropOldestHalf(file: string): void {
     );
 }
 
+export function appendCapped(file: string, line: string, maxBytes: number = MAX_HISTORY_BYTES): void {
+    try {
+        if (statSync(file).size > maxBytes) dropOldestHalf(file);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    appendFileSync(file, `${line}\n`);
+}
+
 export function recordRun(root: string, record: RunRecord, maxBytes: number = MAX_HISTORY_BYTES): void {
     try {
         const file = historyFile(root);
         if (file === null) return;
-        try {
-            if (statSync(file).size > maxBytes) dropOldestHalf(file);
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        }
-        appendFileSync(file, `${JSON.stringify(record)}\n`);
+        appendCapped(file, JSON.stringify(record), maxBytes);
     } catch {
         return;
     }
