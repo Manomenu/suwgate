@@ -12,8 +12,8 @@ e2e databases and its own e2e ports, so checkouts that run the gate or the brows
 The main checkout and CI keep the plain names and ports (<database>_e2e, ports dev.ports.e2eServer and e2eWeb). A linked
 worktree takes a suffix from its directory name (lower-case [a-z0-9_], at most 30 chars, and a hash of the repository's git
 directory and that name, so same-named worktrees of two repositories differ) for the database names and a port pair
-(20000-29999) from the same hash. Nothing is cleaned up afterwards: a worktree's databases
-stay until you drop them. A value already in the environment wins. What it chose goes to stderr.`;
+(20000-29999) from the same hash. The databases of a worktree that is gone are dropped by suwgate dev db prune, which the
+e2e step runs first. A value already in the environment wins. What it chose goes to stderr.`;
 
 const SUFFIX_NAME_LENGTH = 30;
 const PORT_BASE = 20000;
@@ -106,6 +106,20 @@ export function gitCheckout(root: string): GitCheckout {
         );
     }
     return { repository: commonDir, linked: gitDir !== commonDir };
+}
+
+export function linkedCheckoutSuffixes(root: string): Set<string> {
+    const { repository } = gitCheckout(root);
+    const paths = (gitPath(root, ["worktree", "list", "--porcelain"]) ?? "")
+        .split("\n")
+        .filter((line) => line.startsWith("worktree "))
+        .map((line) => line.slice("worktree ".length));
+    return new Set(
+        paths.slice(1).map((checkout) => {
+            const name = path.basename(checkout);
+            return suffixOf(name, checkoutHash(repository, name));
+        }),
+    );
 }
 
 function checkoutEnvOf(settings: DevSettings, env: Readonly<Record<string, string | undefined>>): CheckoutEnv {

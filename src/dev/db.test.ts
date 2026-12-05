@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dbArgv, databaseUrl, parseDb, runDb } from "./db.ts";
+import { dbArgv, databaseUrl, orphanDatabases, parseDb, pruneDatabases, runDb } from "./db.ts";
 import { UsageError } from "./process.ts";
 import { fakeExec, recordingIo, settingsOf } from "./testing.ts";
 
@@ -10,6 +10,7 @@ describe("dev db: arguments", () => {
     it.each([
         [["up"], { kind: "up" }],
         [["status"], { kind: "status" }],
+        [["prune"], { kind: "prune" }],
         [["reset"], { kind: "reset", yes: false }],
         [["reset", "--yes"], { kind: "reset", yes: true }],
         [["psql", "-d", "postgres", "-c", "select 1"], { kind: "psql", args: ["-d", "postgres", "-c", "select 1"] }],
@@ -88,6 +89,44 @@ describe("dev db: running", () => {
             { settings, exec, io, interactive: false, ask: () => Promise.reject(new Error("asked")) },
         );
         expect(calls).toHaveLength(1);
+    });
+});
+
+describe("dev db prune: the databases of worktrees that are gone", () => {
+    const databases = [
+        "postgres",
+        "myapp",
+        "myapp_e2e",
+        "myapp_test",
+        "myapp_e2e_notes_123",
+        "myapp_test_notes_123",
+        "myapp_e2e_gone_456",
+        "myapp_test_gone_456",
+        "myapp_e2e_manual",
+        "other_e2e_gone_456",
+    ];
+
+    it("are the test and e2e databases of this app whose worktree suffix is not live", () => {
+        expect(orphanDatabases(databases, "myapp", new Set(["notes_123"]))).toEqual(["myapp_e2e_gone_456", "myapp_test_gone_456"]);
+    });
+
+    it("are dropped one by one, each named", async () => {
+        const { exec, calls } = fakeExec((argv) => (argv.includes("-At") ? { stdout: `${databases.join("\n")}\n` } : {}));
+        const { io, out } = recordingIo();
+
+        expect(await pruneDatabases(settingsOf(), exec, io, new Set(["notes_123"]))).toBe(0);
+        expect(calls.slice(1).map((call) => call.argv.at(-1))).toEqual([
+            'DROP DATABASE IF EXISTS "myapp_e2e_gone_456" WITH (FORCE)',
+            'DROP DATABASE IF EXISTS "myapp_test_gone_456" WITH (FORCE)',
+        ]);
+        expect(out).toEqual(["dropped myapp_e2e_gone_456: its worktree is gone", "dropped myapp_test_gone_456: its worktree is gone"]);
+    });
+
+    it("says to start the database when psql cannot list them", async () => {
+        const { exec } = fakeExec(() => ({ status: 2 }));
+        const { io } = recordingIo();
+
+        await expect(pruneDatabases(settingsOf(), exec, io, new Set())).rejects.toThrow("is the database up");
     });
 });
 

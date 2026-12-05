@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { checkoutEnv, checkoutHash, exportLines, gitCheckout, runCheckoutEnv, suffixOf } from "./checkoutEnv.ts";
+import { checkoutEnv, checkoutHash, exportLines, gitCheckout, linkedCheckoutSuffixes, runCheckoutEnv, suffixOf } from "./checkoutEnv.ts";
 import { Failure } from "./process.ts";
 import { recordingIo, settingsOf } from "./testing.ts";
 
@@ -125,6 +125,19 @@ describe("dev checkout-env", () => {
         expect(gitCheckout(main)).toEqual({ repository: path.join(main, ".git"), linked: false });
         expect(gitCheckout(linked)).toEqual({ repository: path.join(main, ".git"), linked: true });
         expect(() => gitCheckout(path.join(tmpdir()))).toThrow(Failure);
+    });
+
+    it("names the database suffixes of the linked worktrees that exist, as checkout-env gives them, and forgets a removed one", () => {
+        const { main, linked } = repositoryWithWorktree(realpathSync(mkdtempSync(path.join(tmpdir(), "suwgate-wt-"))), "notes");
+        const { io, out } = recordingIo();
+        runCheckoutEnv([], { ...settingsOf({ name: "myapp" }), root: linked }, {}, io);
+        const suffix = /^export E2E_DATABASE='myapp_e2e_(.+)'$/m.exec(out.join("\n"))?.[1];
+
+        expect(suffix).toMatch(/^notes_\d+$/);
+        expect(linkedCheckoutSuffixes(main)).toEqual(new Set([suffix]));
+        expect(linkedCheckoutSuffixes(linked)).toEqual(new Set([suffix]));
+        execFileSync("git", ["-C", main, "worktree", "remove", linked]);
+        expect(linkedCheckoutSuffixes(main)).toEqual(new Set());
     });
 
     it("prints other ports and databases for same-named worktrees of two repositories, and the same ones on every run", () => {

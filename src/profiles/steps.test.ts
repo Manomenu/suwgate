@@ -455,7 +455,7 @@ describe("e2e", () => {
         expect(line(step("e2e").run, context(repository({}), { profile: "web" }))).toBeNull();
     });
 
-    it("with a dev section, gives the tests a fresh database of this checkout first, then runs them with its variables", () => {
+    it("with a dev section, drops the databases of worktrees that are gone, gives the tests a fresh database of this checkout, then runs them with its variables", () => {
         const root = repository({
             "suwgate.yml": "profiles: [web, dotnet, database]\ndirectories:\n  web: Myapp.Web\ndev:\n  name: myapp\n",
             "compose.yaml": "services: {}\n",
@@ -474,10 +474,11 @@ describe("e2e", () => {
 
         const log = readFileSync(calls, "utf8").trim().split("\n");
         expect(log[0]).toMatch(/^docker compose .* up -d --wait db$/);
-        expect(log[1]).toMatch(
+        expect(log[1]).toMatch(/exec -T db psql .* -At -d postgres -c SELECT datname FROM pg_database$/);
+        expect(log[2]).toMatch(
             /exec -T db psql .* -d postgres -c DROP DATABASE IF EXISTS myapp_e2e WITH \(FORCE\) -c CREATE DATABASE myapp_e2e$/,
         );
-        expect(log[2]).toMatch(/^pnpm exec playwright test -c e2e\/playwright.config.ts myapp_e2e \d+$/);
+        expect(log[3]).toMatch(/^pnpm exec playwright test -c e2e\/playwright.config.ts myapp_e2e \d+$/);
         expect(existsSync(path.join(root, ".artifacts/logs"))).toBe(true);
     });
 
@@ -515,6 +516,7 @@ describe("e2e", () => {
 
         expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
             "db up",
+            "db psql -At -d postgres -c SELECT datname FROM pg_database",
             "db psql -q -d postgres -c DROP DATABASE IF EXISTS myapp_e2e WITH (FORCE) -c CREATE DATABASE myapp_e2e",
             `before in ${root}`,
             "pnpm exec playwright test -c e2e/playwright.config.ts --headed -g two words",

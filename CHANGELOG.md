@@ -1,5 +1,21 @@
 # @maniumek/suwgate
 
+## 0.25.0
+
+### Minor Changes
+
+- Work in linked worktrees without leftovers, and merge only after the owner agreed with the PR proof.
+  
+  - `AGENTS.shared.md`: an agent merges a pull request with a PR proof only after the owner agreed with that proof, and the owner
+    never has to click the merge. A repository runs `suwgate agents-shared` to take the new copy (the `agents-shared` guard asks for it).
+  - `hook guard-pr` judges only a repository with `suwgate.yml`: a session started in one repository can open a pull request in
+    another that does not use suwgate.
+  - `hook guard-pr` and `hook guard-edit` run with the version on hand where the repository's own suwgate is not installed yet (a new
+    worktree), so `pnpm install` there is no longer refused.
+  - The `gitleaks` step leaves `.claude/worktrees/` out of its scan of the working tree, unless the repository has its own
+    `.gitleaks.toml`: each worktree is a checkout with its own gate.
+  - `suwgate dev db prune` drops the test and e2e databases of linked worktrees that are gone; the e2e step runs it first.
+
 ## 0.24.0
 
 ### Minor Changes

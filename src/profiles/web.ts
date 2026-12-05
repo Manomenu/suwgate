@@ -39,6 +39,7 @@ function e2e(context: StepContext): string | null {
         ...CHECKOUT_ENV,
         'case "$E2E_DATABASE" in *e2e*) ;; *) echo "E2E_DATABASE is \\"$E2E_DATABASE\\": the e2e step drops and recreates it, so its name must contain e2e; never point it at the development database" >&2; exit 2 ;; esac',
         `${suwgate("dev db up")} >/dev/null`,
+        `${suwgate("dev db prune")} >&2`,
         `${suwgate("dev db psql")} -q -d postgres -c "DROP DATABASE IF EXISTS $E2E_DATABASE WITH (FORCE)" -c "CREATE DATABASE $E2E_DATABASE"`,
         `mkdir -p ${quoted(`${context.root}/.artifacts/logs`)}`,
         ...before,

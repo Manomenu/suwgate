@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -47,13 +49,27 @@ function pattern(words: string): RegExp {
     return new RegExp(`(?<![\\w-])${escaped.join("\\s+")}(?![\\w-])`);
 }
 
+function usesSuwgate(directory: string): boolean {
+    try {
+        const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+            cwd: directory,
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
+        return existsSync(path.join(top, "suwgate.yml"));
+    } catch {
+        return false;
+    }
+}
+
 const SKIPPING = "An agent never skips git hooks: drop --no-verify. A push needs a ship record: run /suwgate:ship, which pushes for you.";
 
 export function guardPr(input: string, root: string, prCommands: readonly string[]): GuardPrVerdict {
     const call = callOf(input, root);
+    const directory = directoryOf(call);
+    if (!usesSuwgate(directory)) return { exitCode: 0, message: "" };
     if (SKIPPED_HOOKS.test(call.command)) return { exitCode: 2, message: SKIPPING };
     const guarded = [...BUILT_IN, ...prCommands].filter((words) => words.trim() !== "").some((words) => pattern(words).test(call.command));
-    const directory = directoryOf(call);
     if (!guarded || hasShipRecord(directory, treeOf(directory, "HEAD"))) return { exitCode: 0, message: "" };
     return { exitCode: 2, message: NO_RECORD };
 }

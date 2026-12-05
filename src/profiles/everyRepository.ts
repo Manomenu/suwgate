@@ -2,9 +2,19 @@ import type { Step } from "../gate/contract.ts";
 import { criteriaStep } from "./criteria.ts";
 import { criteriaRanStep } from "./criteriaRan.ts";
 import { composeFile } from "./database.ts";
-import { withChanged } from "./shell.ts";
+import { quoted, withChanged } from "./shell.ts";
 
 const SHELL_SCRIPT = /\.sh$|^\.githooks\/[^/]+$/;
+
+const WITHOUT_LINKED_WORKTREES = [
+    "[extend]",
+    "useDefault = true",
+    "[[allowlists]]",
+    'description = "the linked worktrees of Claude Code: each is a checkout of its own, scanned by its own gate"',
+    'paths = ["^\\\\.claude/worktrees/"]',
+].join("\n");
+
+const DEFAULT_CONFIG_WITHOUT_LINKED_WORKTREES = `if [ ! -f .gitleaks.toml ] && [ -z "\${GITLEAKS_CONFIG:-}\${GITLEAKS_CONFIG_TOML:-}" ]; then export GITLEAKS_CONFIG_TOML=${quoted(WITHOUT_LINKED_WORKTREES)}; fi`;
 
 export const everyRepositorySteps: readonly Step[] = [
     {
@@ -28,10 +38,10 @@ export const everyRepositorySteps: readonly Step[] = [
         id: "gitleaks",
         title: "secrets in git and in the working tree (gitleaks)",
         needs: ["gitleaks"],
-        run: [
+        run: `${DEFAULT_CONFIG_WITHOUT_LINKED_WORKTREES}; ${[
             "if git rev-parse --verify -q HEAD >/dev/null; then gitleaks git . --no-banner --redact --log-level warn; fi",
             "gitleaks dir . --no-banner --redact --log-level warn --max-target-megabytes 1",
-        ].join(" && "),
+        ].join(" && ")}`,
         limitSeconds: 300,
     },
 ];

@@ -22,6 +22,7 @@ beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), "suwgate-guardpr-"));
     git("init", "-q", "-b", "master");
     writeFileSync(path.join(root, "a.txt"), "a");
+    writeFileSync(path.join(root, "suwgate.yml"), "profiles: [web]\n");
     git("add", "-A");
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a");
 });
@@ -70,6 +71,20 @@ describe("the guard-pr hook", () => {
             expect(call(`cd ${worktree} && cd ${root} && gh pr create`, root)).toBe(2);
         } finally {
             rmSync(outside, { recursive: true, force: true });
+        }
+    });
+
+    it("leaves a repository without suwgate alone, even when the session's own repository uses it", () => {
+        const plain = mkdtempSync(path.join(tmpdir(), "suwgate-guardpr-plain-"));
+        execFileSync("git", ["init", "-q"], { cwd: plain });
+        const call = (command: string) => guardPr(JSON.stringify({ cwd: root, tool_name: "Bash", tool_input: { command } }), root, []);
+
+        try {
+            expect(call(`cd ${plain} && gh pr create --fill`)).toEqual({ exitCode: 0, message: "" });
+            expect(call(`cd ${plain} && git push --no-verify`)).toEqual({ exitCode: 0, message: "" });
+            expect(call("gh pr create --fill").exitCode).toBe(2);
+        } finally {
+            rmSync(plain, { recursive: true, force: true });
         }
     });
 
