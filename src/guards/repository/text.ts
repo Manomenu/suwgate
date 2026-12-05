@@ -2,6 +2,8 @@ import path from "node:path";
 
 import type { Profile } from "../../gate/contract.ts";
 
+export const RECIPE = /^@?([A-Za-z_][\w-]*)(?:\s[^:]*)?:(?!=)/;
+
 export function baseName(file: string): string {
     return path.posix.basename(file);
 }

@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
-## 0.21.4
+## 0.22.1
 
 ### Patch Changes
 
 - The ship skill ships a bug fix instead of stopping on it: a test added or changed that is red on the merge-base, with no spec changed, is the kind bug fix, whose PR proof is one scenario before and after, where before is the bug. The contradiction stop names the two ways out (the failing test, or the promise in the spec), and the shared rules list the kind. The review of a ship returns its findings as a list instead of a page; findings left unfixed go to the PR proof as what remains, and the garden skill collects their guards from the merged pull requests. It needs the suwagent release whose `/suwagent:agent-review` returns a list. `AGENTS.shared.md` lists the new kind: run `suwgate agents-shared` after upgrading and commit the copy.
+
+## 0.22.0
+
+### Minor Changes
+
+- New guard `media-recipes` (set `stack`, profile `web`): a web app has the recipes `just record` and `just screenshot`, its own tools built from blocks that make the videos and pictures of the locally running app for a PR proof or a recap. A repository with the `web` profile adds both recipes (the finding says how they are built; the example is `Myapp.Web/record/` of solid-dotnet-app-tpl), or takes the guard out with `guards.skip` and a reason.
 
 ## 0.21.3
 
