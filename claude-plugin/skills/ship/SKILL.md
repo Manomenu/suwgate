@@ -91,10 +91,12 @@ needs neither goes through without suwagent.
 
     Red on the merge-base is proven by running only that test against the code before the change, never the
     full gate. The order of the commits proves nothing: the pre-commit hook refuses a red quick gate, so a failing
-    test and its fix usually land in one commit. In a scratch folder outside the repository:
+    test and its fix usually land in one commit. In a new, empty scratch folder outside the repository (never one
+    an earlier run left behind):
     `git worktree add --detach <folder>/before <merge-base>`, then `git -C <folder>/before checkout <branch> -- <test file>`
     for each added or changed test file, install the dependencies there as the repository's development docs say, and run
-    only that file with `suwgate step <its test step> -- <test file>`. It must fail on an assertion that describes
+    only those tests with `suwgate step <its test step> -- <selector>`, where the selector is the one the step's tool
+    takes (`suwgate step` lists the tool: a file path for Vitest or Playwright, `--filter-class` for xUnit v3). It must fail on an assertion that describes
     the bug; a failure only because the test names code the fix added (a compile error, a missing export) proves
     nothing. Keep the failing lines for step 8, then `git worktree remove --force <folder>/before`.
 

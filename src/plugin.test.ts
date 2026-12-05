@@ -192,7 +192,7 @@ describe("the suwgate plugin", () => {
         const proof = skill("ship").split("8. **PR proof.**")[1]?.replace(/\s+/g, " ") ?? "";
 
         expect(kind).toMatch(/\| bug fix +\| one scenario, before and after, where before is the bug/);
-        expect(kind).toContain("merge-base");
+        expect(kind).toContain("Red on the merge-base is proven by running only that test");
         expect(proof).toContain("bug fix");
         expect(read("AGENTS.shared.md").replace(/\s+/g, " ")).toContain(
             "a bug fix one scenario, before and after, where before is the bug",
@@ -212,7 +212,13 @@ describe("the suwgate plugin", () => {
     });
 
     it("has no ship text that mentions a review page: the review returns its findings as a list", () => {
-        const texts = ["claude-plugin/skills/ship/SKILL.md", "claude-plugin/agents/shipper.md", "README.md", "AGENTS.shared.md"];
+        const texts = [
+            "claude-plugin/skills/ship/SKILL.md",
+            "claude-plugin/skills/garden/SKILL.md",
+            "claude-plugin/agents/shipper.md",
+            "README.md",
+            "AGENTS.shared.md",
+        ];
 
         expect(texts.filter((file) => /review page/i.test(read(file).replace(/\s+/g, " ")))).toEqual([]);
     });
