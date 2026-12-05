@@ -80,8 +80,9 @@ const CONFIG = JSON.stringify({
         db: { ports: [{ target: 5432, published: "5533", host_ip: "127.0.0.1", protocol: "tcp" }] },
         mail: {
             ports: [
+                { target: 8000, published: "8085", protocol: "udp" },
                 { target: 1025, published: "1085", protocol: "tcp" },
-                { target: 8025, published: "8085", protocol: "udp" },
+                { target: 1143, published: "1143", protocol: "tcp" },
             ],
         },
         server: {},
@@ -139,8 +140,9 @@ describe("dev smoke --ci", () => {
     it("reads every published port of the resolved compose file", () => {
         expect(publishedPorts(CONFIG)).toEqual([
             { service: "db", target: 5432, published: "5533", protocol: "tcp" },
+            { service: "mail", target: 8000, published: "8085", protocol: "udp" },
             { service: "mail", target: 1025, published: "1085", protocol: "tcp" },
-            { service: "mail", target: 8025, published: "8085", protocol: "udp" },
+            { service: "mail", target: 1143, published: "1143", protocol: "tcp" },
             { service: "web", target: 8080, published: "8190", protocol: "tcp" },
         ]);
     });
@@ -154,8 +156,9 @@ describe("dev smoke --ci", () => {
                 '      - "127.0.0.1::5432"',
                 "  mail:",
                 "    ports: !override",
+                '      - "127.0.0.1::8000/udp"',
                 '      - "127.0.0.1::1025"',
-                '      - "127.0.0.1::8025/udp"',
+                '      - "127.0.0.1::1143"',
                 "  web:",
                 "    ports: !override",
                 '      - "127.0.0.1::8080"',
@@ -164,7 +167,7 @@ describe("dev smoke --ci", () => {
         );
     });
 
-    it("runs the browser tests against the stack after the smoke test passed, with the address of the stack and of every service", async () => {
+    it("runs the browser tests against the stack after the smoke test passed, with the address of the stack and of the first tcp port of every service", async () => {
         const { environment, calls, out } = ciEnvironment(stack(), HEALTHY, { e2e: true });
         expect(await runSmokeCi(environment)).toBe(0);
         const playwright = calls.find((call) => call.argv.includes("playwright"));

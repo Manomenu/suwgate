@@ -85,6 +85,15 @@ jobs:
       tree: ${{ steps.proof.outputs.tree }}
       hosted: ${{ steps.proof.outputs.hosted }}
     steps:
+      - name: The stack-e2e inputs fit together (it needs smoke and browser)
+        if: inputs.stack-e2e
+        env:
+          SMOKE: ${{ inputs.smoke }}
+          BROWSER: ${{ inputs.browser }}
+        run: |
+          set -euo pipefail
+          [ "$SMOKE" = true ] || { echo "stack-e2e without smoke: the browser tests run against the smoke test's stack, so set smoke: true" >&2; exit 1; }
+          [ -n "$BROWSER" ] || { echo "stack-e2e needs browser: name the Playwright browser the tests use, e.g. chromium" >&2; exit 1; }
       - name: Has this push's tree already passed? (a green ci/tree stamp of the same tree on this commit or on the head of its merged pull request; any doubt runs the full gate)
         id: proof
         env:
@@ -406,10 +415,7 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         env:
           BROWSER: ${{ inputs.browser }}
-        run: |
-          set -euo pipefail
-          [ -n "$BROWSER" ] || { echo "stack-e2e needs browser: name the Playwright browser the tests use, e.g. chromium" >&2; exit 1; }
-          pnpm exec playwright install --with-deps "$BROWSER"
+        run: pnpm exec playwright install --with-deps "$BROWSER"
       - name: The stack, built and smoke-tested beside the gate on a GitHub-hosted runner, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
         env:
           SMOKE_ENV: ${{ inputs.smoke-env }}
