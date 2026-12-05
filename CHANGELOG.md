@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.22.0
+
+### Minor Changes
+
+- New guard `media-recipes` (set `stack`, profile `web`): a web app has the recipes `just record` and `just screenshot`, its own tools built from blocks that make the videos and pictures of the locally running app for a PR proof or a recap. A repository with the `web` profile adds both recipes (the finding says how they are built; the example is `Myapp.Web/record/` of solid-dotnet-app-tpl), or takes the guard out with `guards.skip` and a reason.
+
 ## 0.21.3
 
 ### Patch Changes

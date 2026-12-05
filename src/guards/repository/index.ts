@@ -11,6 +11,7 @@ import { hooks } from "./hooks.ts";
 import { humanDocs } from "./humanDocs.ts";
 import { imagePins } from "./imagePins.ts";
 import { justModules } from "./justModules.ts";
+import { mediaRecipes } from "./mediaRecipes.ts";
 import { noRawColors } from "./noRawColors.ts";
 import { repositoryLayout } from "./repositoryLayout.ts";
 import { requiredFiles } from "./requiredFiles.ts";
@@ -41,4 +42,5 @@ export const repositoryGuards: readonly Guard[] = [
     suwfrontkitWiring,
     testTiming,
     humanDocs,
+    mediaRecipes,
 ];

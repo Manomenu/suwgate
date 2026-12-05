@@ -369,6 +369,7 @@ source. Every guard of this table is listed, with its set:
 | `scripts-called`                     | stack | every script is called by something                                                                                                               |
 | `scripts-help`                       | stack | every script answers `--help` with a usage text                                                                                                   |
 | `human-docs`                         | stack | the docs for people never tell a person to run a script meant for agents (`scripts/.internal/`); people run `just` recipes                        |
+| `media-recipes`                      | stack | a web app has `just record` and `just screenshot`, its own tools built from blocks for the videos and pictures of a PR proof or a recap           |
 | `image-pins`                         | stack | every container image is pinned to a version                                                                                                      |
 | `compose-ports`                      | stack | compose publishes ports on the loopback only                                                                                                      |
 | `dependency-direction`               | stack | a library never depends on an application, and no repository depends on a package its settings forbid                                             |

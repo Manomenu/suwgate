@@ -1,6 +1,6 @@
 import type { Finding, Guard, GuardContext } from "../../gate/contract.ts";
 import { moduleName } from "./justModules.ts";
-import { baseName, inProfileDirectory, numberedLines } from "./text.ts";
+import { baseName, inProfileDirectory, numberedLines, RECIPE } from "./text.ts";
 
 const AGENT_SCRIPT = /(^|\/)\.internal\/|^[^/]+\.Gate\/scripts\//;
 const AGENT_PATH = /\.internal\/|\.Gate\/scripts\//;
@@ -9,7 +9,6 @@ const SHELL_FENCE = new Set(["", "sh", "bash", "zsh", "shell", "console", "shell
 const CODE_SPAN = /(`+)(.+?)\1/g;
 const DESCRIBED = /(\(|\b(runs|calls|starts|through|via)\s+)$/;
 const VARIABLE = /^(?:export\s+)?([A-Za-z_][\w-]*)\s*:=/;
-const RECIPE = /^@?([A-Za-z_][\w-]*)(?:\s[^:]*)?:(?!=)/;
 
 interface Command {
     line: number;
