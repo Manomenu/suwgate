@@ -223,6 +223,26 @@ describe("the suwgate plugin", () => {
         expect(texts.filter((file) => /review page/i.test(read(file).replace(/\s+/g, " ")))).toEqual([]);
     });
 
+    it("has a ship skill that writes the guards of every review, fixed or not, in a fixed section of the pull request description", () => {
+        const step = skill("ship").split("7. **Review**")[1]?.split("8. **PR proof.**")[0]?.replace(/\s+/g, " ") ?? "";
+
+        expect(step).toContain("pull request description");
+        expect(step).toContain("`## Guard candidates`");
+        expect(step).toContain("fixed or not");
+        expect(step).toContain("`- <guard> · <finding> (<file:line>)`");
+        expect(step).toContain("`none`");
+    });
+
+    it("has a garden skill that reads the guard candidates from that section of the merged pull requests, never from a page", () => {
+        const heading = /`(## [^`]+)`/.exec(skill("ship").split("7. **Review**")[1] ?? "")?.[1] ?? "no heading in ship";
+        const step = skill("garden").split("3. **Guard candidates")[1]?.split("4. **Mistakes")[0]?.replace(/\s+/g, " ") ?? "";
+
+        expect(step).toContain(`\`${heading}\``);
+        expect(step).toContain("gh pr list --state merged");
+        expect(step).toContain("`garden.at`");
+        expect(step).not.toMatch(/PR proof|docs\/visual|page/);
+    });
+
     it("has a ship skill that computes the size, names the overrides in both languages and never skips a phase silently", () => {
         const text = skill("ship").replace(/\s+/g, " ");
 

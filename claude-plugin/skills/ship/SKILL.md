@@ -137,6 +137,11 @@ needs neither goes through without suwagent.
    read-only reviewer in a clean context and returns its findings as a short list, each with a severity,
    file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding:
    fix it and go back to step 4. Keep every finding left unfixed, with its guard, for step 8 and the hand-back.
+   Then write the guards of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
+   under the heading `## Guard candidates`, for every finding fixed or not: one line `- <guard> · <finding> (<file:line>)`
+   per finding whose guard is not none, or the single line `none` when the review named no guard. `/suwgate:garden`
+   reads this section of the merged pull requests with `gh`, so it stays in the description, in this format, and
+   nowhere else. A change that had no review gets no section.
 8. **PR proof.** The recordings are where this repository's CI puts them, which only this skill knows, so hand
    them over before calling the proof skill:
     1. The "after" recordings are the `proof-media` artifact of the green CI run of the pull request that step 6

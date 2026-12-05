@@ -1,6 +1,6 @@
 ---
 name: garden
-description: One weekly gardening run over a repository, in a fixed order. It finds where the documentation has drifted from the repository (commands, files, skills, guards or flags that no longer exist, wrong counts, one rule stated in several files with different words), reads what the gate says about itself (`suwgate stats` and `suwgate doctor`) collects the guards of recent review findings nobody acted on, and finds the mistakes that came back (the same step red again, the same correction given twice, a revert) with the highest place each could be fixed for good. It fixes documentation only, in small pull requests through /suwgate:ship, and lists everything else for the owner in at most ten lines. Start it only when the user asks for it or a schedule runs it, never on your own initiative.
+description: One weekly gardening run over a repository, in a fixed order. It finds where the documentation has drifted from the repository (commands, files, skills, guards or flags that no longer exist, wrong counts, one rule stated in several files with different words), reads what the gate says about itself (`suwgate stats` and `suwgate doctor`) collects the guard candidates that reviews wrote into merged pull requests and nobody acted on, and finds the mistakes that came back (the same step red again, the same correction given twice, a revert) with the highest place each could be fixed for good. It fixes documentation only, in small pull requests through /suwgate:ship, and lists everything else for the owner in at most ten lines. Start it only when the user asks for it or a schedule runs it, never on your own initiative.
 when_to_use: The user says "garden", "ogródek", "weekly cleanup", "sprawdź czy dokumentacja się nie rozjechała", or a scheduled task runs it.
 argument-hint: "[empty: the current repository]"
 ---
@@ -30,11 +30,14 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
    is protected by the gate's check. Report: guards with no finding in the period (quiet) and slow
    steps, as candidates for the owner; anything broken in `wall`, as it is. Read the numbers before calling a guard useless: a quiet
    guard in a short period proves nothing, so name the period.
-3. **Guard candidates nobody acted on.** The review of a ship returns its findings as a list, and ship puts the
-   findings left unfixed, each with its guard, in the PR proof as what remains (for a refactor, in the pull request
-   description). Read them in the pull requests merged in the last weeks (`gh pr list --state merged`, then each
-   description and the PR proof it links) and collect the guards that are not `none`. Drop the ones the repository already has now (check the
-   gate's config, lint config, tests). List the rest, grouped when several name the same guard.
+3. **Guard candidates nobody acted on.** `/suwgate:ship` writes the guards its review named, for findings fixed or
+   not, under the heading `## Guard candidates` of the pull request description: one line
+   `- <guard> · <finding> (<file:line>)` each, or `none`; a pull request without the heading had no review. Read the
+   pull requests merged since the last run (`garden.at` of `suwgate dashboard --json`; the last 30 days when it is
+   `null` or the repository has no suwgate):
+   `gh pr list --state merged --search "merged:>=<date>" --limit 200 --json number,body`, and take the lines of
+   that section. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
+   the rest, grouped when several name the same guard.
 4. **Mistakes that came back.** A mistake is a class once it has happened twice; one occurrence is
    an accident and is not listed. Collect occurrences from what already records them, cheapest first,
    and skip a source that is not there:

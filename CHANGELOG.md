@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.23.1
+
+### Patch Changes
+
+- The garden skill finds the guard candidates of reviews again. The ship skill writes the guards its review named, for every finding fixed or not, under the heading `## Guard candidates` of the pull request description (one line `- <guard> · <finding> (<file:line>)` each, or `none`), and the garden skill reads that section from the pull requests merged since its last run, with `gh`, instead of looking for them in PR proof pages.
+
 ## 0.23.0
 
 ### Minor Changes
