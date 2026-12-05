@@ -205,7 +205,7 @@ function overlap(a: { start: number; end: number }, b: { start: number; end: num
     return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
 }
 
-export interface TimingRow {
+interface TimingRow {
     path: string[];
     times: number;
     totalMs: number;
