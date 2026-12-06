@@ -148,7 +148,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate timing [--days <n>] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -178,10 +178,6 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
                            --days <n> the period (30 by default), --json the same numbers as one JSON object
-  suwgate timing           where the time of shipping goes, from suwgate-timing.jsonl: every subagent, skill and shipping step with
-                           its times, total, median and share of the work, nested under the agent or skill it ran in, with that one's
-                           own work; the waiting for a person apart and never inside a step: permission prompts and the time between
-                           turns; --days <n> the period (7 by default)
   suwgate doctor           is the wall up: reads the rules and the branch protection of the main branch through gh and fails
                            when it needs no pull request, requires no status check or not the gate's, allows force pushes or
                            deletion, or when core.hooksPath and the hooks are not wired here; exit 2 when gh cannot answer
@@ -199,7 +195,7 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            page's first line up to when CI was read, or why it was not; --no-ci reads this machine only
   suwgate dashboard --json
                            the data of the page as one JSON object on stdout (schemaVersion, attention, ci, wall, runs, stopped,
-                           branches, steps, guards, exceptions, hooks, quietGuards, criteria, plugin, garden, about), no file
+                           branches, steps, guards, exceptions, hooks, quietGuards, criteria, plugin, garden, timing, about), no file
   suwgate dashboard --serve [--port <n>]
                            the same page live, at http://127.0.0.1:<port>/ (4780, else the next free port), for a browser tab kept
                            open beside the work: it follows new runs, cleaning traces and changes of suwgate.yml within seconds and
@@ -224,7 +220,7 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 
 ## Claude Code plugin
 
-The `suwgate` plugin teaches Claude Code the CLI and lets an agent read what the gate knows. It is installed from this repository's marketplace, not from npm. Its hooks enforce nothing: one at session start prints `suwgate context` (a short map of how work reaches a pull request here and where the gate stands; nothing when the repository has no suwgate), and the others record in the background, through `suwgate hook timing`, what `suwgate timing` shows. It wires none of the gate's own hooks: those are wired per repository in `.claude/settings.json` and `core.hooksPath`, and the `hooks` guard and `suwgate doctor` check them.
+The `suwgate` plugin teaches Claude Code the CLI and lets an agent read what the gate knows. It is installed from this repository's marketplace, not from npm. Its hooks enforce nothing: one at session start prints `suwgate context` (a short map of how work reaches a pull request here and where the gate stands; nothing when the repository has no suwgate), and the others record in the background, through `suwgate hook timing`, what the dashboard's part Shipping time shows. It wires none of the gate's own hooks: those are wired per repository in `.claude/settings.json` and `core.hooksPath`, and the `hooks` guard and `suwgate doctor` check them.
 
 The suwgate plugin works with the suwagent plugin ([Manomenu/suwalski-agent-plugin](https://github.com/Manomenu/suwalski-agent-plugin)): the spec pages with acceptance criteria, the review of the diff and the PR proof that `/suwgate:ship` asks for come from it. Install both, suwagent first, each with auto-update on. suwagent never depends on suwgate.
 
@@ -272,7 +268,7 @@ The plugin has two agents, each with its own clean context. `/suwgate:ship` star
 | `suwgate:shipper`    | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, and starts the simplifier and the suwagent skills |
 | `suwgate:simplifier` | shell, files                   | makes the change simpler without changing its behaviour; commits it, never pushes                               |
 
-The plugin describes suwgate 0.25.0; a repository on an older package lacks `stats`, `doctor`, `dashboard`, `garden-ran` and `timing`, and the skills say so instead of working around it.
+The plugin describes suwgate 0.25.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or the dashboard's part Shipping time, and the skills say so instead of working around it.
 
 ## Configuration
 

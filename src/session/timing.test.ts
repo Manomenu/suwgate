@@ -4,20 +4,15 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import {
-    formatDuration,
-    formatTiming,
-    parseTiming,
-    recordTiming,
-    stepOf,
-    summarizeTiming,
-    TIMING_FILE,
-    type TimingEvent,
-    timingEvent,
-} from "./timing.ts";
+import { parseTiming, recordTiming, stepOf, summarizeTiming, type TimingEvent, timingEvent } from "./timing.ts";
 
 const START = Date.parse("2026-12-01T10:00:00Z");
 const MINUTE = 60_000;
+const TIMING_FILE = "suwgate-timing.jsonl";
+
+function minutes(ms: number): number {
+    return ms / MINUTE;
+}
 
 function at(minutes: number): string {
     return new Date(START + minutes * MINUTE).toISOString();
@@ -71,6 +66,28 @@ describe("recording", () => {
         ]);
     });
 
+    it("marks a step started in the background, and leaves out a forked skill, whose work is its own subagent", () => {
+        const file = path.join(mkdtempSync(path.join(tmpdir(), "suwgate-timing-")), TIMING_FILE);
+        writeFileSync(file, "");
+        const now = new Date(START);
+        const background = hook({
+            hook_event_name: "PostToolUse",
+            tool_name: "Bash",
+            tool_input: { command: "gh run watch 1", run_in_background: true },
+            duration_ms: 300,
+        });
+        const forked = hook({
+            hook_event_name: "PostToolUse",
+            tool_name: "Skill",
+            tool_input: { skill: "suwgate:ship" },
+            tool_response: { status: "forked" },
+            duration_ms: 30,
+        });
+
+        expect(timingEvent(background, now, file)?.background).toBe(true);
+        expect(timingEvent(forked, now, file)).toBeNull();
+    });
+
     it("ignores input that is not a hook's", () => {
         const folder = mkdtempSync(path.join(tmpdir(), "suwgate-timing-"));
         const file = path.join(folder, TIMING_FILE);
@@ -104,30 +121,32 @@ describe("summary", () => {
     it("nests the steps under the agent they ran in, gives it its own work, and keeps the waiting for a person out of the steps", () => {
         const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
 
-        expect(summary.work.map((row) => [row.path.join(" > "), formatDuration(row.totalMs)])).toEqual([
-            ["suwgate:shipper", "31m00s"],
-            ["suwgate:shipper > ci: wait", "10m00s"],
-            ["suwgate:shipper > skill suwagent:pr-proof", "9m00s"],
-            ["suwgate:shipper > own work", "5m00s"],
-            ["suwgate:shipper > gate: suwgate ship", "4m00s"],
-            ["suwgate:shipper > suwgate:simplifier", "2m00s"],
-            ["suwgate:shipper > pull request: open", "1m00s"],
-            ["merge", "5s"],
+        expect(summary.work.map((row) => [row.path.join(" > "), minutes(row.totalMs)])).toEqual([
+            ["suwgate:shipper", 31],
+            ["suwgate:shipper > ci: wait", 10],
+            ["suwgate:shipper > skill suwagent:pr-proof", 9],
+            ["suwgate:shipper > own work", 5],
+            ["suwgate:shipper > gate: suwgate ship", 4],
+            ["suwgate:shipper > suwgate:simplifier", 2],
+            ["suwgate:shipper > pull request: open", 1],
+            ["merge", 5000 / MINUTE],
         ]);
         expect(summary.waiting).toEqual({
             permission: { times: 1, totalMs: 9 * MINUTE },
             turn: { times: 1, totalMs: 139 * MINUTE },
         });
-        expect(formatDuration(summary.workMs)).toBe("31m05s");
+        expect(summary.workMs).toBe(31 * MINUTE + 5000);
     });
 
-    it("prints the steps indented under their agent with their share, and the waiting apart", () => {
-        const text = formatTiming(summarizeTiming(events, 7, new Date(START + 200 * MINUTE)));
+    it("keeps a step started in the background out of the work, counted as not measured, since its tool returned at once", () => {
+        const background: TimingEvent[] = [
+            { at: at(1), event: "PostToolUse", session: "s", step: "ci: wait", durationMs: 300, background: true },
+            { at: at(2), event: "PostToolUse", session: "s", step: "merge", durationMs: 2000 },
+        ];
+        const summary = summarizeTiming(background, 7, new Date(START + 60 * MINUTE));
 
-        expect(text).toMatch(/^suwgate:shipper +1 +31m00s +31m00s +100%$/m);
-        expect(text).toMatch(/^ {2}ci: wait +1 +10m00s +10m00s +32%$/m);
-        expect(text).toMatch(/^ {2}permission prompts +1 +9m00s$/m);
-        expect(text).toMatch(/^ {2}between turns +1 +2h19m$/m);
+        expect(summary.work.map((row) => row.path.join(" > "))).toEqual(["merge"]);
+        expect(summary.background).toEqual({ "ci: wait": 1 });
     });
 
     it("counts a turn from the last stop before the person's prompt, so a stop the gate refused is not waiting", () => {
@@ -151,7 +170,9 @@ describe("summary", () => {
         expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).waiting.permission).toEqual({ times: 2, totalMs: 5 * MINUTE });
     });
 
-    it("leaves out what is older than the period, and says so when nothing is left", () => {
-        expect(formatTiming(summarizeTiming(events, 1, new Date(START + 3 * 24 * 60 * MINUTE)))).toContain("nothing recorded");
+    it("leaves out what is older than the period", () => {
+        const summary = summarizeTiming(events, 1, new Date(START + 3 * 24 * 60 * MINUTE));
+
+        expect([summary.work, summary.waiting.turn.times, summary.waiting.permission.times]).toEqual([[], 0, 0]);
     });
 });

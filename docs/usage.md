@@ -199,41 +199,24 @@ Candidates for review: a quiet guard may still be worth keeping when it guards s
 The quiet guards are those that ran in the period with no finding and no excepted finding; each line records the ids of the guards
 that ran. `--json` prints the same numbers as one JSON object. With no history it says so and exits 0.
 
-## Where the time of shipping goes: suwgate timing
+## Where the time of shipping goes: the dashboard's part Shipping time
 
-The goal is to know which step of the way from a written change to a merged pull request to make faster. The suwgate plugin's hooks
-run `suwgate hook timing` in the background, so they never slow a turn down, and append one line of JSON to `suwgate-timing.jsonl`
-in the git common directory for: a subagent's start and stop (the shipper, the simplifier, the reviewer), a Skill call (the PR
-proof), a Bash command that is a step of shipping (`suwgate ship` and `step`, waiting for CI, opening and merging the pull request,
-downloading or making the recordings, `git commit` with its pre-commit gate, `git push`), a permission prompt and the tool call that
-ends it, the end of a turn and the next prompt. The gate's own steps stay in `suwgate stats`; they are not written twice.
+The goal is to know which step of the way from a written change to a merged pull request to make faster, in the same place as the
+rest of what the gate knows. The suwgate plugin's hooks run `suwgate hook timing` in the background, so they never slow a turn down,
+and append one line of JSON to `suwgate-timing.jsonl` in the git common directory for: a subagent's start and stop (the shipper, the
+simplifier, the reviewer), a Skill call that runs in the conversation (the PR proof; a forked skill is its subagent), a Bash command
+that is a step of shipping (`suwgate ship` and `step`, waiting for CI, opening and merging the pull request, downloading or making
+the recordings, `git commit` with its pre-commit gate, `git push`), a permission prompt and the tool call that ends it, the end of a
+turn and the next prompt. The gate's own steps stay in the part Runs; they are not written twice.
 
-`suwgate timing [--days <n>]` (7 days by default) prints every step with its count, total, median and share of the work, nested
-under the agent or the skill it ran in, which gets a line `own work` for the time none of its steps took:
-
-```text
-suwgate timing, the last 7 days: work without the waiting for a person, which is below it
-work                                           times   total  median   share
-suwgate:shipper                                    1  31m00s  31m00s    100%
-  ci: wait                                         1  10m00s  10m00s     32%
-  skill suwagent:pr-proof                          1   9m00s   9m00s     29%
-  own work                                         1   5m00s   5m00s     16%
-  gate: suwgate ship                               1   4m00s   4m00s     13%
-  suwgate:simplifier                               1   2m00s   2m00s      6%
-  pull request: open                               1   1m00s   1m00s      3%
-merge                                              1      5s      5s      0%
-all work                                              31m05s            100%
-
-waiting for a person                           times   total
-  permission prompts                               1   9m00s
-  between turns                                    1   2h19m
-```
-
-The waiting for a person is never inside a step. A permission prompt waits from the prompt until the tool it asked for starts (the
-hook's `duration_ms` counts the tool alone), or, when it was refused, until the next thing that agent did; it is taken out of every
-agent and skill it fell in. The time between the end of a turn and the next prompt is the waiting for the owner's answer or approval.
-A skill lasts until the next skill of the same agent or the end of that agent or turn. Bash commands run in the background and an
-agent started in the background beside another are not told apart from nested ones: the summary nests by time.
+`suwgate dashboard` shows them as its part 9, Shipping time, and `suwgate dashboard --json` as `timing`: every step with its count,
+total, median and share of the work, nested under the agent or the skill it ran in, which gets a row `own work` for the time none of
+its steps took. The waiting for a person is apart and never inside a step. A permission prompt waits from the prompt until the tool it
+asked for starts (the hook's `duration_ms` counts the tool alone), or, when it was refused, until the next thing that agent did; it is
+taken out of every agent and skill it fell in. The time between the last end of a turn and the next prompt is the waiting for the
+owner's answer or approval. A skill lasts until the next skill of the same agent or the end of that agent or turn. A command started
+in the background returns at once, so its time is unknown: it is listed apart as not measured. Agents started in the background
+beside another are not told apart from nested ones: the part nests by time.
 
 ## Is the wall up: suwgate doctor
 

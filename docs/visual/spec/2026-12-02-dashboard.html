@@ -465,6 +465,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
       <div class="wf-card wf-row"><b>6. Criteria</b><span class="wf-grow"></span><span class="wf-muted">16 criteria · 16 with a test</span><span class="wf-muted">▸</span></div>
       <div class="wf-card wf-row"><b>7. Suwagent</b><span class="wf-grow"></span><span class="wf-muted">version 928851f · 16 skills · 3 hooks · 2 agents</span><span class="wf-muted">▸</span></div>
       <div class="wf-card wf-row"><b>8. Cleaning</b><span class="wf-grow"></span><span class="wf-muted">last run 30 Nov · 5 items found</span><span class="wf-muted">▸</span></div>
+      <div class="wf-card wf-row"><b>9. Shipping time</b><span class="wf-grow"></span><span class="wf-muted">6h 47m of work · the most: suwgate:shipper, 31%</span><span class="wf-muted">▸</span></div>
     </div>
   </div>
   <div class="wire after"><span class="wf-label">część 2 rozwinięta</span>
@@ -539,6 +540,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
     <li><code>AC-dashboard-24</code> Przebiegi CI i przebiegi tej maszyny tworzą jedną historię: części „Przebiegi”, „Złamane” i „Gałęzie” liczą oba rodzaje, pełna bramka ma własny wiersz w podziale na tryby, a każda pozycja „Złamanych” i każda gałąź podaje, ile jej przebiegów pochodzi z CI.</li>
     <li><code>AC-dashboard-25</code> Gdy GitHuba nie da się zapytać (brak <code>gh</code>, brak logowania, brak sieci), strona powstaje z przebiegów tej maszyny i z tego, co odczytano wcześniej, a jej pierwszy wiersz mówi, że CI nie odczytano i dlaczego. Przerwane dociąganie następnym razem zaczyna od miejsca, w którym stanęło. <code>--no-ci</code> nie pyta GitHuba o żadne przebiegi.</li>
     <li><code>AC-dashboard-26</code> Historia zapisuje każdy przebieg <code>suwgate check</code>, <code>suwgate ship</code> i <code>suwgate step</code>. Testy e2e zmiany w <code>suwgate ship</code> są przebiegiem ship: gdy padają, przebieg jest czerwony. Przebieg pojedynczego kroku ma własny tryb, liczy się w „Złamanych” i „Gałęziach”, ale nie w udziale czerwonych bramki.</li>
+    <li><code>AC-dashboard-27</code> Część „Czas wysyłki” pokazuje każdego agenta, umiejętność i krok wysyłki (bramka, czekanie na CI, pull request, nagrania, commit, push, scalenie), które haki pluginu suwgate zapisały w okresie: ile razy, sumę, medianę i udział w całej pracy, zagnieżdżone pod agentem albo umiejętnością, w której biegły, z ich własną pracą. Czekanie na człowieka (pytania o zgodę i czas między turami) stoi osobno i nie wlicza się do żadnego kroku. Krok uruchomiony w tle stoi osobno jako niezmierzony. Bez zapisów część jest jednym zdaniem.</li>
   </ul>
 </section>
 
@@ -548,6 +550,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
   <div class="callout risk"><p><b>Mur nie widzi haka agenta.</b> <code>suwgate doctor</code> sprawdza ochronę gałęzi i <code>core.hooksPath</code>, ale nie wpis <code>guard-pr</code> w <code>.claude/settings.json</code>, który blokuje agentowi otwarcie pull requesta bez ship recordu. Bez niego część 1 może pokazać „trzyma”, choć agent ominie ship.</p></div>
   <div class="callout risk"><p><b>Co wycieka przy publikacji.</b> Strona zawiera nazwy gałęzi, powody wyjątków i nazwę repozytorium. Publikacja na otwartym hostingu ujawnia je każdemu.</p></div>
   <div class="callout assumption"><p>Suwagent potrafi opisać swoje umiejętności, haki i agentów w formie, którą da się odczytać bez uruchamiania agenta. Dziś ta informacja jest w plikach pluginu.</p></div>
+  <div class="callout risk"><p><b>Czas wysyłki widzi tylko tę maszynę i sesje z pluginem suwgate.</b> Zapisy robią haki pluginu w tle; sesja bez pluginu albo na innym komputerze nie zostawia śladu. Kroki agentów uruchomionych obok siebie w tle są zagnieżdżane po czasie, więc mogą trafić pod niewłaściwego rodzica.</p></div>
   <div class="callout assumption"><p>Sprzątanie dostaje nowy krok: zapisanie śladu. Starsze wersje suwagenta go nie zostawiają, więc część 7 będzie u nich pusta.</p></div>
 </section>
 

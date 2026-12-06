@@ -1,5 +1,5 @@
 {
-    "description": "At session start, print the suwgate context of the repository: how work reaches a pull request here and where the gate stands. While Claude Code works, record in the background when subagents, skills, shipping steps, permission prompts and turns start and end, for suwgate timing. Both do nothing when the repository has no suwgate, or its suwgate lacks the command",
+    "description": "At session start, print the suwgate context of the repository: how work reaches a pull request here and where the gate stands. While Claude Code works, record in the background when subagents, skills, shipping steps, permission prompts and turns start and end, for the dashboard's part Shipping time. Both do nothing when the repository has no suwgate, or its suwgate lacks the command",
     "hooks": {
         "SessionStart": [
             {

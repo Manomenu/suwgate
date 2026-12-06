@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { allRuns, CI_HISTORY_FILE, syncedTo, type CiView } from "./ciHistory.ts";
 import { CONFIG_FILE, loadConfig, type Catalog, type Config } from "./config.ts";
-import { collectDashboard, type DashboardData, type GardenView, type PluginView, type WallCheck } from "./dashboard.ts";
+import { collectDashboard, type DashboardData, type GardenView, type PluginView, type TimingView, type WallCheck } from "./dashboard.ts";
 import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 import { HISTORY_FILE, inCommonDir, readRuns } from "./history.ts";
@@ -15,6 +15,7 @@ const SPECS_FOLDER = "docs/visual/spec";
 const WALL_TTL_MS = 5 * 60 * 1000;
 
 export const GARDEN_FILE = "suwgate-garden.jsonl";
+export const TIMING_FILE = "suwgate-timing.jsonl";
 
 export interface DashboardRequest {
     cwd: string;
@@ -28,6 +29,7 @@ export interface DashboardRequest {
     criterionIds: (spec: string) => string[];
     plugin: (root: string) => PluginView | null;
     garden: (file: string | null) => GardenView | null;
+    timing: (file: string | null, days: number, now: Date) => TimingView;
 }
 
 interface Wall {
@@ -89,6 +91,7 @@ function collect(request: DashboardRequest, root: string, config: Config, wall: 
         criterionIds: request.criterionIds,
         plugin: request.plugin(root),
         garden: request.garden(inCommonDir(root, GARDEN_FILE)),
+        timing: request.timing(inCommonDir(root, TIMING_FILE), request.days, request.now()),
     });
 }
 
@@ -191,6 +194,7 @@ export function liveSources(request: DashboardRequest): LiveSources | { exitCode
         inCommonDir(root, HISTORY_FILE),
         inCommonDir(root, CI_HISTORY_FILE),
         inCommonDir(root, GARDEN_FILE),
+        inCommonDir(root, TIMING_FILE),
         path.join(root, CONFIG_FILE),
         path.join(root, ".claude", "settings.json"),
         path.join(root, "criteria.json"),

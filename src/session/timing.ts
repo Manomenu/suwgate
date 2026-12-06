@@ -1,6 +1,5 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
-export const TIMING_FILE = "suwgate-timing.jsonl";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TAIL_BYTES = 64 * 1024;
 const MAIN = "main";
@@ -27,6 +26,7 @@ export interface TimingEvent {
     skill?: string;
     tool?: string;
     durationMs?: number;
+    background?: true;
 }
 
 const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
@@ -81,8 +81,9 @@ export function timingEvent(input: string, now: Date, file: string): TimingEvent
     const input_ = (hook["tool_input"] ?? {}) as Record<string, unknown>;
     const durationMs = typeof hook["duration_ms"] === "number" ? hook["duration_ms"] : 0;
     const step = tool === "Bash" ? stepOf(text(input_["command"]) ?? "") : null;
-    if (step !== null) return { ...base, step, durationMs };
-    const skill = tool === "Skill" ? text(input_["skill"]) : undefined;
+    if (step !== null) return { ...base, step, durationMs, ...(input_["run_in_background"] === true ? { background: true as const } : {}) };
+    const forked = (hook["tool_response"] as { status?: unknown } | null | undefined)?.status === "forked";
+    const skill = tool === "Skill" && !forked ? text(input_["skill"]) : undefined;
     if (skill !== undefined) return { ...base, skill, durationMs };
     return permissionPending(file, session, agent) ? { ...base, tool, durationMs } : null;
 }
@@ -172,7 +173,7 @@ function spansOf(events: readonly TimingEvent[]): Span[] {
             const name = event.agentType ?? "agent";
             return [{ ...base, context: "", name, inner: event.agent, start: time(event), end: time(stop), active: 0 }];
         }
-        if (event.step !== undefined) {
+        if (event.step !== undefined && event.background !== true) {
             const durationMs = event.durationMs ?? 0;
             return [{ ...base, name: event.step, inner: null, start: time(event) - durationMs, end: time(event), active: durationMs }];
         }
@@ -222,6 +223,7 @@ export interface TimingSummary {
     work: TimingRow[];
     workMs: number;
     waiting: { permission: { times: number; totalMs: number }; turn: { times: number; totalMs: number } };
+    background: Record<string, number>;
 }
 
 function median(values: readonly number[]): number {
@@ -299,44 +301,8 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
         }
         return left.length - right.length;
     });
-    return { days, work, workMs, waiting };
-}
-
-export function formatDuration(ms: number): string {
-    const seconds = Math.round(ms / 1000);
-    if (seconds < 60) return `${seconds}s`;
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m${String(seconds % 60).padStart(2, "0")}s`;
-    return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}m`;
-}
-
-export function formatTiming(summary: TimingSummary): string {
-    if (summary.work.length === 0 && summary.waiting.turn.times === 0 && summary.waiting.permission.times === 0) {
-        return `suwgate timing: nothing recorded in the last ${summary.days} days; the suwgate plugin's hooks write ${TIMING_FILE} in the git common directory while Claude Code works here`;
-    }
-    const share = (ms: number): string => (summary.workMs === 0 ? "-" : `${Math.round((100 * ms) / summary.workMs)}%`);
-    const row = (cells: readonly string[]): string =>
-        `${(cells[0] ?? "").padEnd(44)}${cells
-            .slice(1)
-            .map((cell) => cell.padStart(8))
-            .join("")}`;
-    const lines = [
-        `suwgate timing, the last ${summary.days} days: work without the waiting for a person, which is below it`,
-        row(["work", "times", "total", "median", "share"]),
-        ...summary.work.map((item) =>
-            row([
-                `${"  ".repeat(item.path.length - 1)}${item.path.at(-1) ?? ""}`,
-                String(item.times),
-                formatDuration(item.totalMs),
-                formatDuration(item.medianMs),
-                share(item.totalMs),
-            ]),
-        ),
-        row(["all work", "", formatDuration(summary.workMs), "", share(summary.workMs)]),
-        "",
-        row(["waiting for a person", "times", "total"]),
-        row(["  permission prompts", String(summary.waiting.permission.times), formatDuration(summary.waiting.permission.totalMs)]),
-        row(["  between turns", String(summary.waiting.turn.times), formatDuration(summary.waiting.turn.totalMs)]),
-    ];
-    return lines.join("\n");
+    const background: Record<string, number> = {};
+    for (const event of recent)
+        if (event.step !== undefined && event.background === true) background[event.step] = (background[event.step] ?? 0) + 1;
+    return { days, work, workMs, waiting, background };
 }

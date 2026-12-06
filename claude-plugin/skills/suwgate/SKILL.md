@@ -23,7 +23,6 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 - `suwgate step <id>` runs one step and the steps it needs (not a gate pass). `--only` runs that step alone, `--verbose` prints a passed step's output too. Arguments for the step's tool go after `--`: `suwgate step unit-tests -- -t "name"`. Use it to retry one red step.
 - `suwgate ship` needs a clean working tree: runs every step of the gate except the e2e tests that did not change (and the check that needs all of them), then records the tree. Run it before a push or `gh pr create`; both are refused without that record. An agent takes a finished change to a pull request with `/suwgate:ship` (this plugin), which runs it for you.
 - `suwgate stats [--days <n>] [--json]` what the gate caught: runs and red share per mode, quick gate times, slowest steps, guards by findings, guards with none. Use it before you propose a new guard or call one useless.
-- `suwgate timing [--days <n>]` where the time of shipping goes: every subagent, skill and shipping step (gate, CI, pull request, recordings, merge) with its times, total, median and share, nested under the agent or skill it ran in with that one's own work, and the waiting for a person apart: permission prompts and the time between turns. The plugin's hooks record it in the background; read it when the owner asks what slows shipping down.
 - `suwgate doctor` is the wall up: branch protection of the main branch through `gh`, and the hooks wired here. Read-only, needs the network.
 - `suwgate dashboard [--days <n>]` writes one read-only HTML page with the whole method and prints its path. Its runs are this machine's and CI's: each call reads from GitHub only the runs of CI newer than the last one it read and keeps them 90 days; `--no-ci` reads this machine only. `--out <path>` puts it elsewhere; `--serve [--port <n>]` serves it live and runs until interrupted (background only, and only when the owner asks); `--json` prints the data as one JSON object, which is how you read it (see the `insights` skill).
 - `suwgate context` prints a short map of the repository for an agent (at most 1,800 characters, local data only). The plugin's session hook runs it for you.
@@ -44,7 +43,7 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 
 ## Context at session start
 
-The plugin's hook at session start prints `suwgate context`: a short map of how work reaches a pull request here and where the gate stands. Its other hooks only record in the background what `suwgate timing` shows. They enforce nothing; the gate's own hooks are wired per repository.
+The plugin's hook at session start prints `suwgate context`: a short map of how work reaches a pull request here and where the gate stands. Its other hooks only record in the background what the dashboard's part Shipping time shows (`timing` in `suwgate dashboard --json`). They enforce nothing; the gate's own hooks are wired per repository.
 
 ## Skills of this plugin
 
@@ -69,4 +68,4 @@ The plugin's hook at session start prints `suwgate context`: a short map of how 
 
 ## When a command does not exist
 
-Check `suwgate --version`. This plugin describes 0.25.0. A repository on an older version lacks `stats`, `doctor`, `dashboard`, `garden-ran` and `timing`. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.
+Check `suwgate --version`. This plugin describes 0.25.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`, and its dashboard has no part Shipping time. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.
