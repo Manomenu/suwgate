@@ -12,8 +12,9 @@
     another that does not use suwgate.
   - `hook guard-pr` and `hook guard-edit` run with the version on hand where the repository's own suwgate is not installed yet (a new
     worktree), so `pnpm install` there is no longer refused.
-  - The `gitleaks` step leaves `.claude/worktrees/` out of its scan of the working tree, unless the repository has its own
-    `.gitleaks.toml`: each worktree is a checkout with its own gate.
+  - The `gitleaks` step scans the git history and the changes git could commit (changed and new files that git does not
+    ignore), no longer the whole working tree: a file git ignores never enters the repository, so linked worktrees in
+    `.claude/worktrees/` and the traces of old browser tests in `.artifacts/` no longer fail it.
   - `suwgate dev db prune` drops the test and e2e databases of this repository's linked worktrees that are gone (the suffixes `checkout-env` recorded), never another clone's; the e2e step runs it first.
 
 ## 0.24.0

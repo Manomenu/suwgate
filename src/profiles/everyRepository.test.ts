@@ -42,9 +42,32 @@ describe("the gitleaks step", () => {
         expect(scan()).toBe(0);
     });
 
-    it("still finds a secret in the working tree outside them", () => {
+    it("leaves what git ignores alone, such as the traces of old browser tests", () => {
+        writeFileSync(path.join(root, ".gitignore"), ".claude/worktrees/\n.artifacts/\n");
+        secretIn(".artifacts/e2e/test-results/trace.txt");
+
+        expect(scan()).toBe(0);
+    });
+
+    it("finds a secret in a file git could commit, new or changed", () => {
         secretIn("notes.txt");
 
+        expect(scan()).toBe(1);
+    });
+
+    it("finds a secret in a committed file changed since, and one in the history", () => {
+        writeFileSync(path.join(root, "notes.txt"), "nothing\n");
+        execFileSync("git", ["add", "-A"], { cwd: root });
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "notes"], { cwd: root });
+        expect(scan()).toBe(0);
+
+        secretIn("notes.txt");
+        expect(scan()).toBe(1);
+
+        execFileSync("git", ["add", "-A"], { cwd: root });
+        expect(scan()).toBe(1);
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "key"], { cwd: root });
+        rmSync(path.join(root, "notes.txt"));
         expect(scan()).toBe(1);
     });
 });
