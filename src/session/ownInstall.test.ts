@@ -77,6 +77,22 @@ describe("suwgate started anywhere", () => {
         expect(result.stderr).toContain("run pnpm install there");
     });
 
+    it("still guards a tool call where its own version is not installed yet, so the install itself can run", () => {
+        const root = repository({ "Myapp.Web/package.json": DECLARING, "suwgate.yml": "profiles: [web]\n" });
+        const hook = (name: string, input: object) =>
+            spawnSync(process.execPath, [CLI, "hook", name], {
+                cwd: root,
+                encoding: "utf8",
+                env: { PATH: process.env["PATH"], CLAUDE_PROJECT_DIR: root },
+                input: JSON.stringify(input),
+            }).status;
+
+        expect(hook("guard-pr", { cwd: root, tool_name: "Bash", tool_input: { command: "cd Myapp.Web && pnpm install" } })).toBe(0);
+        expect(hook("guard-pr", { cwd: root, tool_name: "Bash", tool_input: { command: "gh pr create --fill" } })).toBe(2);
+        expect(hook("guard-edit", { tool_name: "Edit", tool_input: { file_path: path.join(root, "suwgate.yml") } })).toBe(2);
+        expect(start(root, "hook", "stop").status).toBe(2);
+    });
+
     it("runs itself outside a repository and in a repository that declares no suwgate", () => {
         const outside = mkdtempSync(path.join(tmpdir(), "suwgate-outside-"));
         folders.push(outside);

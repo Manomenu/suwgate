@@ -162,7 +162,8 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            (ALLOW_GATE_EDIT=1 lifts the gate part for one session); only files of its own project
                            (CLAUDE_PROJECT_DIR, else the git checkout it runs in), with the lists of its profiles
   suwgate hook guard-pr    Claude Code PreToolUse hook for Bash: refuses gh pr create and the commands of
-                           settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always
+                           settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
+                           only in a repository with suwgate.yml
   suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
   suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
