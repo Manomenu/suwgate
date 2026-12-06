@@ -16,6 +16,7 @@ import type { CiView } from "./ciHistory.ts";
 import type { RunRecord } from "./history.ts";
 import { listSteps, type ListedStep } from "./plan.ts";
 import { summarize, type Stats } from "./stats.ts";
+import type { TimingSummary } from "./timing.ts";
 
 const DEFAULT_SPECS_FOLDER = "docs/visual/spec";
 
@@ -39,13 +40,6 @@ export interface GardenView {
     found: Record<string, number>;
 }
 
-export interface TimingView {
-    work: { path: string[]; times: number; totalMs: number; medianMs: number }[];
-    workMs: number;
-    waiting: { permission: { times: number; totalMs: number }; turn: { times: number; totalMs: number } };
-    background: Record<string, number>;
-}
-
 export interface DashboardInput {
     name: string;
     days: number;
@@ -63,7 +57,7 @@ export interface DashboardInput {
     criterionIds: (spec: string) => string[];
     plugin: PluginView | null;
     garden: GardenView | null;
-    timing: TimingView;
+    timing: TimingSummary;
 }
 
 interface AttentionItem {
@@ -120,7 +114,7 @@ export interface DashboardData {
     criteria: CriterionRow[] | null;
     plugin: PluginView | null;
     garden: GardenView | null;
-    timing: TimingView;
+    timing: TimingSummary;
 }
 
 const HOOKS = [

@@ -1,5 +1,7 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
+export const TIMING_FILE = "suwgate-timing.jsonl";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TAIL_BYTES = 64 * 1024;
 const MAIN = "main";

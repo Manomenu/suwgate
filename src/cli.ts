@@ -16,7 +16,8 @@ import { allSteps } from "./gate/plan.ts";
 import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
 import { appendCapped, branchOf, inCommonDir, type RunMode, type RunSource } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
-import { dashboard, dashboardAsJson, GARDEN_FILE, liveSources, TIMING_FILE } from "./gate/dashboardFile.ts";
+import { dashboard, dashboardAsJson, GARDEN_FILE, liveSources } from "./gate/dashboardFile.ts";
+import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
 import { startDashboardServer } from "./gate/dashboardServer.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
@@ -35,7 +36,6 @@ import { prePush } from "./session/prePush.ts";
 import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
-import { readTiming, recordTiming, summarizeTiming } from "./session/timing.ts";
 
 const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
@@ -298,7 +298,6 @@ async function main(argv: readonly string[]): Promise<number> {
                 criterionIds,
                 plugin: () => null,
                 garden: () => null,
-                timing: () => summarizeTiming([], 30, new Date()),
             },
             version(),
             process.argv[1] ?? "",
@@ -343,7 +342,6 @@ async function main(argv: readonly string[]): Promise<number> {
             criterionIds,
             plugin: (root: string) => findSuwagent(configDir, root, pluginFiles),
             garden: lastGarden,
-            timing: (file: string | null, days: number, now: Date) => summarizeTiming(readTiming(file), days, now),
         };
         if (values.serve !== true) {
             const result = await (values.json === true ? dashboardAsJson : dashboard)(request);

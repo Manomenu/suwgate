@@ -55,12 +55,6 @@ function requestFor(root: string, wall: DashboardRequest["wall"] = () => Promise
         criterionIds: () => [],
         plugin: () => null,
         garden: () => null,
-        timing: () => ({
-            work: [],
-            workMs: 0,
-            waiting: { permission: { times: 0, totalMs: 0 }, turn: { times: 0, totalMs: 0 } },
-            background: {},
-        }),
     };
 }
 
