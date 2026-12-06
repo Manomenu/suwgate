@@ -23,7 +23,7 @@ function partOf(html: string, slug: string): string {
     return html.slice(html.indexOf(`id="part-${slug}"`)).split('<details class="part"')[0] ?? "";
 }
 
-const PARTS = ["wall", "runs", "broken", "branches", "have", "criteria", "suwagent", "cleaning"];
+const PARTS = ["wall", "runs", "broken", "branches", "have", "criteria", "suwagent", "cleaning", "timing"];
 
 const plugin = {
     version: "abc123",
@@ -37,7 +37,7 @@ const plugin = {
 };
 
 describe("the dashboard page", () => {
-    it("AC-dashboard-1: is one page with all eight parts that asks for nothing outside itself", () => {
+    it("AC-dashboard-1: is one page with all nine parts that asks for nothing outside itself", () => {
         const html = page();
 
         for (const slug of PARTS) expect(html).toContain(`id="part-${slug}"`);
@@ -117,6 +117,30 @@ describe("the dashboard page", () => {
         expect(text(partOf(page(), "suwagent"))).toContain("The suwagent plugin is not installed here.");
     });
 
+    it("AC-dashboard-27: shows each shipping step nested under its agent with times, total, median and share, the waiting for a person apart and a background step as not measured", () => {
+        const minute = 60_000;
+        const timing = {
+            work: [
+                { path: ["suwgate:shipper"], times: 2, totalMs: 40 * minute, medianMs: 20 * minute },
+                { path: ["suwgate:shipper", "ci: wait"], times: 2, totalMs: 10 * minute, medianMs: 5 * minute },
+                { path: ["suwgate:shipper", "own work"], times: 2, totalMs: 30 * minute, medianMs: 15 * minute },
+            ],
+            workMs: 40 * minute,
+            waiting: { permission: { times: 1, totalMs: 9 * minute }, turn: { times: 3, totalMs: 125 * minute } },
+            background: { "ci: wait": 1 },
+        };
+        const html = partOf(page({ timing }), "timing");
+        const shown = text(html);
+
+        expect(shown).toContain("40m 00s of work · the most: suwgate:shipper, 100%");
+        expect(shown).toContain("suwgate:shipper 2 times 40m 00s median 20m 00s 100%");
+        expect(shown).toContain("ci: wait 2 times 10m 00s median 5m 00s 25%");
+        expect(html).toMatch(/padding-inline-start:1\.25em">ci: wait/);
+        expect(shown).toContain("Waiting for a person Permission prompts 1 time 9m 00s Between turns 3 times 2h 05m");
+        expect(shown).toContain("Started in the background, time not measured ci: wait 1 time");
+        expect(text(partOf(page(), "timing"))).toContain("Nothing recorded yet");
+    });
+
     it("AC-dashboard-9: shows the date and the items per kind of the last cleaning, and no next date", () => {
         const cleaning = text(
             partOf(page({ garden: { at: "2026-11-30T10:00:00.000Z", branch: "master", found: { docs: 3, guards: 2 } } }), "cleaning"),
@@ -190,7 +214,7 @@ describe("the dashboard page", () => {
         const many = Array.from({ length: 7 }, (_, index) => ({ name: `check ${index}`, state: "holds" as const, detail: "" }));
         const html = page({ wall: many });
 
-        expect(html.match(/<details class="part"/g)).toHaveLength(8);
+        expect(html.match(/<details class="part"/g)).toHaveLength(9);
         expect(html).not.toMatch(/<details[^>]*\sopen/);
         const wall = partOf(html, "wall");
         expect(wall.match(/<li class="row">/g)).toHaveLength(7);
@@ -201,8 +225,8 @@ describe("the dashboard page", () => {
     it("AC-dashboard-20: explains every part in a sentence shown on hover while closed and at its top once opened", () => {
         const html = page();
 
-        expect(html.match(/<span class="tip" role="tooltip">[^<]{20,}<\/span>/g)).toHaveLength(8);
-        expect(html.match(/<p class="about">[^<]{20,}<\/p>/g)).toHaveLength(8);
+        expect(html.match(/<span class="tip" role="tooltip">[^<]{20,}<\/span>/g)).toHaveLength(9);
+        expect(html.match(/<p class="about">[^<]{20,}<\/p>/g)).toHaveLength(9);
         expect(partOf(html, "wall")).toContain("Can the gate be bypassed?");
         expect(html).toContain("details.part:not([open])>summary:hover .tip");
     });

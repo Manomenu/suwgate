@@ -273,12 +273,11 @@ describe("the suwgate plugin", () => {
         expect(frontmatter(skill("insights"))["description"]).not.toMatch(/never on your own initiative/);
     });
 
-    it("has exactly one hook, SessionStart, declared in the manifest, that prints nothing where there is no suwgate", () => {
+    it("has a SessionStart hook declared in the manifest that prints nothing where there is no suwgate", () => {
         const hooks = json("claude-plugin", "context", "hooks.json") as {
             hooks: Record<string, { matcher: string; hooks: { command: string; args: string[]; timeout: number }[] }[]>;
         };
 
-        expect(Object.keys(hooks.hooks)).toEqual(["SessionStart"]);
         expect(hooks.hooks["SessionStart"]?.[0]?.matcher).toBe("startup|clear|compact");
         const hook = hooks.hooks["SessionStart"]?.[0]?.hooks[0];
         expect(hook?.timeout).toBe(10);
@@ -296,6 +295,41 @@ describe("the suwgate plugin", () => {
         const here = spawnSync("sh", ["-c", script], { env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT }, encoding: "utf8" });
         expect(here.status).toBe(0);
         expect(here.stdout).toContain("/suwgate:ship");
+    });
+
+    it("records timing with every other hook, in the background, and records nothing where there is no suwgate", () => {
+        const hooks = json("claude-plugin", "context", "hooks.json") as {
+            hooks: Record<string, { matcher?: string; hooks: { command: string; args: string[]; async?: boolean }[] }[]>;
+        };
+        const timed = [
+            "UserPromptSubmit",
+            "PermissionRequest",
+            "PostToolUse",
+            "PostToolUseFailure",
+            "SubagentStart",
+            "SubagentStop",
+            "Stop",
+        ];
+
+        expect(Object.keys(hooks.hooks).sort()).toEqual(["SessionStart", ...timed].sort());
+        for (const event of timed) {
+            const [entry] = hooks.hooks[event] ?? [];
+            expect([entry?.matcher, entry?.hooks[0]?.command, entry?.hooks[0]?.args[0], entry?.hooks[0]?.async], event).toEqual([
+                undefined,
+                "sh",
+                "-c",
+                true,
+            ]);
+            expect(entry?.hooks[0]?.args[1], event).toContain("hook timing");
+        }
+        expect(new Set(timed.map((event) => hooks.hooks[event]?.[0]?.hooks[0]?.args[1])).size).toBe(1);
+        const input = JSON.stringify({ hook_event_name: "Stop", session_id: "s" });
+        const result = spawnSync("sh", hooks.hooks["Stop"]?.[0]?.hooks[0]?.args ?? [], {
+            env: { ...process.env, CLAUDE_PROJECT_DIR: tmpdir() },
+            input,
+            encoding: "utf8",
+        });
+        expect([result.status, result.stdout, result.stderr]).toEqual([0, "", ""]);
     });
 
     it("says the ship rule and the three sizes in the same words in the context, the main skill and the shared rules", () => {

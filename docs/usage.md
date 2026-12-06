@@ -199,6 +199,25 @@ Candidates for review: a quiet guard may still be worth keeping when it guards s
 The quiet guards are those that ran in the period with no finding and no excepted finding; each line records the ids of the guards
 that ran. `--json` prints the same numbers as one JSON object. With no history it says so and exits 0.
 
+## Where the time of shipping goes: the dashboard's part Shipping time
+
+The goal is to know which step of the way from a written change to a merged pull request to make faster, in the same place as the
+rest of what the gate knows. The suwgate plugin's hooks run `suwgate hook timing` in the background, so they never slow a turn down,
+and append one line of JSON to `suwgate-timing.jsonl` in the git common directory for: a subagent's start and stop (the shipper, the
+simplifier, the reviewer), a Skill call that runs in the conversation (the PR proof; a forked skill is its subagent), a Bash command
+that is a step of shipping (`suwgate ship` and `step`, waiting for CI, opening and merging the pull request, downloading or making
+the recordings, `git commit` with its pre-commit gate, `git push`), a permission prompt and the tool call that ends it, the end of a
+turn and the next prompt. The gate's own steps stay in the part Runs; they are not written twice.
+
+`suwgate dashboard` shows them as its part 9, Shipping time, and `suwgate dashboard --json` as `timing`: every step with its count,
+total, median and share of the work, nested under the agent or the skill it ran in, which gets a row `own work` for the time none of
+its steps took. The waiting for a person is apart and never inside a step. A permission prompt waits from the prompt until the tool it
+asked for starts (the hook's `duration_ms` counts the tool alone), or, when it was refused, until the next thing that agent did; it is
+taken out of every agent and skill it fell in. The time between the last end of a turn and the next prompt is the waiting for the
+owner's answer or approval. A skill lasts until the next skill of the same agent or the end of that agent or turn. A command started
+in the background returns at once, so its time is unknown: it is listed apart as not measured. Agents started in the background
+beside another are not told apart from nested ones: the part nests by time.
+
 ## Is the wall up: suwgate doctor
 
 The local hooks are speed bumps: an agent with a shell can get around them. The wall is on GitHub: the main branch takes only a

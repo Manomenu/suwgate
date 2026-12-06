@@ -8,7 +8,7 @@ when_to_use: A repository has suwgate.yml and you run its gate, read a red step,
 
 suwgate is the one quality gate of a repository: `suwgate.yml` names the profiles (web, library, dotnet, database), and `suwgate check` runs their steps (typecheck, lint, tests, and so on) plus the repository guards, which keep rules about the files true. Hooks run the quick gate after every agent turn and before every commit, and refuse a push or a pull request without a ship record. Every run is recorded in the history of this machine, which `suwgate stats` and `suwgate dashboard` read.
 
-Describes suwgate 0.25.0.
+Describes suwgate 0.26.0.
 
 ## Find the binary
 
@@ -27,7 +27,7 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 - `suwgate dashboard [--days <n>]` writes one read-only HTML page with the whole method and prints its path. Its runs are this machine's and CI's: each call reads from GitHub only the runs of CI newer than the last one it read and keeps them 90 days; `--no-ci` reads this machine only. `--out <path>` puts it elsewhere; `--serve [--port <n>]` serves it live and runs until interrupted (background only, and only when the owner asks); `--json` prints the data as one JSON object, which is how you read it (see the `insights` skill).
 - `suwgate context` prints a short map of the repository for an agent (at most 1,800 characters, local data only). The plugin's session hook runs it for you.
 - `suwgate garden-ran <kind>=<count> ...` records a cleaning run (`suwgate garden-ran docs=3 guards=2`) for the dashboard. Only the garden run (`/suwgate:garden`) calls it.
-- `suwgate hook guard-edit|guard-pr|stop|pre-commit|pre-push` are the hooks themselves, wired by `.claude/settings.json` and `core.hooksPath`. You never run them by hand.
+- `suwgate hook guard-edit|guard-pr|stop|pre-commit|pre-push|timing` are the hooks themselves, wired by `.claude/settings.json` and `core.hooksPath`, and `timing` by this plugin. You never run them by hand.
 - `suwgate dev db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env` is the local stack of the repository (the `dev` section of `suwgate.yml`); `suwgate dev --help` lists each. `suwgate dev logs` says why a server failed.
 - `suwgate agents-shared` writes `AGENTS.shared.md`, the shared rules, as this suwgate ships it. Run it after upgrading suwgate when the `agents-shared` guard is red.
 - `suwgate verdict tests|holdout|guards|tsconfig|eslint` is what the steps call after their tool. Not for you.
@@ -43,7 +43,7 @@ Use the repository's own suwgate, never a global one: `pnpm exec suwgate` or `np
 
 ## Context at session start
 
-The plugin has one hook, at session start, which only prints `suwgate context`: a short map of how work reaches a pull request here and where the gate stands. It enforces nothing; the gate's own hooks are wired per repository.
+The plugin's hook at session start prints `suwgate context`: a short map of how work reaches a pull request here and where the gate stands. Its other hooks only record in the background what the dashboard's part Shipping time shows (`timing` in `suwgate dashboard --json`). They enforce nothing; the gate's own hooks are wired per repository.
 
 ## Skills of this plugin
 
@@ -56,7 +56,7 @@ The plugin has one hook, at session start, which only prints `suwgate context`: 
 - A pull request only after `suwgate ship` passed for the pushed tree, through `/suwgate:ship`: a small change gets the gate only, a normal one also simplify and review, a careful one cannot drop the review.
 - Never weaken a guard to make a change pass: fix the change. A guard's message states the fix.
 - Exceptions live in `suwgate.yml`, each with a reason, which the owner edits. A guard reports every finding; the file decides.
-- Hooks are wired per repository, not by this plugin. `suwgate doctor` and the `hooks` guard say when one is missing.
+- The gate's hooks are wired per repository, not by this plugin. `suwgate doctor` and the `hooks` guard say when one is missing.
 
 ## Reading the output
 
@@ -68,4 +68,4 @@ The plugin has one hook, at session start, which only prints `suwgate context`: 
 
 ## When a command does not exist
 
-Check `suwgate --version`. This plugin describes 0.25.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.
+Check `suwgate --version`. This plugin describes 0.26.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`, and its dashboard has no part Shipping time. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.

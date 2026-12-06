@@ -128,6 +128,7 @@ export const ABOUT: Record<string, string> = {
     criteria: "Does every promise of a spec have a test? Each acceptance criterion with the test files that name it.",
     suwagent: "How is the agent set up? The installed suwagent plugin: its skills, its hooks and its agents.",
     cleaning: "When did the cleaning last run, and what did it find? The trace /suwgate:garden leaves. Information only.",
+    timing: "Which step of shipping takes the longest? Each agent, skill and shipping step the suwgate plugin's hooks saw, nested under the agent or skill it ran in, with that one's own work. The waiting for a person is apart and never inside a step.",
 };
 
 function part(slug: string, number: number, title: string, conclusion: string, body: string): string {
@@ -344,6 +345,55 @@ function cleaningPart(data: DashboardData): string {
     );
 }
 
+function duration(ms: number): string {
+    const total = Math.round(ms / 1000);
+    if (total < 60) return `${total}s`;
+    const minutes = Math.floor(total / 60);
+    if (minutes < 60) return `${minutes}m ${String(total % 60).padStart(2, "0")}s`;
+    return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+function timingPart(data: DashboardData): string {
+    const { work, workMs, waiting, background } = data.timing;
+    const unmeasured = Object.entries(background);
+    if (work.length === 0 && waiting.turn.times === 0 && waiting.permission.times === 0 && unmeasured.length === 0)
+        return part(
+            "timing",
+            9,
+            "Shipping time",
+            "nothing recorded yet",
+            sentence("Nothing recorded yet: the suwgate plugin's hooks record while Claude Code works in this repository."),
+        );
+    const share = (ms: number): string => (workMs === 0 ? "-" : `${Math.round((100 * ms) / workMs)}%`);
+    const rows = work.map((item) =>
+        row(`<span style="padding-inline-start:${(item.path.length - 1) * 1.25}em">${escapeHtml(item.path.at(-1) ?? "")}</span>`, [
+            plural(item.times, "time"),
+            duration(item.totalMs),
+            `median ${duration(item.medianMs)}`,
+            share(item.totalMs),
+        ]),
+    );
+    const waits = [
+        row("Permission prompts", [plural(waiting.permission.times, "time"), duration(waiting.permission.totalMs)]),
+        row("Between turns", [plural(waiting.turn.times, "time"), duration(waiting.turn.totalMs)]),
+    ];
+    const notMeasured = unmeasured.map(([step, count]) => row(escapeHtml(step), [plural(count, "time")]));
+    const top = work.find((item) => item.path.length === 1);
+    const conclusion =
+        top === undefined
+            ? `${duration(workMs)} of work`
+            : `${duration(workMs)} of work · the most: ${top.path[0] ?? ""}, ${share(top.totalMs)}`;
+    return part(
+        "timing",
+        9,
+        "Shipping time",
+        conclusion,
+        `<h3>Work, ${duration(workMs)}</h3>${list(rows, "steps")}<h3>Waiting for a person</h3>${list(waits, "waits")}${
+            notMeasured.length === 0 ? "" : `<h3>Started in the background, time not measured</h3>${list(notMeasured, "steps")}`
+        }`,
+    );
+}
+
 const LIVE_SCRIPT = `
 (function () {
   var last = document.body.dataset.version;
@@ -398,6 +448,7 @@ ${havePart(data)}
 ${criteriaPart(data)}
 ${suwagentPart(data)}
 ${cleaningPart(data)}
+${timingPart(data)}
 </main>
 ${data.live ? `<script>${LIVE_SCRIPT}</script>\n` : ""}</body>
 </html>

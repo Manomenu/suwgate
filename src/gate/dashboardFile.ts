@@ -9,6 +9,7 @@ import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 import { HISTORY_FILE, inCommonDir, readRuns } from "./history.ts";
 import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
+import { readTiming, summarizeTiming, TIMING_FILE } from "./timing.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
 const SPECS_FOLDER = "docs/visual/spec";
@@ -89,6 +90,7 @@ function collect(request: DashboardRequest, root: string, config: Config, wall: 
         criterionIds: request.criterionIds,
         plugin: request.plugin(root),
         garden: request.garden(inCommonDir(root, GARDEN_FILE)),
+        timing: summarizeTiming(readTiming(inCommonDir(root, TIMING_FILE)), request.days, request.now()),
     });
 }
 
@@ -191,6 +193,7 @@ export function liveSources(request: DashboardRequest): LiveSources | { exitCode
         inCommonDir(root, HISTORY_FILE),
         inCommonDir(root, CI_HISTORY_FILE),
         inCommonDir(root, GARDEN_FILE),
+        inCommonDir(root, TIMING_FILE),
         path.join(root, CONFIG_FILE),
         path.join(root, ".claude", "settings.json"),
         path.join(root, "criteria.json"),

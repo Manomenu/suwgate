@@ -17,6 +17,7 @@ import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.t
 import { branchOf, inCommonDir, type RunMode, type RunSource } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson, GARDEN_FILE, liveSources } from "./gate/dashboardFile.ts";
+import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
 import { startDashboardServer } from "./gate/dashboardServer.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
@@ -36,7 +37,7 @@ import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -55,6 +56,11 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
   suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
+  suwgate hook timing      Claude Code hook, wired by the plugin to run in the background: appends one line to suwgate-timing.jsonl in
+                           the git common directory for a subagent's start and stop, a Skill call, a Bash command that is a step of
+                           shipping (suwgate ship and step, waiting for CI, opening and merging the pull request, the recordings, git
+                           commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
+                           prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
                            push of it through)
@@ -79,7 +85,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            page's first line up to when CI was read, or why it was not; --no-ci reads this machine only
   suwgate dashboard --json
                            the data of the page as one JSON object on stdout (schemaVersion, attention, ci, wall, runs, stopped,
-                           branches, steps, guards, exceptions, hooks, quietGuards, criteria, plugin, garden, about), no file
+                           branches, steps, guards, exceptions, hooks, quietGuards, criteria, plugin, garden, timing, about), no file
   suwgate dashboard --serve [--port <n>]
                            the same page live, at http://127.0.0.1:<port>/ (4780, else the next free port), for a browser tab kept
                            open beside the work: it follows new runs, cleaning traces and changes of suwgate.yml within seconds and
@@ -397,6 +403,11 @@ async function main(argv: readonly string[]): Promise<number> {
         }
         const stats = summarize(allRuns(root), days, new Date());
         console.log(values.json === true ? JSON.stringify(stats) : formatStats(stats));
+        return 0;
+    }
+    if (command === "hook" && rest.length === 0 && hook === "timing") {
+        const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
+        recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date());
         return 0;
     }
     if (command === "check" && hook === undefined) {

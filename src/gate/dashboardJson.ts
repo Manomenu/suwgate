@@ -24,6 +24,7 @@ export function dashboardJson(data: DashboardData): Record<string, unknown> {
         criteria: data.criteria,
         plugin: data.plugin,
         garden: data.garden,
+        timing: data.timing,
         about: ABOUT,
     };
 }

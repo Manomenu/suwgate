@@ -1,5 +1,5 @@
 {
-    "description": "At session start, print the suwgate context of the repository: how work reaches a pull request here and where the gate stands. Prints nothing when the repository has no suwgate, or its suwgate has no context command",
+    "description": "At session start, print the suwgate context of the repository: how work reaches a pull request here and where the gate stands. While Claude Code works, record in the background when subagents, skills, shipping steps, permission prompts and turns start and end, for the dashboard's part Shipping time. Both do nothing when the repository has no suwgate, or its suwgate lacks the command",
     "hooks": {
         "SessionStart": [
             {
@@ -12,6 +12,118 @@
                             "-c",
                             "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then out=\"$(\"$bin\" context 2>/dev/null)\" || exit 0; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then out=\"$(node src/cli.ts context 2>/dev/null)\" || exit 0; else exit 0; fi; [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0"
                         ],
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "UserPromptSubmit": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "sh",
+                        "args": [
+                            "-c",
+                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
+                        ],
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "PermissionRequest": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "sh",
+                        "args": [
+                            "-c",
+                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
+                        ],
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "PostToolUse": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "sh",
+                        "args": [
+                            "-c",
+                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
+                        ],
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "PostToolUseFailure": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "sh",
+                        "args": [
+                            "-c",
+                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
+                        ],
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "SubagentStart": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "sh",
+                        "args": [
+                            "-c",
+                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
+                        ],
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "SubagentStop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "sh",
+                        "args": [
+                            "-c",
+                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
+                        ],
+                        "async": true,
+                        "timeout": 10
+                    }
+                ]
+            }
+        ],
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "sh",
+                        "args": [
+                            "-c",
+                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
+                        ],
+                        "async": true,
                         "timeout": 10
                     }
                 ]

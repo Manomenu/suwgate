@@ -46,7 +46,7 @@ afterAll(() => {
 });
 
 describe("suwgate dashboard", () => {
-    it("AC-dashboard-1: writes one HTML file in the git common directory, prints its path and shows all eight parts", () => {
+    it("AC-dashboard-1: writes one HTML file in the git common directory, prints its path and shows all nine parts", () => {
         const root = repository("one");
         seedHistory(root);
 
@@ -55,7 +55,7 @@ describe("suwgate dashboard", () => {
         expect(result.exitCode).toBe(0);
         expect(result.out).toBe(path.join(root, ".git", "suwgate-dashboard.html"));
         const html = readFileSync(result.out, "utf8");
-        for (const slug of ["wall", "runs", "broken", "branches", "have", "criteria", "suwagent", "cleaning"]) {
+        for (const slug of ["wall", "runs", "broken", "branches", "have", "criteria", "suwagent", "cleaning", "timing"]) {
             expect(html).toContain(`id="part-${slug}"`);
         }
         expect(html).toContain("hooks stopped the gate 1 time");
@@ -150,6 +150,43 @@ describe("suwgate dashboard", () => {
         const html = readFileSync(suwgate(root, "dashboard").out, "utf8");
         expect(html).toContain("5 items found");
         expect(html).toContain("<span>3</span>");
+    });
+
+    it("AC-dashboard-27: shows in --json the shipping steps the timing hook recorded, nested under their agent, the waiting apart and a background one as not measured", () => {
+        const root = repository("timing");
+        const hook = (fields: Record<string, unknown>) =>
+            spawnSync(process.execPath, [CLI, "hook", "timing"], {
+                cwd: root,
+                input: JSON.stringify({ session_id: "s", hook_event_name: "PostToolUse", tool_name: "Bash", ...fields }),
+                env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+            }).status;
+
+        expect(hook({ hook_event_name: "SubagentStart", agent_id: "a", agent_type: "suwgate:simplifier" })).toBe(0);
+        expect(hook({ agent_id: "a", tool_input: { command: "git commit -m x" }, duration_ms: 1 })).toBe(0);
+        expect(hook({ hook_event_name: "SubagentStop", agent_id: "a", agent_type: "suwgate:simplifier" })).toBe(0);
+        expect(hook({ hook_event_name: "PermissionRequest" })).toBe(0);
+        expect(hook({ tool_input: { command: "gh pr merge 1 --merge" }, duration_ms: 1 })).toBe(0);
+        expect(hook({ tool_input: { command: "gh run watch 2", run_in_background: true }, duration_ms: 300 })).toBe(0);
+        expect(hook({ tool_input: { command: "ls" }, duration_ms: 5 })).toBe(0);
+        expect(hook({ hook_event_name: "Stop" })).toBe(0);
+        expect(hook({ hook_event_name: "UserPromptSubmit" })).toBe(0);
+        const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as {
+            timing: {
+                work: { path: string[]; totalMs: number }[];
+                waiting: { permission: { times: number }; turn: { times: number } };
+                background: Record<string, number>;
+            };
+        };
+
+        expect(json.timing.work.map((row) => row.path.join(" > ")).sort()).toEqual([
+            "merge",
+            "suwgate:simplifier",
+            "suwgate:simplifier > git: commit",
+            "suwgate:simplifier > own work",
+        ]);
+        expect(json.timing.work.find((row) => row.path.join(" > ") === "merge")?.totalMs).toBe(1);
+        expect([json.timing.waiting.permission.times, json.timing.waiting.turn.times]).toEqual([1, 1]);
+        expect(json.timing.background).toEqual({ "ci: wait": 1 });
     });
 
     it("dashboard --json: prints the data as one JSON object, writes no file and keeps the history as it was", () => {

@@ -16,6 +16,7 @@ import type { CiView } from "./ciHistory.ts";
 import type { RunRecord } from "./history.ts";
 import { listSteps, type ListedStep } from "./plan.ts";
 import { summarize, type Stats } from "./stats.ts";
+import type { TimingSummary } from "./timing.ts";
 
 const DEFAULT_SPECS_FOLDER = "docs/visual/spec";
 
@@ -56,6 +57,7 @@ export interface DashboardInput {
     criterionIds: (spec: string) => string[];
     plugin: PluginView | null;
     garden: GardenView | null;
+    timing: TimingSummary;
 }
 
 interface AttentionItem {
@@ -112,6 +114,7 @@ export interface DashboardData {
     criteria: CriterionRow[] | null;
     plugin: PluginView | null;
     garden: GardenView | null;
+    timing: TimingSummary;
 }
 
 const HOOKS = [
@@ -289,5 +292,6 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         criteria: criteriaOf(input),
         plugin: input.plugin,
         garden: input.garden,
+        timing: input.timing,
     };
 }

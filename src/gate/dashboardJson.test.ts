@@ -56,6 +56,7 @@ describe("suwgate dashboard --json", () => {
             "criteria",
             "plugin",
             "garden",
+            "timing",
             "about",
         ]);
         expect(json.schemaVersion).toBe(1);
@@ -93,7 +94,17 @@ describe("suwgate dashboard --json", () => {
         const json = parsed();
 
         expect(json.about).toEqual(ABOUT);
-        expect(Object.keys(json.about)).toEqual(["wall", "runs", "broken", "branches", "have", "criteria", "suwagent", "cleaning"]);
+        expect(Object.keys(json.about)).toEqual([
+            "wall",
+            "runs",
+            "broken",
+            "branches",
+            "have",
+            "criteria",
+            "suwagent",
+            "cleaning",
+            "timing",
+        ]);
     });
 
     it("dashboard --json: has no criteria, plugin and garden as null when there are none", () => {
