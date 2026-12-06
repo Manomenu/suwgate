@@ -149,6 +149,12 @@ interface Wait {
 const contextOf = (event: TimingEvent): string => event.agent ?? MAIN;
 const time = (event: TimingEvent): number => Date.parse(event.at);
 
+function turnEnd(events: readonly TimingEvent[]): { stop: TimingEvent | undefined; prompt: TimingEvent | undefined } {
+    const promptAt = events.findIndex((event) => event.event === "UserPromptSubmit");
+    const turn = promptAt === -1 ? events : events.slice(0, promptAt);
+    return { stop: turn.findLast((event) => event.event === "Stop"), prompt: events[promptAt] };
+}
+
 function waitsOf(events: readonly TimingEvent[]): Wait[] {
     return events.flatMap((event, index): Wait[] => {
         const later = events.slice(index + 1);
@@ -159,10 +165,10 @@ function waitsOf(events: readonly TimingEvent[]): Wait[] {
             return [{ kind: "permission", session: event.session, context: contextOf(event), start: time(event), end }];
         }
         if (event.event === "Stop") {
-            const next = later.find((other) => other.event === "Stop" || other.event === "UserPromptSubmit");
-            return next?.event !== "UserPromptSubmit"
+            const { stop, prompt } = turnEnd(events.slice(index));
+            return stop !== event || prompt === undefined
                 ? []
-                : [{ kind: "turn", session: event.session, context: MAIN, start: time(event), end: time(next) }];
+                : [{ kind: "turn", session: event.session, context: MAIN, start: time(event), end: time(prompt) }];
         }
         return [];
     });
@@ -183,10 +189,11 @@ function spansOf(events: readonly TimingEvent[]): Span[] {
             return [{ ...base, name: event.step, inner: null, start: time(event) - durationMs, end: time(event), active: durationMs }];
         }
         if (event.skill !== undefined) {
+            const endOfTurn = turnEnd(later).stop;
             const close = later.find(
                 (other) =>
                     (contextOf(other) === base.context && other.skill !== undefined) ||
-                    (base.context === MAIN ? other.event === "Stop" : other.event === "SubagentStop" && other.agent === event.agent),
+                    (base.context === MAIN ? other === endOfTurn : other.event === "SubagentStop" && other.agent === event.agent),
             );
             if (close === undefined) return [];
             const name = `skill ${event.skill}`;

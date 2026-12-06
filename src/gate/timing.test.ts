@@ -164,6 +164,22 @@ describe("summary", () => {
         expect(summarizeTiming(turns, 7, new Date(START + 60 * MINUTE)).waiting.turn).toEqual({ times: 1, totalMs: 10 * MINUTE });
     });
 
+    it("keeps a skill of the main session open past a stop the gate refused, until the last stop before the person's prompt", () => {
+        const refused: TimingEvent[] = [
+            { at: at(0), event: "PostToolUse", session: "s", skill: "suwagent:pr-proof", durationMs: 0 },
+            { at: at(5), event: "Stop", session: "s" },
+            { at: at(20), event: "PostToolUse", session: "s", step: "proof: record", durationMs: 10 * MINUTE },
+            { at: at(21), event: "Stop", session: "s" },
+            { at: at(30), event: "UserPromptSubmit", session: "s" },
+        ];
+
+        expect(summarizeTiming(refused, 7, new Date(START + 60 * MINUTE)).work.map((row) => [row.path.join(" > "), row.totalMs])).toEqual([
+            ["skill suwagent:pr-proof", 21 * MINUTE],
+            ["skill suwagent:pr-proof > own work", 11 * MINUTE],
+            ["skill suwagent:pr-proof > proof: record", 10 * MINUTE],
+        ]);
+    });
+
     it("counts parallel permission prompts answered together once in time, not once per prompt", () => {
         const prompts: TimingEvent[] = [
             { at: at(0), event: "PermissionRequest", session: "s", tool: "Bash" },
