@@ -29,10 +29,11 @@ export interface TimingEvent {
     background?: true;
 }
 
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\s|$)/g;
 const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
 
 export function stepOf(command: string): string | null {
-    const unquoted = command.replace(QUOTED, "''");
+    const unquoted = command.replace(HEREDOC, "").replace(QUOTED, "''");
     return STEPS.find(([pattern]) => pattern.test(unquoted))?.[1] ?? null;
 }
 

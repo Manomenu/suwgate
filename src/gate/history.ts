@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const HISTORY_FILE = "suwgate-runs.jsonl";
@@ -57,13 +57,15 @@ function dropOldestHalf(file: string): void {
     const lines = readFileSync(file, "utf8")
         .split("\n")
         .filter((line) => line !== "");
+    const kept = `${file}.${process.pid}.tmp`;
     writeFileSync(
-        file,
+        kept,
         lines
             .slice(Math.ceil(lines.length / 2))
             .map((line) => `${line}\n`)
             .join(""),
     );
+    renameSync(kept, file);
 }
 
 export function appendCapped(file: string, line: string, maxBytes: number = MAX_HISTORY_BYTES): void {
