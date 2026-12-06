@@ -188,9 +188,9 @@ describe("summary", () => {
             { at: at(120), event: "UserPromptSubmit", session: "s" },
         ];
 
-        expect(summarizeTiming(interrupted, 7, new Date(START + 180 * MINUTE)).work.map((row) => [row.path.join(" > "), row.totalMs])).toEqual([
-            ["skill a:x", 2 * MINUTE],
-        ]);
+        expect(
+            summarizeTiming(interrupted, 7, new Date(START + 180 * MINUTE)).work.map((row) => [row.path.join(" > "), row.totalMs]),
+        ).toEqual([["skill a:x", 2 * MINUTE]]);
     });
 
     it("counts parallel permission prompts answered together once in time, not once per prompt", () => {
