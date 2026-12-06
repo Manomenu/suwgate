@@ -5,7 +5,16 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { checkoutEnv, checkoutHash, exportLines, gitCheckout, linkedCheckoutSuffixes, runCheckoutEnv, suffixOf } from "./checkoutEnv.ts";
+import {
+    checkoutEnv,
+    checkoutHash,
+    exportLines,
+    forgetCheckoutSuffixes,
+    gitCheckout,
+    goneCheckoutSuffixes,
+    runCheckoutEnv,
+    suffixOf,
+} from "./checkoutEnv.ts";
 import { Failure } from "./process.ts";
 import { recordingIo, settingsOf } from "./testing.ts";
 
@@ -127,17 +136,26 @@ describe("dev checkout-env", () => {
         expect(() => gitCheckout(path.join(tmpdir()))).toThrow(Failure);
     });
 
-    it("names the database suffixes of the linked worktrees that exist, as checkout-env gives them, and forgets a removed one", () => {
-        const { main, linked } = repositoryWithWorktree(realpathSync(mkdtempSync(path.join(tmpdir(), "suwgate-wt-"))), "notes");
-        const { io, out } = recordingIo();
-        runCheckoutEnv([], { ...settingsOf({ name: "myapp" }), root: linked }, {}, io);
-        const suffix = /^export E2E_DATABASE='myapp_e2e_(.+)'$/m.exec(out.join("\n"))?.[1];
+    it("names a recorded worktree as gone once it is removed, never a worktree of another clone, and forgets it once pruned", () => {
+        const base = realpathSync(mkdtempSync(path.join(tmpdir(), "suwgate-wt-")));
+        const ours = repositoryWithWorktree(path.join(base, "ours"), "notes");
+        const theirs = repositoryWithWorktree(path.join(base, "theirs"), "notes");
+        const exported = (root: string) => {
+            const { io, out } = recordingIo();
+            runCheckoutEnv([], { ...settingsOf({ name: "myapp" }), root }, {}, io);
+            return out.join("\n");
+        };
+        const ourOutput = exported(ours.linked);
+        exported(theirs.linked);
+        const suffix = /^export E2E_DATABASE='myapp_e2e_(.+)'$/m.exec(ourOutput)?.[1] ?? "";
 
-        expect(suffix).toMatch(/^notes_\d+$/);
-        expect(linkedCheckoutSuffixes(main)).toEqual(new Set([suffix]));
-        expect(linkedCheckoutSuffixes(linked)).toEqual(new Set([suffix]));
-        execFileSync("git", ["-C", main, "worktree", "remove", linked]);
-        expect(linkedCheckoutSuffixes(main)).toEqual(new Set());
+        expect(ourOutput).toContain(`Database=myapp_test_${suffix};`);
+        expect(goneCheckoutSuffixes(ours.main)).toEqual([]);
+        execFileSync("git", ["-C", ours.main, "worktree", "remove", ours.linked]);
+        execFileSync("git", ["-C", theirs.main, "worktree", "remove", theirs.linked]);
+        expect(goneCheckoutSuffixes(ours.main)).toEqual([suffix]);
+        forgetCheckoutSuffixes(ours.main, [suffix]);
+        expect(goneCheckoutSuffixes(ours.main)).toEqual([]);
     });
 
     it("prints other ports and databases for same-named worktrees of two repositories, and the same ones on every run", () => {

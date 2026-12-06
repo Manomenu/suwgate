@@ -83,6 +83,7 @@ describe("the guard-pr hook", () => {
             expect(call(`cd ${plain} && gh pr create --fill`)).toEqual({ exitCode: 0, message: "" });
             expect(call(`cd ${plain} && git push --no-verify`)).toEqual({ exitCode: 0, message: "" });
             expect(call("gh pr create --fill").exitCode).toBe(2);
+            expect(call(`cd ${tmpdir()} && git -C ${root} push --no-verify`).exitCode).toBe(2);
         } finally {
             rmSync(plain, { recursive: true, force: true });
         }

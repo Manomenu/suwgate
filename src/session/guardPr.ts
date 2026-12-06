@@ -49,14 +49,14 @@ function pattern(words: string): RegExp {
     return new RegExp(`(?<![\\w-])${escaped.join("\\s+")}(?![\\w-])`);
 }
 
-function usesSuwgate(directory: string): boolean {
+function withoutSuwgate(directory: string): boolean {
     try {
         const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
             cwd: directory,
             encoding: "utf8",
             stdio: ["ignore", "pipe", "ignore"],
         }).trim();
-        return existsSync(path.join(top, "suwgate.yml"));
+        return !existsSync(path.join(top, "suwgate.yml"));
     } catch {
         return false;
     }
@@ -66,10 +66,12 @@ const SKIPPING = "An agent never skips git hooks: drop --no-verify. A push needs
 
 export function guardPr(input: string, root: string, prCommands: readonly string[]): GuardPrVerdict {
     const call = callOf(input, root);
-    const directory = directoryOf(call);
-    if (!usesSuwgate(directory)) return { exitCode: 0, message: "" };
-    if (SKIPPED_HOOKS.test(call.command)) return { exitCode: 2, message: SKIPPING };
+    const skipping = SKIPPED_HOOKS.test(call.command);
     const guarded = [...BUILT_IN, ...prCommands].filter((words) => words.trim() !== "").some((words) => pattern(words).test(call.command));
-    if (!guarded || hasShipRecord(directory, treeOf(directory, "HEAD"))) return { exitCode: 0, message: "" };
+    if (!skipping && !guarded) return { exitCode: 0, message: "" };
+    const directory = directoryOf(call);
+    if (withoutSuwgate(directory)) return { exitCode: 0, message: "" };
+    if (skipping) return { exitCode: 2, message: SKIPPING };
+    if (hasShipRecord(directory, treeOf(directory, "HEAD"))) return { exitCode: 0, message: "" };
     return { exitCode: 2, message: NO_RECORD };
 }

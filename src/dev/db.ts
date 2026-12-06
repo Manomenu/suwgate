@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline/promises";
 
-import { linkedCheckoutSuffixes } from "./checkoutEnv.ts";
+import { checkoutDatabases, forgetCheckoutSuffixes, goneCheckoutSuffixes } from "./checkoutEnv.ts";
 import { Failure, UsageError, type Exec, type Io } from "./process.ts";
 import type { DevSettings } from "./settings.ts";
 
@@ -15,8 +15,8 @@ up and psql run them, the other commands are its own.
   psql     psql in it as its owner in the app's database, e.g. suwgate dev db psql -d postgres -c "select 1"
   logs     follow its log
   status   what runs
-  prune    drop the test and e2e databases of linked worktrees that are gone (suwgate dev checkout-env names them);
-           the e2e step runs it first, so a removed worktree leaves no databases behind`;
+  prune    drop the test and e2e databases of this repository's linked worktrees that are gone (suwgate dev checkout-env
+           names and records them); the e2e step runs it first, so a removed worktree leaves no databases behind`;
 
 export type DbCommand =
     | { kind: "up" | "down" | "logs" | "status" }
@@ -130,19 +130,12 @@ function psqlArgv(settings: DevSettings, args: readonly string[]): string[] {
     return dbArgv(settings, { kind: "psql", args }, false);
 }
 
-const CHECKOUT_SUFFIX = /^[a-z0-9_]+_\d+$/;
-
-export function orphanDatabases(databases: readonly string[], name: string, live: ReadonlySet<string>): string[] {
-    return databases.filter((database) =>
-        ["test", "e2e"].some((kind) => {
-            const prefix = `${name}_${kind}_`;
-            const suffix = database.slice(prefix.length);
-            return database.startsWith(prefix) && CHECKOUT_SUFFIX.test(suffix) && !live.has(suffix);
-        }),
-    );
+export function orphanDatabases(databases: readonly string[], name: string, gone: readonly string[]): string[] {
+    const orphans = new Set(gone.flatMap((suffix) => Object.values(checkoutDatabases(name, suffix))));
+    return databases.filter((database) => orphans.has(database));
 }
 
-export async function pruneDatabases(settings: DevSettings, exec: Exec, io: Io, live: ReadonlySet<string>): Promise<number> {
+export async function pruneDatabases(settings: DevSettings, exec: Exec, io: Io, gone: readonly string[]): Promise<number> {
     const listed = await exec(psqlArgv(settings, ["-At", "-d", "postgres", "-c", "SELECT datname FROM pg_database"]), {
         cwd: settings.root,
         capture: true,
@@ -152,7 +145,7 @@ export async function pruneDatabases(settings: DevSettings, exec: Exec, io: Io, 
     const orphans = orphanDatabases(
         listed.stdout.split("\n").map((line) => line.trim()),
         settings.database.name,
-        live,
+        gone,
     );
     for (const database of orphans) {
         const { status } = await exec(
@@ -169,7 +162,12 @@ export async function pruneDatabases(settings: DevSettings, exec: Exec, io: Io, 
 
 export async function runDb(command: DbCommand, environment: DbEnvironment): Promise<number> {
     const { settings, exec, io } = environment;
-    if (command.kind === "prune") return pruneDatabases(settings, exec, io, linkedCheckoutSuffixes(settings.root));
+    if (command.kind === "prune") {
+        const gone = goneCheckoutSuffixes(settings.root);
+        const status = await pruneDatabases(settings, exec, io, gone);
+        forgetCheckoutSuffixes(settings.root, gone);
+        return status;
+    }
     const own = ownCommand(settings, command);
     if (own !== null) return runOwn(own, command, environment);
     if (command.kind === "reset" && !command.yes) {

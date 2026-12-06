@@ -14,7 +14,7 @@
     worktree), so `pnpm install` there is no longer refused.
   - The `gitleaks` step leaves `.claude/worktrees/` out of its scan of the working tree, unless the repository has its own
     `.gitleaks.toml`: each worktree is a checkout with its own gate.
-  - `suwgate dev db prune` drops the test and e2e databases of linked worktrees that are gone; the e2e step runs it first.
+  - `suwgate dev db prune` drops the test and e2e databases of this repository's linked worktrees that are gone (the suffixes `checkout-env` recorded), never another clone's; the e2e step runs it first.
 
 ## 0.24.0
 

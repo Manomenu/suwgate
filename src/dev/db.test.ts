@@ -106,15 +106,15 @@ describe("dev db prune: the databases of worktrees that are gone", () => {
         "other_e2e_gone_456",
     ];
 
-    it("are the test and e2e databases of this app whose worktree suffix is not live", () => {
-        expect(orphanDatabases(databases, "myapp", new Set(["notes_123"]))).toEqual(["myapp_e2e_gone_456", "myapp_test_gone_456"]);
+    it("are the test and e2e databases of this app for the recorded worktrees that are gone", () => {
+        expect(orphanDatabases(databases, "myapp", ["gone_456"])).toEqual(["myapp_e2e_gone_456", "myapp_test_gone_456"]);
     });
 
     it("are dropped one by one, each named", async () => {
         const { exec, calls } = fakeExec((argv) => (argv.includes("-At") ? { stdout: `${databases.join("\n")}\n` } : {}));
         const { io, out } = recordingIo();
 
-        expect(await pruneDatabases(settingsOf(), exec, io, new Set(["notes_123"]))).toBe(0);
+        expect(await pruneDatabases(settingsOf(), exec, io, ["gone_456"])).toBe(0);
         expect(calls.slice(1).map((call) => call.argv.at(-1))).toEqual([
             'DROP DATABASE IF EXISTS "myapp_e2e_gone_456" WITH (FORCE)',
             'DROP DATABASE IF EXISTS "myapp_test_gone_456" WITH (FORCE)',
@@ -126,7 +126,7 @@ describe("dev db prune: the databases of worktrees that are gone", () => {
         const { exec } = fakeExec(() => ({ status: 2 }));
         const { io } = recordingIo();
 
-        await expect(pruneDatabases(settingsOf(), exec, io, new Set())).rejects.toThrow("is the database up");
+        await expect(pruneDatabases(settingsOf(), exec, io, [])).rejects.toThrow("is the database up");
     });
 });
 
