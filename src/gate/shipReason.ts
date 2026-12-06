@@ -1,6 +1,8 @@
 import { branchOf, SHIP_REASONS, type RunRecord, type ShipReason } from "./history.ts";
 import { git } from "./repository.ts";
 
+const MAIN_BRANCHES = ["master", "origin/master"];
+
 export function parseShipReason(value: string | undefined): ShipReason | undefined | { problem: string } {
     if (value === undefined) return undefined;
     const found = SHIP_REASONS.find((reason) => reason === value);
@@ -19,7 +21,9 @@ export function shipReason(root: string, asked: ShipReason | undefined, runs: re
     const head = git(root, ["rev-parse", "HEAD"])?.trim() ?? "";
     const previous = runs
         .filter((run) => !run.ci && run.mode === "ship" && run.branch === branch && run.commit !== undefined)
-        .filter((run) => isAncestor(root, run.commit ?? "", head))
+        .filter(
+            (run) => isAncestor(root, run.commit ?? "", head) && !MAIN_BRANCHES.some((main) => isAncestor(root, run.commit ?? "", main)),
+        )
         .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
     if (previous === undefined) return "first";
     if ((git(root, ["rev-list", "--merges", `${previous.commit ?? ""}..HEAD`]) ?? "").trim() !== "") return "main";

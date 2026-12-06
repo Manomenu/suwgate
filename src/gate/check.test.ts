@@ -351,6 +351,22 @@ describe("suwgate step", () => {
         ]);
     });
 
+    it("AC-dashboard-30: records with a ship run why its round runs", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "" });
+
+        await check({
+            cwd: root,
+            quick: false,
+            verbose: false,
+            env: { PATH: process.env["PATH"] },
+            catalog: toolCatalog,
+            mode: "ship",
+            reason: "review",
+        });
+
+        expect(readRuns(root).map((run) => [run.mode, run.reason])).toEqual([["ship", "review"]]);
+    });
+
     it("runs a step with the steps it needs, not those it only waits for, and hands it the arguments after --", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "" });
 

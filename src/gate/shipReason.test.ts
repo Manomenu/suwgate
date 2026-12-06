@@ -47,6 +47,18 @@ describe("why a round of ship runs", () => {
         expect(shipReason(root, undefined, [run({ mode: "ship", branch: "feature/other", commit: "abc" })])).toBe("first");
     });
 
+    it("AC-dashboard-30: is the first round again on a branch name reused after its pull request merged", () => {
+        const root = repository();
+        const shipped = commit(root, "b");
+        git(root, "checkout", "-q", "master");
+        git(root, "merge", "-q", "--no-edit", "--no-ff", "feature/x");
+        git(root, "checkout", "-q", "feature/x");
+        git(root, "merge", "-q", "--ff-only", "master");
+        commit(root, "c");
+
+        expect(shipReason(root, undefined, [shipAt(shipped)])).toBe("first");
+    });
+
     it("AC-dashboard-30: follows a merge of the main branch since the last ship", () => {
         const root = repository();
         const shipped = commit(root, "b");

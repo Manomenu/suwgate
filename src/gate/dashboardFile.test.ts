@@ -5,7 +5,9 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { run } from "./dashboardTesting.ts";
+import type { MergedPull } from "./dashboard.ts";
+import { dashboardAsJson } from "./dashboardFile.ts";
+import { fakeCatalog, run } from "./dashboardTesting.ts";
 
 const CLI = path.resolve(import.meta.dirname, "../cli.ts");
 let parent = "";
@@ -164,6 +166,41 @@ describe("suwgate dashboard", () => {
         expect(json.asked.map((row) => [row.asked, row.times])).toEqual([["gh pr", 1]]);
         expect(json.work.kinds.map((row) => row.kind).sort()).toEqual(["commit and push", "own work", "pull request and proof"]);
         expect(json.work.permission.times).toBe(1);
+    });
+
+    it("AC-dashboard-37: starts a reused branch after its merge from before the period, so its old runs stay out", async () => {
+        const root = repository("reused");
+        const day = 24 * 3_600_000;
+        const now = Date.now();
+        const at = (ms: number) => new Date(now - ms).toISOString();
+        const runs = [
+            run({ at: at(40 * day), seconds: 0, branch: "feature/r" }),
+            run({ at: at(2 * day + 2 * 3_600_000), seconds: 0, branch: "feature/r" }),
+        ];
+        writeFileSync(path.join(root, ".git", "suwgate-runs.jsonl"), runs.map((record) => `${JSON.stringify(record)}\n`).join(""));
+        const merged: MergedPull[] = [
+            { number: 1, branch: "feature/r", createdAt: at(31 * day), mergedAt: at(30 * day) },
+            { number: 2, branch: "feature/r", createdAt: at(2 * day + 3_600_000), mergedAt: at(2 * day) },
+        ];
+        const result = await dashboardAsJson({
+            cwd: root,
+            days: 7,
+            out: undefined,
+            now: () => new Date(now),
+            catalog: fakeCatalog,
+            wall: () => Promise.resolve([]),
+            ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
+            pulls: (_root, since) =>
+                Promise.resolve({
+                    state: "read",
+                    reason: "",
+                    pulls: merged.filter((pull) => Date.parse(pull.mergedAt) >= since.getTime()),
+                }),
+            garden: () => null,
+        });
+
+        const json = JSON.parse(result.text) as { pullTimes: { pulls: { number: number; totalSeconds: number }[] } };
+        expect(json.pullTimes.pulls.map((pull) => [pull.number, pull.totalSeconds])).toEqual([[2, 2 * 3600]]);
     });
 
     it("AC-dashboard-21: dashboard --json prints the data as one object, writes no file and keeps the history as it was", () => {

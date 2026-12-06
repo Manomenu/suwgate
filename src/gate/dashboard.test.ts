@@ -191,6 +191,11 @@ describe("the time of a pull request", () => {
             medianSeconds: null,
         });
     });
+    it("AC-dashboard-39: marks a version once, when it first runs, while worktrees on two versions take turns", () => {
+        const turns = [0, 1, 2, 3, 4].map((day) => shipped(day, `feature/t${day}`, day, { version: day % 2 === 0 ? "0.1.0" : "0.2.0" }));
+
+        expect(collected(withPulls(turns)).pullTimes.changes).toEqual([{ at: "2026-11-11T09:00:00.000Z", version: "0.2.0" }]);
+    });
 });
 
 describe("the rounds of ship", () => {

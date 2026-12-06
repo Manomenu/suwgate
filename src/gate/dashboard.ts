@@ -199,11 +199,11 @@ function isShipGate(run: RunRecord): boolean {
 
 function versionChanges(local: readonly RunRecord[], since: number): VersionChange[] {
     const changes: VersionChange[] = [];
-    let current: string | undefined;
+    const seen = new Set<string>();
     for (const run of local) {
-        if (run.version === undefined || run.version === "") continue;
-        if (current !== undefined && run.version !== current && time(run.at) >= since) changes.push({ at: run.at, version: run.version });
-        current = run.version;
+        if (run.version === undefined || run.version === "" || seen.has(run.version)) continue;
+        if (seen.size > 0 && time(run.at) >= since) changes.push({ at: run.at, version: run.version });
+        seen.add(run.version);
     }
     return changes;
 }

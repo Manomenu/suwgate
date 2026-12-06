@@ -141,6 +141,8 @@ describe("summary", () => {
         { at: at(16), event: "PostToolUse", session: "s", agent: shipper, step: "pull request: open", durationMs: MINUTE },
         { at: at(30), event: "PostToolUse", session: "s", agent: shipper, step: "ci: wait", durationMs: 10 * MINUTE },
         { at: at(31), event: "PostToolUse", session: "s", agent: shipper, skill: "suwagent:pr-proof", durationMs: 10 },
+        { at: at(32), event: "SubagentStart", session: "s", agent: "a3", agentType: "suwagent:reviewer" },
+        { at: at(35), event: "SubagentStop", session: "s", agent: "a3", agentType: "suwagent:reviewer" },
         { at: at(40), event: "SubagentStop", session: "s", agent: shipper, agentType: "suwgate:shipper" },
         { at: at(41), event: "Stop", session: "s" },
         { at: at(180), event: "UserPromptSubmit", session: "s" },
@@ -202,9 +204,10 @@ describe("summary", () => {
         const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
 
         expect(summary.kinds.map((row) => [row.kind, minutes(row.totalMs), row.times])).toEqual([
-            ["own work", 16, 0],
+            ["own work", 13, 0],
             ["ci", 10, 1],
             ["gate", 4, 1],
+            ["review", 3, 1],
             ["pull request and proof", 1 + 5000 / MINUTE, 2],
         ]);
         expect(summary.kinds.find((row) => row.kind === "gate")?.medianMs).toBe(4 * MINUTE);

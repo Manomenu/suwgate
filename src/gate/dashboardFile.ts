@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { allRuns, firstLine, gh, type CiView, type Gh } from "./ciHistory.ts";
+import { allRuns, firstLine, gh, RETENTION_DAYS, type CiView, type Gh } from "./ciHistory.ts";
 import { loadConfig, type Catalog } from "./config.ts";
 import {
     collectDashboard,
@@ -118,7 +118,7 @@ export async function mergedPulls(root: string, since: Date, run: Gh = gh): Prom
 async function collect(request: DashboardRequest, root: string): Promise<DashboardData> {
     const now = request.now();
     const ci = await request.ci(root, now);
-    const pulls = await request.pulls(root, new Date(now.getTime() - request.days * 24 * 60 * 60 * 1000));
+    const pulls = await request.pulls(root, new Date(now.getTime() - RETENTION_DAYS * 24 * 60 * 60 * 1000));
     return collectDashboard({
         name: repositoryName(root),
         days: request.days,

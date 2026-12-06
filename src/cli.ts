@@ -13,7 +13,7 @@ import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
 import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
-import { branchOf, inCommonDir, type RunMode, type RunSource, type ShipReason } from "./gate/history.ts";
+import { branchOf, inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipReason } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson, GARDEN_FILE, mergedPulls } from "./gate/dashboardFile.ts";
 import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
@@ -103,11 +103,6 @@ Every step has a ceiling (SUWGATE_STEP_LIMIT seconds overrides them all). A step
 and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage or suwgate.yml problem.`;
 
 const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests };
-
-function version(): string {
-    const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-    return manifest.version;
-}
 
 function editHookProject(root: string): EditHookProject {
     const loaded = loadConfig(root, catalog);
@@ -254,7 +249,7 @@ async function main(argv: readonly string[]): Promise<number> {
         return 0;
     }
     if (values.version === true) {
-        console.log(version());
+        console.log(suwgateVersion());
         return 0;
     }
     const runCheck = (
@@ -271,7 +266,7 @@ async function main(argv: readonly string[]): Promise<number> {
     if (command === "context" && hook === undefined) {
         const text = readContext(
             { cwd: process.cwd(), now: () => new Date(), catalog, garden: lastGarden },
-            version(),
+            suwgateVersion(),
             process.argv[1] ?? "",
         );
         if (text !== "") console.log(text.trimEnd());
@@ -358,7 +353,7 @@ async function main(argv: readonly string[]): Promise<number> {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
         const result = writeSharedRules(root);
         console.log(
-            result === "written" ? `wrote ${SHARED_RULES} of suwgate ${version()}: commit it` : `${SHARED_RULES} is already current`,
+            result === "written" ? `wrote ${SHARED_RULES} of suwgate ${suwgateVersion()}: commit it` : `${SHARED_RULES} is already current`,
         );
         return 0;
     }
