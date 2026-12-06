@@ -147,46 +147,22 @@ describe("summary", () => {
         { at: at(181), event: "PostToolUse", session: "s", step: "merge", durationMs: 5000 },
     ];
 
-    it("nests the steps under the agent they ran in, gives it its own work, and keeps the waiting for a person out of the steps", () => {
+    it("counts the steps nested in the agent they ran in once, and keeps the waiting for a person out of the work", () => {
         const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
 
-        expect(summary.work.map((row) => [row.path.join(" > "), minutes(row.totalMs)])).toEqual([
-            ["suwgate:shipper", 31],
-            ["suwgate:shipper > ci: wait", 10],
-            ["suwgate:shipper > skill suwagent:pr-proof", 9],
-            ["suwgate:shipper > own work", 5],
-            ["suwgate:shipper > gate: suwgate ship", 4],
-            ["suwgate:shipper > suwgate:simplifier", 2],
-            ["suwgate:shipper > pull request: open", 1],
-            ["merge", 5000 / MINUTE],
-        ]);
-        expect(summary.waiting).toEqual({
-            permission: { times: 1, totalMs: 9 * MINUTE },
-            turn: { times: 1, totalMs: 139 * MINUTE },
-        });
+        expect(summary.permission).toEqual({ times: 1, totalMs: 9 * MINUTE });
         expect(summary.workMs).toBe(31 * MINUTE + 5000);
     });
 
-    it("keeps a step started in the background out of the work, counted as not measured, since its tool returned at once", () => {
+    it("keeps a step started in the background out of the work, since its tool returned at once", () => {
         const background: TimingEvent[] = [
             { at: at(1), event: "PostToolUse", session: "s", step: "ci: wait", durationMs: 300, background: true },
             { at: at(2), event: "PostToolUse", session: "s", step: "merge", durationMs: 2000 },
         ];
         const summary = summarizeTiming(background, 7, new Date(START + 60 * MINUTE));
 
-        expect(summary.work.map((row) => row.path.join(" > "))).toEqual(["merge"]);
-        expect(summary.background).toEqual({ "ci: wait": 1 });
-    });
-
-    it("counts a turn from the last stop before the person's prompt, so a stop the gate refused is not waiting", () => {
-        const turns: TimingEvent[] = [
-            { at: at(10), event: "Stop", session: "s" },
-            { at: at(29), event: "PostToolUse", session: "s", step: "git: commit", durationMs: 19 * MINUTE },
-            { at: at(30), event: "Stop", session: "s" },
-            { at: at(40), event: "UserPromptSubmit", session: "s" },
-        ];
-
-        expect(summarizeTiming(turns, 7, new Date(START + 60 * MINUTE)).waiting.turn).toEqual({ times: 1, totalMs: 10 * MINUTE });
+        expect(summary.workMs).toBe(2000);
+        expect(summary.kinds.map((row) => row.kind)).not.toContain("ci");
     });
 
     it("keeps a skill of the main session open past a stop the gate refused, until the last stop before the person's prompt", () => {
@@ -198,11 +174,7 @@ describe("summary", () => {
             { at: at(30), event: "UserPromptSubmit", session: "s" },
         ];
 
-        expect(summarizeTiming(refused, 7, new Date(START + 60 * MINUTE)).work.map((row) => [row.path.join(" > "), row.totalMs])).toEqual([
-            ["skill suwagent:pr-proof", 21 * MINUTE],
-            ["skill suwagent:pr-proof > own work", 11 * MINUTE],
-            ["skill suwagent:pr-proof > proof: record", 10 * MINUTE],
-        ]);
+        expect(summarizeTiming(refused, 7, new Date(START + 60 * MINUTE)).workMs).toBe(21 * MINUTE);
     });
 
     it("closes a skill of the main session at the person's prompt when the turn was interrupted without a stop", () => {
@@ -213,9 +185,7 @@ describe("summary", () => {
             { at: at(120), event: "UserPromptSubmit", session: "s" },
         ];
 
-        expect(
-            summarizeTiming(interrupted, 7, new Date(START + 180 * MINUTE)).work.map((row) => [row.path.join(" > "), row.totalMs]),
-        ).toEqual([["skill a:x", 2 * MINUTE]]);
+        expect(summarizeTiming(interrupted, 7, new Date(START + 180 * MINUTE)).workMs).toBe(2 * MINUTE);
     });
 
     it("counts parallel permission prompts answered together once in time, not once per prompt", () => {
@@ -225,7 +195,7 @@ describe("summary", () => {
             { at: at(5), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
         ];
 
-        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).waiting.permission).toEqual({ times: 2, totalMs: 5 * MINUTE });
+        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({ times: 2, totalMs: 5 * MINUTE });
     });
 
     it("AC-dashboard-40: sums each kind of work with its share and median, the agent's own work as the rest", () => {
@@ -266,6 +236,6 @@ describe("summary", () => {
     it("leaves out what is older than the period", () => {
         const summary = summarizeTiming(events, 1, new Date(START + 3 * 24 * 60 * MINUTE));
 
-        expect([summary.work, summary.waiting.turn.times, summary.waiting.permission.times]).toEqual([[], 0, 0]);
+        expect([summary.workMs, summary.permission.times]).toEqual([0, 0]);
     });
 });

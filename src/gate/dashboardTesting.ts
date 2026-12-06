@@ -60,10 +60,8 @@ export const fakeCatalog: Catalog = {
 };
 
 export const noTiming: TimingSummary = {
-    work: [],
     workMs: 0,
-    waiting: { permission: { times: 0, totalMs: 0 }, turn: { times: 0, totalMs: 0 } },
-    background: {},
+    permission: { times: 0, totalMs: 0 },
     kinds: [],
     asked: [],
 };

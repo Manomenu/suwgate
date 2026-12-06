@@ -132,7 +132,7 @@ export interface DashboardData {
     pulls: Omit<PullsView, "pulls">;
     attention: AttentionItem[];
     pullTimes: PullTimes;
-    work: Pick<TimingSummary, "kinds" | "workMs"> & { permission: { times: number; totalMs: number } };
+    work: Pick<TimingSummary, "kinds" | "workMs" | "permission">;
     rounds: Rounds;
     asked: TimingSummary["asked"];
     parallel: Parallel;
@@ -479,7 +479,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
             now: input.now,
         }),
         pullTimes: times,
-        work: { kinds: input.timing.kinds, workMs: input.timing.workMs, permission: input.timing.waiting.permission },
+        work: { kinds: input.timing.kinds, workMs: input.timing.workMs, permission: input.timing.permission },
         rounds: rounds(local, times, input.days, input.now),
         asked: input.timing.asked,
         parallel: parallel(local, input.days, input.now),

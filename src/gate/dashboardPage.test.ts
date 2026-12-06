@@ -11,7 +11,7 @@ const MINUTE = 60_000;
 const timing: TimingSummary = {
     ...noTiming,
     workMs: 60 * MINUTE,
-    waiting: { permission: { times: 3, totalMs: 40 * MINUTE }, turn: { times: 0, totalMs: 0 } },
+    permission: { times: 3, totalMs: 40 * MINUTE },
     kinds: [
         { kind: "own work", times: 0, totalMs: 30 * MINUTE, medianMs: null },
         { kind: "ci", times: 3, totalMs: 20 * MINUTE, medianMs: 6 * MINUTE },

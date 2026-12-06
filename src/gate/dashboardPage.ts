@@ -1,5 +1,5 @@
-import { duration, lineChart } from "./dashboardChart.ts";
-import type { AttentionKind, DashboardData, Point } from "./dashboard.ts";
+import { duration, escapeHtml, lineChart } from "./dashboardChart.ts";
+import type { AttentionKind, DashboardData, Point, Rounds } from "./dashboard.ts";
 import type { WorkKind } from "./timing.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -40,10 +40,6 @@ circle.s0{fill:var(--s0)}circle.s1{fill:var(--s1)}circle.s2{fill:var(--s2)}circl
 .key::before{content:"";display:inline-block;width:14px;height:3px;background:currentColor;vertical-align:middle;margin-right:6px}
 code{font:13px ui-monospace,Menlo,Consolas,monospace}
 `;
-
-function escapeHtml(value: string | number): string {
-    return String(value).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-}
 
 function day(iso: string): string {
     const date = new Date(iso);
@@ -211,7 +207,7 @@ function workPart(data: DashboardData): string {
     );
 }
 
-const REASON_LABEL: Record<string, string> = {
+const REASON_LABEL: Record<Rounds["reasons"][number]["reason"], string> = {
     first: "first round of the branch",
     review: "after the review",
     main: "after merging the main branch",
@@ -234,9 +230,9 @@ function roundsPart(data: DashboardData): string {
         "rounds",
         3,
         "Rounds",
-        `${middle}${most === undefined ? "" : ` It comes back most often ${REASON_LABEL[most.reason] ?? most.reason}.`}`,
+        `${middle}${most === undefined ? "" : ` It comes back most often ${REASON_LABEL[most.reason]}.`}`,
         rows(
-            rounds.reasons.map((reason) => row(escapeHtml(REASON_LABEL[reason.reason] ?? reason.reason), [plural(reason.rounds, "round")])),
+            rounds.reasons.map((reason) => row(escapeHtml(REASON_LABEL[reason.reason]), [plural(reason.rounds, "round")])),
         ),
     );
 }

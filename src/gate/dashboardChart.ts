@@ -18,7 +18,7 @@ export interface Marker {
     label: string;
 }
 
-function escapeHtml(value: string | number): string {
+export function escapeHtml(value: string | number): string {
     return String(value).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
