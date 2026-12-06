@@ -34,7 +34,9 @@ describe("recording", () => {
     it("does not take a step named inside a quoted message for the step itself", () => {
         expect(stepOf('gh pr create --title x --body "Ran suwgate ship; CI green"')).toBe("pull request: open");
         expect(stepOf("git commit -m 'Run suwgate step before push'")).toBe("git: commit");
-        expect(stepOf('gh pr create --title "x" --body "$(cat <<\'EOF\'\nRan "suwgate ship" and it passed\nEOF\n)"')).toBe("pull request: open");
+        expect(stepOf('gh pr create --title "x" --body "$(cat <<\'EOF\'\nRan "suwgate ship" and it passed\nEOF\n)"')).toBe(
+            "pull request: open",
+        );
         expect(stepOf('git commit -m "$(cat <<EOF\nThen "git push" it\nEOF\n)"')).toBe("git: commit");
     });
 
