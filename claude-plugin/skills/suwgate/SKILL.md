@@ -8,7 +8,7 @@ when_to_use: A repository has suwgate.yml and you run its gate, read a red step,
 
 suwgate is the one quality gate of a repository: `suwgate.yml` names the profiles (web, library, dotnet, database), and `suwgate check` runs their steps (typecheck, lint, tests, and so on) plus the repository guards, which keep rules about the files true. Hooks run the quick gate after every agent turn and before every commit, and refuse a push or a pull request without a ship record. Every run is recorded in the history of this machine, which `suwgate stats` and `suwgate dashboard` read.
 
-Describes suwgate 0.27.0.
+Describes suwgate 0.28.0.
 
 ## Find the binary
 
@@ -68,4 +68,4 @@ The plugin's hook at session start prints `suwgate context`: a short map of how 
 
 ## When a command does not exist
 
-Check `suwgate --version`. This plugin describes 0.27.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`, and its dashboard answers other questions. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.
+Check `suwgate --version`. This plugin describes 0.28.0. A repository on an older version lacks `stats`, `doctor`, `dashboard` and `garden-ran`, and its dashboard answers other questions. Say which command is missing, that the package must be upgraded (the repository's package manager, then `suwgate agents-shared`), and stop. Never work around a missing command by reading the history file or the GitHub API yourself.

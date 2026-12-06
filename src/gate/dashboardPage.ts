@@ -231,9 +231,7 @@ function roundsPart(data: DashboardData): string {
         3,
         "Rounds",
         `${middle}${most === undefined ? "" : ` It comes back most often ${REASON_LABEL[most.reason]}.`}`,
-        rows(
-            rounds.reasons.map((reason) => row(escapeHtml(REASON_LABEL[reason.reason]), [plural(reason.rounds, "round")])),
-        ),
+        rows(rounds.reasons.map((reason) => row(escapeHtml(REASON_LABEL[reason.reason]), [plural(reason.rounds, "round")]))),
     );
 }
 

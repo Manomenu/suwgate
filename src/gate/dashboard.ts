@@ -7,7 +7,7 @@ import type { TimingSummary } from "./timing.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-export const SMALLEST_SAMPLE = 5;
+const SMALLEST_SAMPLE = 5;
 const RECENT_DAYS = 7;
 const NOTORIOUS_BRANCHES = 3;
 const OVER_BUDGET_TIMES = 3;
@@ -86,12 +86,12 @@ interface PullTime {
     rounds: number;
 }
 
-export interface VersionChange {
+interface VersionChange {
     at: string;
     version: string;
 }
 
-export interface PullTimes {
+interface PullTimes {
     pulls: PullTime[];
     withoutRuns: number;
     medianSeconds: number | null;
@@ -108,12 +108,12 @@ export interface Rounds {
     reasons: { reason: ShipReason | "not recorded"; rounds: number }[];
 }
 
-export interface Parallel {
+interface Parallel {
     step: string | null;
     lines: { level: string; overall: Point; points: Point[] }[];
 }
 
-export interface FlakyTest {
+interface FlakyTest {
     test: string;
     step: string;
     commits: number;

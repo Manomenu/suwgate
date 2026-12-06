@@ -235,14 +235,14 @@ function overlap(a: { start: number; end: number }, b: { start: number; end: num
 
 export type WorkKind = "gate" | "ci" | "review" | "pull request and proof" | "commit and push" | "own work";
 
-export interface KindRow {
+interface KindRow {
     kind: WorkKind;
     times: number;
     totalMs: number;
     medianMs: number | null;
 }
 
-export interface AskedRow {
+interface AskedRow {
     asked: string;
     times: number;
     totalMs: number;
@@ -277,9 +277,7 @@ function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; roots: S
         ]);
     for (const span of spans.filter((candidate) => candidate.inner !== null)) {
         const contexts = descendants(span);
-        const waited = waits
-            .filter((wait) => contexts.has(wait.context))
-            .reduce((sum, wait) => sum + overlap(wait, span), 0);
+        const waited = waits.filter((wait) => contexts.has(wait.context)).reduce((sum, wait) => sum + overlap(wait, span), 0);
         span.active = Math.max(0, length(span) - waited);
     }
     return { spans, roots: spans.filter((span) => parentOf(span, spans) === null), waits };

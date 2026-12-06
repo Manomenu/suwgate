@@ -66,7 +66,7 @@ export const noTiming: TimingSummary = {
     asked: [],
 };
 
-export function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput {
+function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput {
     return {
         name: "owner/repo",
         days: 30,
@@ -93,14 +93,14 @@ const WIRED: Record<string, string> = {
     ".githooks/pre-push": "suwgate hook pre-push",
 };
 
-export const wiredHooks: { read: (file: string) => string | null; hooksPath: string } = {
+const wiredHooks: { read: (file: string) => string | null; hooksPath: string } = {
     read: (file: string) => WIRED[file] ?? null,
     hooksPath: ".githooks",
 };
 
 const HOUR = 3_600_000;
 
-export function iso(ms: number): string {
+function iso(ms: number): string {
     return new Date(ms).toISOString();
 }
 
