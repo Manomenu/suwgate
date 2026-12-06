@@ -127,7 +127,9 @@ function recordSuffix(repository: string, suffix: string): void {
 }
 
 function liveSuffixes(root: string, repository: string): Set<string> {
-    const linkedNames = (gitPath(root, ["worktree", "list", "--porcelain"]) ?? "")
+    const listed = gitPath(root, ["worktree", "list", "--porcelain"]);
+    if (listed === null) throw new Failure(`suwgate dev db prune: git worktree list failed in ${root}, so no worktree can be called gone`);
+    const linkedNames = listed
         .split("\n")
         .filter((line) => line.startsWith("worktree "))
         .slice(1)
