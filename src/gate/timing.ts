@@ -1,6 +1,7 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
 import { appendCapped } from "./history.ts";
+import { median } from "./stats.ts";
 
 export const TIMING_FILE = "suwgate-timing.jsonl";
 
@@ -236,12 +237,6 @@ export interface TimingSummary {
     workMs: number;
     waiting: { permission: { times: number; totalMs: number }; turn: { times: number; totalMs: number } };
     background: Record<string, number>;
-}
-
-function median(values: readonly number[]): number {
-    const sorted = [...values].sort((a, b) => a - b);
-    const middle = Math.floor(sorted.length / 2);
-    return sorted.length % 2 === 1 ? (sorted[middle] ?? 0) : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
 }
 
 function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; parents: Map<Span, Span | null>; waits: Wait[] } {
