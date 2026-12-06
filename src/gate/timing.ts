@@ -189,7 +189,8 @@ function spansOf(events: readonly TimingEvent[]): Span[] {
             return [{ ...base, name: event.step, inner: null, start: time(event) - durationMs, end: time(event), active: durationMs }];
         }
         if (event.skill !== undefined) {
-            const endOfTurn = turnEnd(later).stop;
+            const turn = turnEnd(later);
+            const endOfTurn = turn.stop ?? turn.prompt;
             const close = later.find(
                 (other) =>
                     (contextOf(other) === base.context && other.skill !== undefined) ||

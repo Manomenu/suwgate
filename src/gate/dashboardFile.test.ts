@@ -172,7 +172,7 @@ describe("suwgate dashboard", () => {
         expect(hook({ hook_event_name: "UserPromptSubmit" })).toBe(0);
         const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as {
             timing: {
-                work: { path: string[] }[];
+                work: { path: string[]; totalMs: number }[];
                 waiting: { permission: { times: number }; turn: { times: number } };
                 background: Record<string, number>;
             };
@@ -184,6 +184,7 @@ describe("suwgate dashboard", () => {
             "suwgate:simplifier > git: commit",
             "suwgate:simplifier > own work",
         ]);
+        expect(json.timing.work.find((row) => row.path.join(" > ") === "merge")?.totalMs).toBe(1);
         expect([json.timing.waiting.permission.times, json.timing.waiting.turn.times]).toEqual([1, 1]);
         expect(json.timing.background).toEqual({ "ci: wait": 1 });
     });

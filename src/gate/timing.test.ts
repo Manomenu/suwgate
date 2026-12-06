@@ -180,6 +180,19 @@ describe("summary", () => {
         ]);
     });
 
+    it("closes a skill of the main session at the person's prompt when the turn was interrupted without a stop", () => {
+        const interrupted: TimingEvent[] = [
+            { at: at(0), event: "PostToolUse", session: "s", skill: "a:x", durationMs: 0 },
+            { at: at(2), event: "UserPromptSubmit", session: "s" },
+            { at: at(3), event: "Stop", session: "s" },
+            { at: at(120), event: "UserPromptSubmit", session: "s" },
+        ];
+
+        expect(summarizeTiming(interrupted, 7, new Date(START + 180 * MINUTE)).work.map((row) => [row.path.join(" > "), row.totalMs])).toEqual([
+            ["skill a:x", 2 * MINUTE],
+        ]);
+    });
+
     it("counts parallel permission prompts answered together once in time, not once per prompt", () => {
         const prompts: TimingEvent[] = [
             { at: at(0), event: "PermissionRequest", session: "s", tool: "Bash" },
