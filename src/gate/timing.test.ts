@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { parseTiming, recordTiming, stepOf, summarizeTiming, type TimingEvent, timingEvent } from "./timing.ts";
+import { askedOf, parseTiming, recordTiming, stepOf, summarizeTiming, type TimingEvent, timingEvent } from "./timing.ts";
 
 const START = Date.parse("2026-12-01T10:00:00Z");
 const MINUTE = 60_000;
@@ -105,6 +105,31 @@ describe("recording", () => {
     });
 });
 
+describe("what a permission prompt asked for", () => {
+    it("AC-dashboard-31: keeps the tool and the first two words of a shell command, and nothing more of it", () => {
+        expect(askedOf("Bash", "git push -u origin feature/secret-name")).toBe("git push");
+        expect(askedOf("Bash", "TOKEN=abc123 gh pr merge 12")).toBe("gh pr");
+        expect(askedOf("Bash", "  rm -rf /home/me")).toBe("rm");
+        expect(askedOf("Bash", "'quoted thing' x")).toBe("Bash");
+        expect(askedOf("Bash", '"$(cat secret)"')).toBe("Bash");
+        expect(askedOf("mcp__artifacts__delete_artifact", "anything")).toBe("mcp__artifacts__delete_artifact");
+    });
+
+    it("AC-dashboard-31: writes the asked words on the permission event of the hook", () => {
+        const folder = mkdtempSync(path.join(tmpdir(), "suwgate-asked-"));
+        const file = path.join(folder, TIMING_FILE);
+        const event = timingEvent(
+            hook({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push origin feature/x" } }),
+            new Date(START),
+            file,
+        );
+        rmSync(folder, { recursive: true, force: true });
+
+        expect(event).toMatchObject({ event: "PermissionRequest", tool: "Bash", asked: "git push" });
+        expect(JSON.stringify(event)).not.toContain("feature/x");
+    });
+});
+
 describe("summary", () => {
     const shipper = "a1";
     const events: TimingEvent[] = [
@@ -201,6 +226,41 @@ describe("summary", () => {
         ];
 
         expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).waiting.permission).toEqual({ times: 2, totalMs: 5 * MINUTE });
+    });
+
+    it("AC-dashboard-40: sums each kind of work with its share and median, the agent's own work as the rest", () => {
+        const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
+
+        expect(summary.kinds.map((row) => [row.kind, minutes(row.totalMs), row.times])).toEqual([
+            ["own work", 16, 0],
+            ["ci", 10, 1],
+            ["gate", 4, 1],
+            ["pull request and proof", 1 + 5000 / MINUTE, 2],
+        ]);
+        expect(summary.kinds.find((row) => row.kind === "gate")?.medianMs).toBe(4 * MINUTE);
+    });
+
+    it("AC-dashboard-42: gives each kind of permission prompt its count, total and longest wait, and an old record without its command as not recorded", () => {
+        const prompts: TimingEvent[] = [
+            { at: at(0), event: "PermissionRequest", session: "s", tool: "Bash", asked: "git push" },
+            { at: at(3), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
+            { at: at(10), event: "PermissionRequest", session: "s", tool: "Bash", asked: "git push" },
+            { at: at(11), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
+            { at: at(20), event: "PermissionRequest", session: "s", tool: "Bash" },
+            { at: at(22), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
+        ];
+
+        expect(
+            summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).asked.map((row) => [
+                row.asked,
+                row.times,
+                minutes(row.totalMs),
+                minutes(row.longestMs),
+            ]),
+        ).toEqual([
+            ["git push", 2, 4, 3],
+            ["Bash (command not recorded)", 1, 2, 2],
+        ]);
     });
 
     it("leaves out what is older than the period", () => {

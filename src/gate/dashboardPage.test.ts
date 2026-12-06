@@ -1,10 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { collected, wiredHooks, history, run } from "./dashboardTesting.ts";
-const demo = (number: number): string => ["AC", "demo", String(number)].join("-");
-
 import type { DashboardInput } from "./dashboard.ts";
+import { collected, many, noTiming, run, shipped, withPulls } from "./dashboardTesting.ts";
 import { renderDashboard } from "./dashboardPage.ts";
+import type { TimingSummary } from "./timing.ts";
+
+const QUESTIONS = ["pull-time", "work", "rounds", "asked", "parallel", "flaky"];
+const MINUTE = 60_000;
+
+const timing: TimingSummary = {
+    ...noTiming,
+    workMs: 60 * MINUTE,
+    waiting: { permission: { times: 3, totalMs: 40 * MINUTE }, turn: { times: 0, totalMs: 0 } },
+    kinds: [
+        { kind: "own work", times: 0, totalMs: 30 * MINUTE, medianMs: null },
+        { kind: "ci", times: 3, totalMs: 20 * MINUTE, medianMs: 6 * MINUTE },
+        { kind: "gate", times: 2, totalMs: 10 * MINUTE, medianMs: 5 * MINUTE },
+    ],
+    asked: [
+        { asked: "git push", times: 2, totalMs: 30 * MINUTE, longestMs: 20 * MINUTE },
+        { asked: "Bash (command not recorded)", times: 1, totalMs: 10 * MINUTE, longestMs: 10 * MINUTE },
+    ],
+};
 
 function page(overrides: Partial<DashboardInput> = {}): string {
     return renderDashboard(collected(overrides));
@@ -19,265 +36,175 @@ function text(html: string): string {
         .replace(/\s+/g, " ");
 }
 
-function partOf(html: string, slug: string): string {
-    return html.slice(html.indexOf(`id="part-${slug}"`)).split('<details class="part"')[0] ?? "";
+function section(html: string, id: string): string {
+    return html.slice(html.indexOf(`<section id="${id}"`)).split("</section>")[0] ?? "";
 }
 
-const PARTS = ["wall", "runs", "broken", "branches", "have", "criteria", "suwagent", "cleaning", "timing"];
-
-const plugin = {
-    version: "abc123",
-    skills: [
-        { name: "garden", summary: "One weekly gardening run.", onlyWhenAsked: true },
-        { name: "visual-spec", summary: "Write a visual specification.", onlyWhenAsked: false },
-    ],
-    hookDescription: "Ask before a merge into the main branch",
-    hooks: [{ event: "PreToolUse", matcher: "Bash", script: "guard-merge.py" }],
-    agents: [{ name: "reviewer", description: "Reads the diff of a finished change.", tools: "Read, Grep" }],
-};
+const full = { ...withPulls([...many(5, 0, "0.1.0"), ...many(5, 6, "0.2.0")]), timing };
 
 describe("the dashboard page", () => {
-    it("AC-dashboard-1: is one page with all nine parts that asks for nothing outside itself", () => {
-        const html = page();
+    it("AC-dashboard-1: is one page with the attention panel and the six questions that asks for nothing outside itself", () => {
+        const html = page(full);
 
-        for (const slug of PARTS) expect(html).toContain(`id="part-${slug}"`);
-        expect(html.startsWith("<!doctype html>")).toBe(true);
+        expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
+        for (const id of ["attention", ...QUESTIONS]) expect(html).toContain(`<section id="${id}"`);
         expect(html).not.toMatch(/<link|<script|<img|<iframe|@import|url\(|\bsrc=|https?:\/\//);
     });
 
     it("AC-dashboard-2: has no control that runs anything", () => {
-        const html = page({ plugin, garden: { at: "2026-11-30T10:00:00.000Z", branch: "master", found: { docs: 1 } } });
-
-        expect(html).not.toMatch(/<script|<form|<button|<input|<select|<textarea|\son[a-z]+=/i);
-        expect([...html.matchAll(/href="([^"]*)"/g)].every((match) => (match[1] ?? "").startsWith("#"))).toBe(true);
+        expect(page(full)).not.toMatch(/<script|<form|<button|<input|<select|<textarea|\son[a-z]+=/i);
     });
 
-    it("AC-dashboard-3: shows each stopper with its runs, last date and branches", () => {
-        const broken = text(partOf(page(), "broken"));
-
-        expect(broken).toContain("repository-layout guard on feature/x 1 run last 1 Dec");
-        expect(broken).toContain("unit-tests step on feature/y 1 run last 2 Dec");
-        expect(broken.indexOf("unit-tests")).toBeLessThan(broken.indexOf("repository-layout"));
-    });
-
-    it("AC-dashboard-4: shows each branch with its runs, red runs, last red date and cause", () => {
-        const branches = text(partOf(page(), "branches"));
-
-        expect(branches).toContain("feature/y last red: unit-tests 1 run 1 red last red 2 Dec");
-        expect(branches).toContain("feature/x last red: repository-layout 1 run 1 red last red 1 Dec");
-    });
-
-    it("AC-dashboard-5: prints the numbers of suwgate stats in the runs part", () => {
-        const runs = text(partOf(page(), "runs"));
-
-        expect(runs).toContain("quick 3 runs 2 red (67%)");
-        expect(runs).toContain("Slowest quick run 25 s");
-        expect(runs).toContain("unit-tests 12 s");
-    });
-
-    it("AC-dashboard-6: shows steps, guards with their set and state, exceptions and hooks", () => {
-        const have = text(partOf(page(), "have"));
-
-        expect(have).toContain("repository-layout stack set not taken");
-        expect(have).toContain("skipped-guard not needed here core skipped");
-        expect(have).toContain("core-guard docs/a.md");
-        expect(have).toContain("the doc names files of another repository");
-        expect(have).toContain("guard-edit .claude/settings.json not wired");
-        expect(have).toContain("Guards with no finding in 30 days");
-    });
-
-    it("AC-dashboard-7: shows every wall check as holds, broken with its fix, or not checked with the reason", () => {
-        const wall = text(
-            partOf(
-                page({
-                    wall: [
-                        { name: "check one", state: "holds", detail: "" },
-                        { name: "check two", state: "broken", detail: "open https://github.com/o/r/settings/rules and enable it" },
-                        { name: "check three", state: "unchecked", detail: "gh is not logged in" },
-                    ],
-                }),
-                "wall",
-            ),
+    it("AC-dashboard-11: names the repository, the period, the time and the sources in the header", () => {
+        const header = text(
+            page({ ci: { state: "synced", syncedTo: "2026-12-02T09:00:00.000Z", reason: "" } }).split("</header>")[0] ?? "",
         );
 
-        expect(wall).toContain("check one holds");
-        expect(wall).toContain("check two open https://github.com/o/r/settings/rules and enable it broken");
-        expect(wall).toContain("check three gh is not logged in not checked");
+        expect(header).toContain("suwgate · owner/repo");
+        expect(header).toContain("last 30 days");
+        expect(header).toContain("this machine · CI up to 2 Dec 2026 09:00 UTC · pull requests from GitHub");
+        expect(header).toContain("2 Dec 2026 10:40 UTC");
     });
 
-    it("AC-dashboard-8: shows the installed version, skills with how they start, hooks and agents, or one sentence", () => {
-        const suwagent = text(partOf(page({ plugin }), "suwagent"));
-
-        expect(suwagent).toContain("version abc123 · 2 skills · 1 hook · 1 agent");
-        expect(suwagent).toContain("garden One weekly gardening run. only when you ask");
-        expect(suwagent).toContain("visual-spec Write a visual specification. the agent may start it");
-        expect(suwagent).toContain("guard-merge.py PreToolUse Bash");
-        expect(suwagent).toContain("Ask before a merge into the main branch");
-        expect(suwagent).toContain("reviewer Reads the diff of a finished change. Read, Grep");
-        expect(text(partOf(page(), "suwagent"))).toContain("The suwagent plugin is not installed here.");
-    });
-
-    it("AC-dashboard-27: shows each shipping step nested under its agent with times, total, median and share, the waiting for a person apart and a background step as not measured", () => {
-        const minute = 60_000;
-        const timing = {
-            work: [
-                { path: ["suwgate:shipper"], times: 2, totalMs: 40 * minute, medianMs: 20 * minute },
-                { path: ["suwgate:shipper", "ci: wait"], times: 2, totalMs: 10 * minute, medianMs: 5 * minute },
-                { path: ["suwgate:shipper", "own work"], times: 2, totalMs: 30 * minute, medianMs: 15 * minute },
-            ],
-            workMs: 40 * minute,
-            waiting: { permission: { times: 1, totalMs: 9 * minute }, turn: { times: 3, totalMs: 125 * minute } },
-            background: { "ci: wait": 1 },
-        };
-        const html = partOf(page({ timing }), "timing");
-        const shown = text(html);
-
-        expect(shown).toContain("40m 00s of work · the most: suwgate:shipper, 100%");
-        expect(shown).toContain("suwgate:shipper 2 times 40m 00s median 20m 00s 100%");
-        expect(shown).toContain("ci: wait 2 times 10m 00s median 5m 00s 25%");
-        expect(html).toMatch(/padding-inline-start:1\.25em">ci: wait/);
-        expect(shown).toContain("Waiting for a person Permission prompts 1 time 9m 00s Between turns 3 times 2h 05m");
-        expect(shown).toContain("Started in the background, time not measured ci: wait 1 time");
-        expect(text(partOf(page(), "timing"))).toContain("Nothing recorded yet");
-    });
-
-    it("AC-dashboard-9: shows the date and the items per kind of the last cleaning, and no next date", () => {
-        const cleaning = text(
-            partOf(page({ garden: { at: "2026-11-30T10:00:00.000Z", branch: "master", found: { docs: 3, guards: 2 } } }), "cleaning"),
+    it("AC-dashboard-25: says in the header that CI and the pull requests were not read, and why", () => {
+        const html = text(
+            page({
+                ci: { state: "unavailable", syncedTo: null, reason: "gh is not logged in" },
+                pulls: { state: "unavailable", reason: "gh is not logged in", pulls: [] },
+            }),
         );
 
-        expect(cleaning).toContain("last run 30 Nov · 5 items found");
-        expect(cleaning).toContain("docs 3");
-        expect(cleaning).toContain("guards 2");
-        expect(cleaning).not.toMatch(/next/i);
-        expect(text(partOf(page(), "cleaning"))).toContain("The cleaning has not run here yet.");
+        expect(html).toContain("CI not read: gh is not logged in · pull requests not read: gh is not logged in");
     });
 
-    it("AC-dashboard-10: says there are no runs in parts 2 to 4 and names the commands that record one", () => {
-        const html = page({ runs: [] });
+    it("AC-dashboard-12: opens with one sentence on whether anything needs the owner, then each item with what to do", () => {
+        expect(text(section(page(), "attention")).trim()).toBe("Nothing needs you");
 
-        for (const slug of ["runs", "broken", "branches"]) {
-            expect(text(partOf(html, slug))).toContain(
-                "No runs recorded in the last 30 days. Commands that record a run: suwgate check, suwgate ship, suwgate step, the Stop hook and the pre-commit hook.",
-            );
-        }
-        expect(text(partOf(html, "have"))).toContain("Guards");
+        const panel = text(
+            section(page({ garden: null, wall: [{ name: "force pushes blocked", state: "broken", detail: "enable it" }] }), "attention"),
+        );
+        expect(panel).toContain("2 things need you");
+        expect(panel).toContain("wall force pushes blocked is not in place enable it");
+        expect(panel).toContain("cleaning the cleaning has never run here run /suwgate:garden");
     });
 
-    it("AC-dashboard-11: names the repository, the period, the generation time and the machine; --days changes the period", () => {
-        expect(text(page())).toContain("suwgate · owner/repo last 30 days · this machine · 2 Dec 2026 10:40 UTC");
-        expect(text(page({ days: 7 }))).toContain("last 7 days · this machine");
-        expect(partOf(page({ days: 1 }), "runs")).toContain("1 run");
+    it("AC-dashboard-10: says no data in every question and names what records it", () => {
+        const html = page({ runs: [], pulls: { state: "read", reason: "", pulls: [] } });
+
+        for (const id of QUESTIONS) expect(text(section(html, id))).toContain("No data");
+        expect(text(section(html, "pull-time"))).toContain("suwgate check, suwgate ship");
+        expect(text(section(html, "work"))).toContain("the suwgate plugin's timing hook");
     });
 
-    it("AC-dashboard-24: counts the runs of CI with the local ones and says how many of each row came from CI", () => {
+    it("AC-dashboard-37: shows the median time of a pull request with its count and the three stages", () => {
+        const part = text(section(page(full), "pull-time"));
+
+        expect(part).toContain("A pull request takes 3 h from the first run of the gate on its branch to the merge (median of 10).");
+        expect(part).toContain("building, up to the first ship 60 min");
+        expect(part).toContain("shipping, up to the pull request 30 min");
+        expect(part).toContain("review and merge 1 h 30 min");
+    });
+
+    it("AC-dashboard-38: draws today by hour and the period by day, each point with its count", () => {
+        const part = section(page(full), "pull-time");
+
+        expect(part).toContain("Today, by hour");
+        expect(part).toContain("Last 30 days, by day");
+        expect(part).toContain("Last 30 days, by day: no point with at least five samples yet.");
+        const crowded = section(
+            page(withPulls(Array.from({ length: 5 }, (_, index) => shipped(0, `feature/c${index}`, index)))),
+            "pull-time",
+        );
+        expect(crowded).toContain("<title>pull request, 10 Nov: 3 h, n=5</title>");
+    });
+
+    it("AC-dashboard-39: draws a line at each version change and gives the median before and after, or too few", () => {
+        const onDay = (day: number, version: string) =>
+            Array.from({ length: 5 }, (_, index) => shipped(day, `feature/v${day}-${index}`, day * 10 + index, { version }));
+        const html = page(withPulls([...onDay(0, "0.1.0"), ...onDay(6, "0.2.0")]));
+        const part = section(html, "pull-time");
+
+        expect(part).toContain('class="marker"');
+        expect(text(part)).toContain("before suwgate 0.2.0 (16 Nov) 3 h (n=5)");
+        expect(text(part)).toContain("since then 3 h (n=5)");
+        expect(text(section(page({ ...withPulls([...many(5, 0, "0.1.0"), ...many(2, 6, "0.2.0")]) }), "pull-time"))).toContain(
+            "since then too few (n=2)",
+        );
+    });
+
+    it("AC-dashboard-40: shows each kind of work and the waiting for permission with its total, share and median", () => {
+        const part = text(section(page(full), "work"));
+
+        expect(part).toContain("The most time goes to waiting for your permission: 40% of 1 h 40 min.");
+        expect(part).toContain("waiting for CI 20% 20 min median 6 min");
+        expect(part).toContain("the agent's own work 30% 30 min");
+        expect(part).toContain("the gate 10% 10 min median 5 min");
+    });
+
+    it("AC-dashboard-41: shows the rounds per pull request and the rounds of each reason", () => {
+        const part = text(section(page(full), "rounds"));
+
+        expect(part).toContain("A pull request goes through ship 1 time (median of 10).");
+        expect(part).toContain("first round of the branch 10 rounds");
+    });
+
+    it("AC-dashboard-42: shows what agents asked for with the count, total and longest wait", () => {
+        const part = text(section(page(full), "asked"));
+
+        expect(part).toContain("git push 2 times 30 min longest 20 min");
+        expect(part).toContain("Bash (command not recorded) 1 time 10 min longest 10 min");
+    });
+
+    it("AC-dashboard-43: draws one line per number of runs at once for the slowest step", () => {
+        const e2e = (at: string, seconds: number) =>
+            run({ at, seconds: 120, mode: "ship", steps: [{ id: "e2e", verdict: "pass", seconds }] });
         const runs = [
-            ...history,
+            ...Array.from({ length: 5 }, (_, index) => e2e(`2026-12-01T0${index}:00:00.000Z`, 40)),
+            ...Array.from({ length: 5 }, (_, index) => [
+                e2e(`2026-12-01T1${index}:00:00.000Z`, 60),
+                e2e(`2026-12-01T1${index}:00:30.000Z`, 70),
+            ]).flat(),
+        ];
+        const part = section(page({ runs }), "parallel");
+
+        expect(text(part)).toContain("e2e takes 40 s alone and 65 s with 2 runs at once.");
+        expect(part).toContain('<span class="key s0">1 at once</span>');
+        expect(part).toContain('<span class="key s3">4 or more at once</span>');
+    });
+
+    it("AC-dashboard-44: lists the flaky tests, or says from how many pairs of runs none was found", () => {
+        const full = (verdict: "pass" | "fail", commit = "abc") =>
             run({
-                at: "2026-12-02T08:00:00.000Z",
                 mode: "full",
                 ci: true,
-                verdict: "red",
-                branch: "feature/y",
-                guards: { "repository-layout": 1 },
-            }),
-        ];
-        const html = page({ runs, ci: { state: "synced", syncedTo: "2026-12-02T08:05:00Z", reason: "" } });
+                commit,
+                steps: [{ id: "unit-tests", verdict, seconds: 9, ...(verdict === "fail" ? { failed: ["adds two numbers"] } : {}) }],
+            });
 
-        expect(text(html)).toContain("last 30 days · this machine and CI up to 2 Dec 2026 08:05 UTC · 2 Dec 2026 10:40 UTC");
-        expect(text(partOf(html, "broken"))).toContain("2 runs (1 in CI) last 2 Dec");
-        expect(text(partOf(html, "branches"))).toContain("2 runs (1 in CI) 2 red");
-        expect(text(partOf(html, "runs"))).toContain("full");
+        expect(text(section(page({ runs: [full("fail"), full("pass")] }), "flaky"))).toContain("adds two numbers unit-tests 1 commit");
+        expect(text(section(page({ runs: [full("pass"), full("pass")] }), "flaky"))).toContain(
+            "No flaky test in 1 commit with two or more full runs.",
+        );
     });
 
-    it("AC-dashboard-25: says in the first line that CI was not read and why, and still shows the runs of this machine", () => {
-        const html = page({ ci: { state: "unavailable", syncedTo: null, reason: "gh: To get started, run gh auth login" } });
+    it("AC-dashboard-45: is one column with nothing collapsed, and every question opens with its conclusion", () => {
+        const html = page(full);
 
-        expect(text(html)).toContain("this machine · CI not read: gh: To get started, run gh auth login");
-        expect(text(partOf(html, "broken"))).toContain("repository-layout");
-        expect(text(page({ ci: { state: "off", syncedTo: null, reason: "" } }))).toContain("last 30 days · this machine · 2 Dec");
+        expect(html).not.toMatch(/<details|<summary/);
+        for (const id of QUESTIONS) expect(section(html, id)).toMatch(/<\/h2><p class="conclusion">[^<]+<\/p>/);
     });
 
-    it("AC-dashboard-12: opens with one sentence and a panel of links to the parts, or with one sentence alone", () => {
-        const html = page();
-
-        expect(text(html)).toContain("8 things need you");
-        expect(html).toContain('href="#part-wall"');
-        expect(html).toContain('href="#part-broken"');
-        expect(html).toContain('href="#part-have"');
-        const quiet = page({ ...wiredHooks, wall: [], runs: [] });
-        expect(text(quiet)).toContain("Nothing needs you");
-        expect(quiet).not.toContain('href="#part-');
-    });
-
-    it("AC-dashboard-13: closes every part and cuts every list at five rows with show more", () => {
-        const many = Array.from({ length: 7 }, (_, index) => ({ name: `check ${index}`, state: "holds" as const, detail: "" }));
-        const html = page({ wall: many });
-
-        expect(html.match(/<details class="part"/g)).toHaveLength(9);
-        expect(html).not.toMatch(/<details[^>]*\sopen/);
-        const wall = partOf(html, "wall");
-        expect(wall.match(/<li class="row">/g)).toHaveLength(7);
-        expect(wall.split('<details class="more"')[0]?.match(/<li class="row">/g)).toHaveLength(5);
-        expect(wall).toContain("show 2 more checks");
-    });
-
-    it("AC-dashboard-20: explains every part in a sentence shown on hover while closed and at its top once opened", () => {
-        const html = page();
-
-        expect(html.match(/<span class="tip" role="tooltip">[^<]{20,}<\/span>/g)).toHaveLength(9);
-        expect(html.match(/<p class="about">[^<]{20,}<\/p>/g)).toHaveLength(9);
-        expect(partOf(html, "wall")).toContain("Can the gate be bypassed?");
-        expect(html).toContain("details.part:not([open])>summary:hover .tip");
-    });
-
-    it("AC-dashboard-14: puts the red share, the quick median and the overruns beside the previous period with a trend", () => {
-        const runs = partOf(page(), "runs");
-
-        expect(text(runs)).toContain("Red share 67% was 0%");
-        expect(text(runs)).toContain("Quick gate, median 7 s was 4 s");
-        expect(text(runs)).toContain("Over the budget 1 was 0");
-        expect(runs.match(/<svg class="spark"/g)).toHaveLength(3);
-        expect(runs).toContain("<polyline");
-    });
-
-    it("AC-dashboard-15: uses colour only on state marks and follows the system theme", () => {
-        const html = page();
+    it("AC-dashboard-15: uses colour only on state marks and chart lines and follows the system theme", () => {
+        const html = page(full);
         const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
         const rules = css.split("}").map((rule) => rule.trim());
-        const colourful = rules.filter((rule) => /var\(--(holds|broken|unchecked)\)/.test(rule));
+        const colourful = rules.filter((rule) => /var\(--(broken|s[0-3])\)/.test(rule) && !rule.startsWith(":root"));
 
         expect(colourful.length).toBeGreaterThan(0);
-        expect(colourful.every((rule) => rule.startsWith(".mark"))).toBe(true);
+        expect(colourful.every((rule) => /^(\.mark|polyline|circle|\.key)/.test(rule.replace(/^@media[^{]*\{/, "")))).toBe(true);
         expect(css.replace(/:root[^{]*\{[^}]*\}/g, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsl/i);
         expect(css).toContain("prefers-color-scheme:dark");
         expect(html).toContain('<meta name="color-scheme" content="light dark">');
-    });
-
-    it("AC-dashboard-16: marks a criterion no test names and says so when there is no spec", () => {
-        const withSpec = page({
-            files: ["docs/visual/spec/demo.html", "a.test.ts"],
-            read: (file) =>
-                file === "a.test.ts"
-                    ? `"${demo(1)}: x"`
-                    : `<section data-role="acceptance"><code>${demo(1)}</code><code>${demo(2)}</code></section>`,
-            criterionIds: (spec) => [...spec.matchAll(new RegExp(`${demo(0).slice(0, -1)}\\d`, "g"))].map((match) => match[0]),
-        });
-
-        expect(text(partOf(withSpec, "criteria"))).toContain(`${demo(1)} a.test.ts (unit) 1 test`);
-        expect(text(partOf(withSpec, "criteria"))).toContain(`${demo(2)} no test`);
-        expect(partOf(withSpec, "criteria")).toContain('class="mark broken"');
-        expect(text(partOf(page(), "criteria"))).toContain("No specification in the specs folder.");
-    });
-
-    it("AC-dashboard-18: gives every show-more list a stable key and carries a script only in live mode", () => {
-        const many = Array.from({ length: 7 }, (_, index) => ({ name: `check ${index}`, state: "holds" as const, detail: "" }));
-        const live = renderDashboard(collected({ wall: many, live: true }));
-
-        expect(live).toContain('<details class="more" data-key="wall-0">');
-        expect(live).toContain('<span class="live">live</span>');
-        expect(live.match(/<script>/g)).toHaveLength(1);
-        expect(page({ wall: many })).not.toMatch(/<script|class="live"/);
     });
 
     it("escapes every data value", () => {

@@ -7,7 +7,7 @@
 <!--
   suwagent visual document. Copy this file, then replace only TITLE and the
   content between CONTENT START and CONTENT END. Leave the <style> and <script>
-  blocks alone: they render every block described in shared/components.md.
+  blocks alone: they render every block described in shared/blocks/.
 -->
 <style>
 :root {
@@ -57,16 +57,9 @@ th { background: var(--card); font-weight: 600; }
 tr:last-child td { border-bottom: 0; }
 .table-wrap { overflow-x: auto; }
 
-.layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 40px; max-width: 1240px; margin: 0 auto; padding: 32px 24px 140px; }
-.toc { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow: auto; font-size: .87rem; }
-.toc .toc-title { font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; margin-bottom: .6em; }
-.toc a { display: block; color: var(--muted); text-decoration: none; padding: .25em .6em; border-left: 2px solid var(--line); }
-.toc a:hover, .toc a.active { color: var(--ink); border-left-color: var(--accent); }
+.layout { max-width: 970px; margin: 0 auto; padding: 32px 24px 140px; }
 main { min-width: 0; }
-@media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; padding: 20px 16px 160px; gap: 0; }
-  .toc { display: none; }
-}
+@media (max-width: 900px) { .layout { padding: 20px 16px 160px; } }
 
 /* header */
 .doc-head { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; box-shadow: var(--shadow); margin-bottom: 26px; }
@@ -83,15 +76,7 @@ main { min-width: 0; }
 /* sections */
 main > section { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 4px 26px 18px; margin-bottom: 22px; box-shadow: var(--shadow); position: relative; }
 main > section > h2:first-child { margin-top: 18px; padding-right: 110px; }
-/* the band that opens one part of a review-spec page: a new spec, a changed spec, a removed spec */
-main > section.part { border-left: 6px solid var(--accent); margin-top: 38px; }
-main > section.part[data-part="new"] { border-left-color: var(--ok); background: var(--ok-soft); }
-main > section.part[data-part="changed"] { border-left-color: var(--warn); background: var(--warn-soft); }
-main > section.part[data-part="removed"] { border-left-color: var(--bad); background: var(--bad-soft); }
 @media (max-width: 600px) { main > section, .doc-head { padding-left: 16px; padding-right: 16px; } }
-
-.tldr { font-size: 1.04rem; border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 14px 18px; border-radius: 0 var(--radius) var(--radius) 0; margin: 16px 0 6px; }
-.tldr > :first-child { margin-top: 0; } .tldr > :last-child { margin-bottom: 0; }
 
 .callout { border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius); padding: 10px 16px; margin: 14px 0; background: var(--card); }
 .callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
@@ -104,8 +89,6 @@ main > section.part[data-part="removed"] { border-left-color: var(--bad); backgr
 .callout.assumption { border-left-color: var(--muted); border-style: dashed; } .callout.assumption::before { content: var(--t-assumption, "Assumption"); color: var(--muted); }
 .callout[data-label]::before { content: attr(data-label); }
 
-.badge { display: inline-block; font-size: .72rem; font-weight: 700; padding: .1em .55em; border-radius: 99px; vertical-align: middle; border: 1px solid currentColor; }
-.badge.added, .badge.new { color: var(--ok); } .badge.modified { color: var(--warn); } .badge.deleted { color: var(--bad); } .badge.renamed { color: var(--note); }
 
 .stats { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
 .stats > div { flex: 1 1 120px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
@@ -124,26 +107,7 @@ ol.steps { counter-reset: step; list-style: none; padding: 0; }
 ol.steps > li { counter-increment: step; position: relative; padding: 12px 16px 12px 58px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); margin-bottom: 10px; }
 ol.steps > li::before { content: counter(step); position: absolute; left: 16px; top: 12px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--paper); font-weight: 700; display: grid; place-items: center; font-size: .9rem; }
 ol.steps > li > :last-child { margin-bottom: 0; }
-ol.steps .touches { font-size: .84rem; color: var(--muted); }
-ol.steps .done-when { font-size: .88rem; border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 6px; }
-ol.steps .done-when::before { content: var(--t-donewhen, "Done when: "); font-weight: 600; }
 
-ul.files { list-style: none; padding: 0; font-size: .92rem; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-ul.files li { display: grid; grid-template-columns: 22px minmax(0, max-content) 1fr auto; gap: 10px; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--paper); }
-ul.files li:last-child { border-bottom: 0; }
-ul.files li::before { font-family: var(--mono); font-weight: 700; text-align: center; }
-ul.files li[data-change="added"]::before { content: "A"; color: var(--ok); }
-ul.files li[data-change="modified"]::before { content: "M"; color: var(--warn); }
-ul.files li[data-change="deleted"]::before { content: "D"; color: var(--bad); }
-ul.files li[data-change="renamed"]::before { content: "R"; color: var(--note); }
-ul.files li[data-change="unchanged"]::before { content: "·"; color: var(--muted); }
-ul.files .path { font-family: var(--mono); font-size: .86rem; word-break: break-all; }
-ul.files .why { color: var(--muted); font-size: .86rem; }
-ul.files .stat { font-family: var(--mono); font-size: .8rem; white-space: nowrap; }
-ul.files .stat .p { color: var(--ok); } ul.files .stat .m { color: var(--bad); }
-ul.files li.dir { background: var(--card); grid-template-columns: 1fr; font-family: var(--mono); font-size: .8rem; color: var(--muted); }
-ul.files li.dir::before { content: none; }
-@media (max-width: 600px) { ul.files li { grid-template-columns: 22px 1fr; } ul.files .why, ul.files .stat { grid-column: 2; } }
 
 ul.checks { list-style: none; padding: 0; }
 ul.checks li { padding: 6px 10px 6px 34px; position: relative; border-bottom: 1px dashed var(--line); }
@@ -159,21 +123,9 @@ ul.checks .evidence { display: block; font-size: .84rem; color: var(--muted); }
 .ac-explain:hover { color: var(--accent); border-color: var(--accent); }
 .ac-explain.all { margin: 10px 0 0; font-size: .82rem; padding: .3em .9em; }
 
-/* tabs */
-.tabs { margin: 14px 0; }
-.tab-bar { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); }
-.tab-bar button { font: inherit; font-size: .88rem; background: none; border: 0; border-bottom: 2px solid transparent; padding: .5em .9em; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.tab-bar button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.tabs > [data-tab] { padding-top: 12px; }
-.tabs > [data-tab][hidden] { display: none; }
-
 /* code + diff */
 .code-card { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: 14px 0; background: var(--code-bg); }
-.code-card > summary, .code-card > .code-head { list-style: none; display: flex; flex-wrap: wrap; gap: .3em .8em; align-items: center; padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--line); font-size: .85rem; cursor: default; }
-.code-card > summary { cursor: pointer; }
-.code-card > summary::-webkit-details-marker { display: none; }
-.code-card > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
-.code-card[open] > summary::before { transform: rotate(90deg); }
+.code-card > .code-head { list-style: none; display: flex; flex-wrap: wrap; gap: .3em .8em; align-items: center; padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--line); font-size: .85rem; cursor: default; }
 .code-card .fname { font-family: var(--mono); font-weight: 600; word-break: break-all; }
 .code-card .summary { flex-basis: 100%; color: var(--muted); }
 .code-scroll { overflow-x: auto; }
@@ -188,32 +140,47 @@ table.code tr.note-row td { white-space: normal; font-family: var(--sans); font-
 .anno b { font-weight: 600; }
 
 /* diagrams */
-.diagram { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin: 14px 0; overflow-x: auto; text-align: center; }
-.diagram .mermaid-src { text-align: left; font: 12px/1.5 var(--mono); white-space: pre; color: var(--muted); }
+/* drawn into the page by `vdoc.py diagrams`: an SVG per theme, shown whole at rest, fitted to the column (its height
+   comes from its size, so nothing jumps). Zoomed or activated, the figure becomes the viewport: full width, at least
+   60% of the window high, the SVG filling it with a viewBox of the same proportions (script below). The source stays
+   inside, hidden. A source not drawn yet shows as text. */
+.diagram { margin: 14px 0; }
+.diagram .dg { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; overflow: hidden; touch-action: pan-x pan-y; }
+.diagram .dg svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.diagram.open .dg { height: var(--dg-h); padding: 0; cursor: grab; }
+.diagram.open .dg svg { width: 100%; height: 100%; max-width: none; margin: 0; }
+.diagram.zoomable .dg { cursor: grab; }
+.diagram.active .dg { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); touch-action: none; }
+.diagram.dragging .dg { cursor: grabbing; }
+.diagram:focus { outline: none; }
+.diagram:focus-visible .dg { outline: 2px solid var(--accent); outline-offset: 2px; }
+.diagram.big { position: fixed; inset: 0; z-index: 50; margin: 0; padding: 12px 16px 16px; background: var(--bg); display: flex; flex-direction: column; }
+.diagram.big figcaption { flex: none; }
+/* Mermaid draws edge labels on a half-transparent box; the lines would cross them */
+.diagram .dg svg .edgeLabel rect, .diagram .dg svg .labelBkg { fill: var(--paper) !important; background-color: var(--paper) !important; opacity: 1 !important; }
+/* the strip above the drawing: the hint on the left (on hover or focus), quiet buttons on the right */
+.diagram .dg-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; min-height: 26px; }
+.diagram .dg-hint { flex: 1; visibility: hidden; color: var(--muted); font-size: .78rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diagram:hover .dg-hint, .diagram:focus-within .dg-hint { visibility: visible; }
+.diagram .dg-zoom { display: flex; gap: 2px; margin-left: auto; opacity: .6; }
+.diagram:hover .dg-zoom, .diagram:focus-within .dg-zoom, .diagram.open .dg-zoom { opacity: 1; }
+.diagram .dg-zoom button { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--muted); font: 600 14px/1 var(--sans); cursor: pointer; }
+.diagram .dg-zoom button:hover { color: var(--ink); border-color: var(--muted); }
+.diagram .dg-dark { display: none; }
+:root[data-theme="dark"] .diagram .dg-light { display: none; }
+:root[data-theme="dark"] .diagram .dg-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .diagram .dg-light { display: none; }
+  :root:not([data-theme="light"]) .diagram .dg-dark { display: block; }
+}
+script[type="text/x-mermaid"] { display: block; white-space: pre; overflow-x: auto; font: 12px/1.5 var(--mono); color: var(--muted); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin: 14px 0; }
+.diagram > script[type="text/x-mermaid"] { display: none; }
 .diagram figcaption, figure figcaption { color: var(--muted); font-size: .84rem; margin-top: 8px; text-align: center; }
 figure { margin: 14px 0; }
 
-/* screenshots with numbered marks */
-.shot-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin: 14px 0; }
-.shot-pair .shot { margin: 0; }
-.shot-img { position: relative; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; line-height: 0; background: var(--paper); }
-.shot-img img { width: 100%; height: auto; display: block; }
-.shot .mark { position: absolute; border: 2.5px solid var(--warn); border-radius: 6px; box-shadow: 0 0 0 2px rgb(255 255 255 / 70%); }
-.shot .mark::before { content: attr(data-n); position: absolute; top: -11px; left: -11px; min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; border-radius: 99px; background: var(--warn); color: #fff; font: 700 .75rem/22px var(--mono); text-align: center; box-shadow: 0 1px 3px rgb(0 0 0 / 35%); }
-.shot .mark.new { border-color: var(--ok); }
-.shot .mark.new::before { background: var(--ok); }
-.shot .mark.gone { border-color: var(--bad); border-style: dashed; }
-.shot .mark.gone::before { background: var(--bad); }
-.shot-legend { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: .9rem; }
-.shot-legend li { display: flex; gap: 8px; align-items: flex-start; }
-.shot-legend li::before { content: attr(data-n); flex: none; min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; border-radius: 99px; background: var(--warn); color: #fff; font: 700 .75rem/22px var(--mono); text-align: center; }
-.shot-legend li.new::before { background: var(--ok); }
-.shot-legend li.gone::before { background: var(--bad); }
 
 /* wireframes */
-.wire-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 14px 0; }
 .wire { border: 1.5px solid var(--ink); border-radius: 12px; background: var(--paper); overflow: hidden; font-size: .88rem; margin: 14px 0; }
-.wire-pair .wire { margin: 0; }
 .wire > .wf-label { display: block; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 6px 12px; border-bottom: 1px dashed var(--line); background: var(--card); }
 .wire.after > .wf-label { color: var(--accent); }
 .wf-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -241,10 +208,6 @@ figure { margin: 14px 0; }
 textarea { width: 100%; font: inherit; font-size: .9rem; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; resize: vertical; min-height: 2.6em; }
 .questions textarea { margin-top: 6px; }
 
-main details:not(.code-card) { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 14px; margin: 12px 0; background: var(--card); }
-main details:not(.code-card) > summary { cursor: pointer; font-weight: 600; }
-main details:not(.code-card)[open] > summary { margin-bottom: 8px; }
-pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
 
 .tag { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .02em; padding: .12em .6em; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--muted); vertical-align: middle; white-space: nowrap; }
 .tag.accent { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
@@ -292,6 +255,19 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
 @media (max-width: 700px) { .cards, .settings { --cols: auto-fit !important; } }
 .group { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; font-weight: 700; }
 .group::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.media-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; }
+.media-pair:has(> .media:only-of-type) { grid-template-columns: minmax(0, 1fr); }
+.media-pair .media { margin: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); padding: 10px; min-width: 0; }
+.media-pair .media.before { border-top: 3px solid var(--bad); } .media-pair .media.after { border-top: 3px solid var(--ok); }
+.media-pair video, .media-pair img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.media-toggle { display: none; grid-column: 1 / -1; gap: 4px; }
+.media-toggle button { flex: 1; font: inherit; font-size: .88rem; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: .35em .9em; color: var(--muted); cursor: pointer; }
+.media-toggle button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 700px) {
+  .media-pair { grid-template-columns: minmax(0, 1fr); }
+  .media-toggle { display: flex; }
+  .media-pair[data-show="before"] > .media.after, .media-pair[data-show="after"] > .media.before { display: none; }
+}
 .versus { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 14px 0; }
 .versus > * { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; }
 .versus > .before { background: var(--bad-soft); } .versus > .after { background: var(--ok-soft); }
@@ -326,11 +302,101 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; font-size: .9rem; background: var(--note-soft); border-radius: var(--radius); padding: 10px 14px; }
 .strip > .lbl { font-weight: 700; color: var(--note); text-transform: uppercase; font-size: .72rem; letter-spacing: .07em; margin-right: 4px; }
 
+/* state marks under the title of every page (shared/blocks/marks.md) */
+.doc-head .marks { margin-top: .9em; }
+.marks { display: flex; flex-wrap: wrap; gap: .3em 1.4em; margin: 0; padding: 0; list-style: none; font-size: .92rem; color: var(--muted); }
+.marks > .mark::before { content: ""; display: inline-block; width: .6em; height: .6em; border-radius: 50%; background: currentColor; margin-right: .5em; opacity: .55; }
+.marks > .holds { color: var(--ok); } .marks > .waits { color: var(--warn); } .marks > .broken { color: var(--bad); }
+.marks > :is(.holds, .waits, .broken)::before { opacity: 1; }
 /* a board: a page of picture panels (vdoc.py new board), one <section id> per picture */
-[data-kind="board"] .layout { grid-template-columns: minmax(0, 1fr); max-width: 1008px; }
-[data-kind="board"] .toc { display: none; }
+[data-kind="board"] .layout { max-width: 1008px; }
 [data-kind="board"] main > section > h2:first-child { padding-right: 0; }
 [data-kind="board"] main > section { padding-bottom: 22px; }
+/* every page kind is calm: one narrow column read top to bottom, state marks in the header; no cards, no side navigation;
+   neutral greys, colour only on the state marks (.mark.holds / .waits / .broken), links and the before/after captions of media */
+:is([data-kind="proof"], [data-kind="recap"], [data-kind="spec"], [data-kind="plan"], [data-kind="prototype"], [data-kind="roadmap"]) {
+  & .layout { max-width: 808px; }
+  & .doc-head { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin-bottom: 28px; }
+  & .doc-kind { background: none; color: var(--muted); padding: 0; border-radius: 0; font-weight: 600; letter-spacing: .08em; }
+  & .doc-head h1 { font-size: 1.7rem; margin: .3em 0 0; }
+  & .doc-meta { margin-top: .5em; }
+  & .doc-nav a, & .doc-nav a[aria-current] { border: 0; background: none; color: var(--muted); padding: 0 .4em 0 0; }
+  & main > section { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0 0 34px; }
+  & main > section > h2:first-child { margin: 0 0 .5em; padding-right: 0; font-size: 1.1rem; }
+  & table { background: none; border-radius: 0; box-shadow: none; font-variant-numeric: tabular-nums; }
+  & th { background: none; color: var(--muted); font-weight: 600; }
+  & .media-pair { margin: .5em 0 1em; }
+  & .media-pair .media { border: 0; background: none; padding: 0; }
+  & .media-pair .media.before, & .media-pair .media.after { border-top: 0; }
+  & .media-pair img, & .media-pair video, & main img, & main video { max-width: 100%; height: auto; display: block; }
+  & .media-pair img, & .media-pair video { border: 1px solid var(--line); }
+  & figcaption { font-size: .85rem; color: var(--muted); margin-top: .4em; text-align: left; }
+  & .media.before figcaption { color: var(--bad); } & .media.after figcaption { color: var(--ok); }
+  & .muted { color: var(--muted); font-size: .9rem; }
+  & .feedback-bar { box-shadow: none; background: var(--bg); }
+  & .feedback-bar .inner { max-width: 808px; }
+  & .feedback-bar button.primary { background: var(--card); color: var(--ink); border-color: var(--line); font-weight: 400; }
+}
+/* the comment button of a spec or a plan sits quietly at the right of its heading */
+:is([data-kind="spec"], [data-kind="plan"], [data-kind="roadmap"]) main > section > h2:first-child { padding-right: 120px; }
+:is([data-kind="spec"], [data-kind="plan"], [data-kind="roadmap"]) .sec-comment-btn { top: -2px; right: 0; background: none; border-color: transparent; }
+:is([data-kind="spec"], [data-kind="plan"], [data-kind="roadmap"]) .sec-comment-btn:hover { border-color: var(--line); color: var(--ink); }
+[data-kind="proof"] main > section[data-role="result"] { border-top: 1px solid var(--line); padding-top: 26px; }
+/* a prototype's variant (shared/blocks/variant.md): its idea above, read first, then the real screen at the column's width */
+.variant { margin: 0 0 32px; }
+[data-kind] .variant figcaption { color: var(--ink); font-size: 1rem; margin: 0 0 .6em; }
+.variant figcaption .note { display: block; color: var(--muted); font-size: .9rem; margin-top: .15em; }
+.variant img, .variant video { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+/* roadmap (shared/blocks/road.md): the goals in a fixed order, reached ones green, the current one ringed */
+.road { list-style: none; padding: 0; margin: 0; }
+.road > li { position: relative; padding: 0 0 26px 44px; }
+.road > li::before { content: ""; position: absolute; left: 13px; top: 30px; bottom: 0; border-left: 3px solid var(--line); }
+.road > li.done::before { border-left-color: var(--ok); }
+.road > li.next::before { border-left-style: dashed; }
+.road > li:last-child::before { display: none; }
+.road .dot { position: absolute; left: 2px; top: 2px; width: 25px; height: 25px; border-radius: 50%; background: var(--paper); border: 3px solid var(--muted); }
+.road .done .dot { background: var(--ok); border-color: var(--ok); }
+.road .now .dot { border-color: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft); }
+.road .later .dot { border-style: dashed; }
+.road .state { font-size: .82rem; font-weight: 600; color: var(--muted); }
+.road .done .state { color: var(--ok); } .road .now .state { color: var(--accent); }
+.road h3 { font-size: 1.2rem; margin: .15em 0 .4em; text-wrap: balance; }
+.road p { margin: .3em 0; }
+.road .lbl { color: var(--muted); }
+.road .refs { font-size: .88rem; margin-top: .5em; }
+.road .refs a { margin-right: 1em; white-space: nowrap; }
+.road ul.ideas { list-style: none; padding: 0; margin: .4em 0 0; }
+.road ul.ideas li { padding: 7px 0; border-top: 1px solid var(--line); }
+.road ul.ideas li:first-child { border-top: 0; }
+.road ul.ideas small { display: block; color: var(--muted); }
+/* recap blocks (shared/blocks/): lead lists, numbered actions, a who-does-what sequence, link rows;
+   their text is page-text size, and on a phone they stack instead of shrinking */
+.leads { list-style: none; margin: 0; padding: 0; }
+.leads > li { padding: .7em 0; border-bottom: 1px solid var(--line); }
+.leads > li:last-child { border-bottom: 0; }
+.leads > li:first-child { padding-top: .2em; }
+.leads .note { display: block; color: var(--muted); margin-top: .15em; }
+.leads .where { white-space: nowrap; }
+ol.leads { counter-reset: lead; }
+ol.leads > li { counter-increment: lead; position: relative; padding-left: 2.3em; }
+ol.leads > li::before { content: counter(lead); position: absolute; left: 0; top: .7em; width: 1.6em; height: 1.6em; line-height: 1.6em; text-align: center; border-radius: 50%; background: var(--card); border: 1px solid var(--line); font-size: .9rem; font-variant-numeric: tabular-nums; }
+ol.leads > li:first-child::before { top: .2em; }
+.leads .media-pair { margin: .8em 0 .2em; }
+ol.seq { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; text-align: left; }
+ol.seq > li { display: grid; padding-left: 12px; border-left: 2px solid var(--line); }
+ol.seq .who { color: var(--muted); font-weight: 600; }
+ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-color: var(--ok); }
+.media > ol.seq { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.media > .wire { margin: 0; }
+/* one grid for all rows, so the nodes and arrows of every row line up */
+.links { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px 12px; margin: .8em 0; }
+.links .row { display: contents; }
+.links .node { border: 1px solid var(--line); border-radius: 8px; padding: .55em .8em; min-width: 0; }
+.links .node b { display: block; }
+.links .node span { color: var(--muted); }
+.links .edge { color: var(--muted); white-space: nowrap; }
+.links .edge::after { content: " →"; }
+@media (max-width: 600px) { .links { grid-template-columns: minmax(0, 1fr); gap: 4px; } .links .node:last-child { margin-bottom: 12px; } .links .edge::after { content: " ↓"; } }
 /* #only=<id>: the element alone, for vdoc.py shot / render */
 .vdoc-frame { padding: 24px; }
 .vdoc-frame > * { margin: 0 !important; }
@@ -359,201 +425,111 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
 .copy-fallback { position: fixed; inset: 10% 10%; z-index: 30; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; }
 .copy-fallback textarea { flex: 1; font-family: var(--mono); }
 @media (max-width: 760px) { .feedback-bar .inner { padding: 8px 16px; grid-template-columns: auto 1fr auto auto; grid-template-areas: "verdict copy clear theme" "text text text text"; } .feedback-bar .copy { justify-self: end; } }
-@media print { .feedback-bar, .sec-comment-btn, .ac-explain, .toc { display: none !important; } .layout { display: block; } main > section { break-inside: avoid-page; box-shadow: none; } }
+@media print { .feedback-bar, .sec-comment-btn, .ac-explain { display: none !important; } main > section { break-inside: avoid-page; box-shadow: none; } }
 </style>
 </head>
 <body>
 <div class="layout">
-<nav class="toc" aria-label="Contents"></nav>
 <main>
 <!-- CONTENT START -->
 <header class="doc-head">
   <span class="doc-kind">Spec</span>
-  <h1>Dashboard suwgate</h1>
-  <div class="doc-meta">
-    <span><b>Status:</b> <span class="status approved">approved</span></span>
-    <span><b>Data:</b> 2026-12-02</span>
-    <span><b>Branch:</b> <code>feature/dashboard</code></span>
-    <span><b>Zakres:</b> jedna komenda, jedna strona, tylko odczyt</span>
-  </div>
+  <h1>Dashboard suwgate odpowiada na pytania o czas PR i mówi, co poprawić</h1>
+  <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-07</span><span>przebudowa wersji z 2026-12-02</span></div>
+  <ul class="marks">
+    <li class="mark">kryteria poniżej</li>
+    <li class="mark holds">zatwierdzone przez właściciela</li>
+  </ul>
   <nav class="doc-nav"><a aria-current="page">Spec</a></nav>
 </header>
 
-<section data-role="tldr">
-  <h2>TL;DR</h2>
-  <div class="tldr"><p>Komenda <code>suwgate dashboard</code> tworzy <b>jedną stronę</b>, na której właściciel repozytorium widzi całą metodykę naraz: co pilnuje repozytorium, co zostało złamane, kiedy, ile razy i na jakich gałęziach, czy mur na GitHubie stoi, które kryteria akceptacji ze specyfikacji mają swoje testy, jak skonfigurowany jest suwagent i kiedy ostatnio było sprzątanie. Strona niczego nie zmienia i niczego nie uruchamia. Ma dwa tryby: <b>na żywo</b> (<code>suwgate dashboard --serve</code>), w którym otwarta strona sama pokazuje nowe dane w miarę pracy, oraz jako plik, który otwiera się bez serwera i bez sieci i da się go położyć na dowolnym hostingu.</p></div>
-</section>
-
-<section data-role="problem">
-  <h2>Problem</h2>
-  <p>Metodyka składa się z wielu części: kroków bramki, strażników w zestawach, wyjątków, haków, ochrony gałęzi, umiejętności i haków suwagenta, sprzątania. Każda ma własną komendę albo własny plik. Człowiek, który chce odpowiedzieć na proste pytanie, musi wiedzieć, którą komendę wpisać, i złożyć obraz z kilku wydruków.</p>
-  <p>Przykład z tego repozytorium: strażnik <code>repository-layout</code> zatrzymał bramkę 4 razy, zawsze na gałęzi <code>feature/frontier</code>, ostatnio 2 grudnia. Wydruk statystyk pokazuje liczbę 4, ale nie pokazuje gałęzi ani daty. Z kolei 27 strażników nie znalazło niczego od 30 dni, a 1090 znalezisk <code>docs-paths</code> przykrył wyjątek. To trzy różne sygnały i każdy wymaga innej decyzji właściciela.</p>
-  <p>Właściciel potrzebuje jednego miejsca, które czyta się wzrokiem, bez znajomości komend.</p>
+<section data-role="goal">
+  <h2>Cel i stałe</h2>
+  <p><b>Cel:</b> właściciel wie, który krok procesu ship skrócić albo naprawić i jak, a każda wskazówka ma oparcie w danych. Przykład z suwstocks: e2e trwa 48 s, gdy biegnie samo, i 119 s przy 4 przebiegach naraz, więc wiadomo, że ograniczyć trzeba równoległość, a nie same testy.</p>
+  <ul class="leads">
+    <li><b>Żadnej zmyślonej odpowiedzi.</b> Gdy brakuje danych, pytanie mówi „brak danych” i wyjaśnia, co je zapisuje. Liczba z próbki mniejszej niż 5 nie jest pokazywana.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
+    <li><b>Na stronie jest tylko to, co prowadzi do decyzji.</b> Część, z której nic nie wynika, to szum, nawet przy poprawnych danych.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
+    <li><b>GitHub trzyma artefakty CI publicznego repozytorium najwyżej 90 dni.</b> Najdłuższy okres strony to 90 dni.<span class="note">Dokumentacja GitHub Actions</span></li>
+  </ul>
+  <p class="muted">Usunięte: części Gałęzie, Suwagent, Kryteria i Co mamy, udział czerwonych szybkich bramek, przebiegi dziennie, tryb na żywo i zwijane części. Żadna z nich nie odpowiada na pytanie o czas PR, a kryteriów pilnuje już krok criteria w bramce.</p>
 </section>
 
 <section data-role="scenarios">
-  <h2>Scenariusze</h2>
-  <ol class="steps">
-    <li><h4>Poniedziałkowy przegląd</h4><p>Właściciel wpisuje <code>suwgate dashboard</code> w repozytorium suwgate. Komenda wypisuje ścieżkę pliku. Po otwarciu widzi: 17 przebiegów, 4 czerwone, wszystkie przez <code>repository-layout</code> na <code>feature/frontier</code>, ostatni 2 grudnia. Wie, na której gałęzi szukać przyczyny.</p></li>
-    <li><h4>Mur nie stoi</h4><p>Na górze strony cztery czerwone pozycje: gałąź <code>master</code> nie wymaga pull requesta, nie wymaga checka bramki, pozwala na force-push i na usunięcie. Przy każdej jest zdanie, co kliknąć w ustawieniach GitHuba.</p></li>
-    <li><h4>Co właściwie mam włączone</h4><p>Właściciel dołącza nowe repozytorium z <code>guardSets: []</code>. Na stronie widzi 9 strażników rdzenia jako aktywnych, a strażników zestawu <code>stack</code> jako wyłączonych, z powodem „zestaw nie włączony”.</p></li>
-    <li><h4>Strona otwarta obok pracy</h4><p>Właściciel wpisuje <code>suwgate dashboard --serve</code> i zostawia kartę przeglądarki otwartą. Agent kończy turę, szybka bramka pada na <code>test-timing</code>. W ciągu kilku sekund panel uwagi pokazuje nową pozycję, a liczba przebiegów rośnie. Rozwinięta część „Runs” zostaje rozwinięta.</p></li>
-    <li><h4>Strona wygenerowana bez dostępu</h4><p>Komenda działa na maszynie bez sieci i bez zainstalowanego suwagenta. Strona powstaje. Sekcja muru mówi „nie udało się sprawdzić”, sekcja suwagenta mówi „nie zainstalowany tutaj”, reszta jest pełna.</p></li>
-  </ol>
-</section>
-
-<section data-role="behaviour">
-  <h2>Zachowanie</h2>
-  <p>Na górze stoi panel uwagi, pod nim osiem części, zawsze w tej kolejności.</p>
+  <h2>Jak to wygląda</h2>
+  <p>Jedna kolumna czytana z góry na dół, bez zwijania. Najpierw panel uwagi, potem sześć pytań, każde otwarte wnioskiem w jednym zdaniu.</p>
   <table>
-    <tr><th>Część</th><th>Na jakie pytanie odpowiada</th><th>Co pokazuje</th></tr>
-    <tr><td>1. Mur</td><td>Czy da się ominąć bramkę?</td><td>Każde sprawdzenie ochrony gałęzi głównej i podpięcia haków (pre-commit oraz pre-push, który bez ship recordu nie wypuszcza pushu): trzyma, nie trzyma albo nie sprawdzono. Przy „nie trzyma” zdanie z naprawą.</td></tr>
-    <tr><td>2. Przebiegi</td><td>Jak często bramka jest czerwona i ile trwa?</td><td>Liczba przebiegów i udział czerwonych w podziale na tryby, mediana i najdłuższy czas szybkiej bramki, przekroczenia budżetu, najwolniejsze kroki, przebiegi dzień po dniu.</td></tr>
-    <tr><td>3. Złamane</td><td>Co, kiedy i ile razy?</td><td>Każdy strażnik i krok, który zatrzymał bramkę: ile razy, kiedy ostatnio, na jakich gałęziach. Najświeższe na górze.</td></tr>
-    <tr><td>4. Gałęzie</td><td>Gdzie się psuje?</td><td>Każda gałąź z przebiegami: ile przebiegów, ile czerwonych, ostatni czerwony i jego przyczyna.</td></tr>
-    <tr><td>5. Co mamy</td><td>Co pilnuje tego repozytorium?</td><td>Kroki bramki, strażnicy pogrupowani zestawami ze stanem, wyjątki z powodem i liczbą przykrytych znalezisk, haki. Osobno strażnicy bez znaleziska w okresie.</td></tr>
-    <tr><td>6. Kryteria</td><td>Czy każda obietnica specyfikacji ma test?</td><td>Każde kryterium akceptacji ze specyfikacji repozytorium, z testami, które je nazywają (plik i rodzaj testu). Kryterium bez testu jest oznaczone.</td></tr>
-    <tr><td>7. Suwagent</td><td>Jak skonfigurowany jest agent?</td><td>Zainstalowana wersja, umiejętności z jednym zdaniem opisu i sposobem uruchomienia, haki z tym, co blokują albo o co pytają, agenci, tryb publikowania stron.</td></tr>
-    <tr><td>8. Sprzątanie</td><td>Kiedy ostatnio i z jakim wynikiem?</td><td>Data ostatniego sprzątania i liczba pozycji, które znalazło, w podziale na rodzaje. Sama informacja.</td></tr>
-  </table>
-  <h3>Przypadki brzegowe</h3>
-  <table>
-    <tr><th>Sytuacja</th><th>Zachowanie</th></tr>
-    <tr><td>Brak zapisanych przebiegów</td><td>Części 2, 3 i 4 mówią, że nie ma przebiegów, i wymieniają komendy, które je zapisują. Pozostałe części są pełne.</td></tr>
-    <tr><td>GitHub nie odpowiada (brak sieci, brak logowania, brak zdalnego repozytorium)</td><td>Część 1 pokazuje „nie sprawdzono” z powodem. Komenda kończy się powodzeniem.</td></tr>
-    <tr><td>Suwagent nie jest zainstalowany tam, gdzie powstaje strona</td><td>Część 7 to jedno zdanie: nie zainstalowany tutaj.</td></tr>
-    <tr><td>Sprzątanie nigdy nie biegło</td><td>Część 8 to jedno zdanie: jeszcze nie biegło tutaj.</td></tr>
-    <tr><td>Repozytorium bez specyfikacji</td><td>Część 6 to jedno zdanie: brak specyfikacji w folderze specyfikacji.</td></tr>
-    <tr><td>Błąd w <code>suwgate.yml</code></td><td>Strona nie powstaje. Komenda wypisuje problem konfiguracji, tak samo jak bramka.</td></tr>
-    <tr><td>Port trybu na żywo jest zajęty</td><td>Komenda bierze następny wolny port i wypisuje adres, pod którym działa.</td></tr>
-    <tr><td>Okres inny niż 30 dni</td><td><code>--days n</code> zmienia okres wszystkich liczb na stronie. Nagłówek podaje okres.</td></tr>
-    <tr><td>Bardzo długa historia albo setki gałęzi</td><td>Każda lista pokazuje 5 najświeższych pozycji, reszta jest pod „pokaż więcej” na tej samej stronie.</td></tr>
+    <tr><th>Część</th><th>Na co odpowiada</th></tr>
+    <tr><td>Czeka na Ciebie</td><td>co utknęło, co łamie się notorycznie albo losowo, co z murem i hakami, co z budżetem szybkiej bramki i ze sprzątaniem</td></tr>
+    <tr><td>1. Czas PR</td><td>ile trwa PR od pierwszego przebiegu na gałęzi do scalenia i czy to się skraca</td></tr>
+    <tr><td>2. Gdzie idzie czas</td><td>który rodzaj pracy zajmuje najwięcej czasu</td></tr>
+    <tr><td>3. Rundy</td><td>ile razy PR przechodzi ship i dlaczego wraca</td></tr>
+    <tr><td>4. Czekanie na Ciebie</td><td>o co agent pyta i ile na to czeka</td></tr>
+    <tr><td>5. Równoległość</td><td>czy przebiegi naraz spowalniają najwolniejszy krok</td></tr>
+    <tr><td>6. Losowe testy</td><td>które testy padają i przechodzą na tym samym kodzie</td></tr>
   </table>
 </section>
 
-<section data-role="calm">
-  <h2>Spokojny układ</h2>
-  <p>Strona ma dużo danych, a mimo to nie może przytłaczać. Czyta się ją liniowo, z góry na dół, i w każdym miejscu można przestać, mając już odpowiedź. Sześć reguł układu:</p>
-  <table>
-    <tr><th>Reguła</th><th>Co to znaczy na stronie</th></tr>
-    <tr><td><b>Najpierw odpowiedź</b></td><td>Pierwsza linia mówi jednym zdaniem, czy coś wymaga właściciela: „3 rzeczy czekają na Ciebie” albo „nic nie wymaga działania”.</td></tr>
-    <tr><td><b>Uwaga osobno od przeglądu</b></td><td>To, co wymaga działania, stoi w jednym panelu na górze, każda pozycja z odnośnikiem do swojej części. Reszta strony to materiał do przeglądu.</td></tr>
-    <tr><td><b>Wniosek przed szczegółem</b></td><td>Każda część zaczyna się jedną linią z wnioskiem. Szczegóły rozwija się na żądanie. Część, w której nic złego się nie dzieje, pozostaje tą jedną linią.</td></tr>
-    <tr><td><b>Liczba z kontekstem</b></td><td>Kluczowa liczba stoi obok wartości z poprzedniego okresu i małego wykresu trendu, żeby od razu było widać, czy to norma.</td></tr>
-    <tr><td><b>Kolor tylko dla stanu</b></td><td>Strona jest neutralna. Kolor pojawia się wyłącznie na znaczniku stanu: trzyma, nie trzyma, nie sprawdzono. Gdy wszystko jest w porządku, strona jest prawie bezbarwna.</td></tr>
-    <tr><td><b>Jeden kształt wiersza, krótkie listy</b></td><td>Każda lista ma ten sam układ wiersza: nazwa po lewej, liczby po prawej, wyrównane. Lista pokazuje najwyżej 5 wierszy, reszta pod „pokaż więcej”.</td></tr>
-  </table>
-  <div class="callout decision"><p>Reguły pochodzą z tego, co Linear opisuje o własnych dashboardach i o przeprojektowaniu swojego interfejsu: często oglądany dashboard ma być krótki i czytelny na rzut oka, pozycje wymagające uwagi dostają własny panel, liczba stoi obok porównania i trendu, a oprawa wizualna jest spójna i oszczędna, z ograniczonym kolorem akcentu. Źródła: <a href="https://linear.app/now/dashboards-best-practices">Best practices for designing Linear Dashboards</a>, <a href="https://linear.app/now/how-we-redesigned-the-linear-ui">How we redesigned the Linear UI</a>.</p></div>
-</section>
-
-<section data-role="ui">
-  <h2>Ekran</h2>
-  <p>Tak wygląda strona zaraz po otwarciu: panel uwagi i osiem części zwiniętych do jednej linii. Całość mieści się na jednym ekranie laptopa. Poniżej jedna część rozwinięta. Liczby w częściach 1–5 pochodzą z prawdziwej historii tego repozytorium. Części 6 i 8 to przykład.</p>
-  <div class="wire after"><span class="wf-label">po otwarciu</span>
-    <div class="wf-bar"><b>suwgate · Manomenu/suwgate</b><span class="wf-grow"></span><span class="wf-muted">last 30 days · this machine and CI up to 2 Dec 2026 10:31 · 2 Dec 2026 10:40</span></div>
-    <div class="wf-body">
-      <div class="wf-card">
-        <div class="wf-row"><b>2 things need you</b></div>
-        <div class="wf-row"><span class="tag bad">wall</span><span class="wf-grow">master can be pushed to without a pull request and a green gate</span><span class="wf-muted">→ 1</span></div>
-        <div class="wf-row"><span class="tag bad">broken</span><span class="wf-grow"><code>repository-layout</code> stopped the gate 4 times on feature/frontier</span><span class="wf-muted">→ 3</span></div>
-      </div>
-      <div class="wf-card wf-row"><b>1. The wall</b><span class="wf-grow"></span><span class="wf-muted">4 of 5 checks broken</span><span class="wf-muted">▸</span></div>
-      <div class="wf-card wf-row"><b>2. Runs</b><span class="wf-grow"></span><span class="wf-muted">17 runs · 24% red (was 10%) · median 6.2 s (was 6.0 s)</span><span class="wf-muted">▸</span></div>
-      <div class="wf-card wf-row"><b>3. Broken</b><span class="wf-grow"></span><span class="wf-muted">1 guard, last 2 Dec</span><span class="wf-muted">▸</span></div>
-      <div class="wf-card wf-row"><b>4. Branches</b><span class="wf-grow"></span><span class="wf-muted">1 branch with red runs</span><span class="wf-muted">▸</span></div>
-      <div class="wf-card wf-row"><b>5. What we have</b><span class="wf-grow"></span><span class="wf-muted">33 guards · 15 exceptions · 5 hooks</span><span class="wf-muted">▸</span></div>
-      <div class="wf-card wf-row"><b>6. Criteria</b><span class="wf-grow"></span><span class="wf-muted">16 criteria · 16 with a test</span><span class="wf-muted">▸</span></div>
-      <div class="wf-card wf-row"><b>7. Suwagent</b><span class="wf-grow"></span><span class="wf-muted">version 928851f · 16 skills · 3 hooks · 2 agents</span><span class="wf-muted">▸</span></div>
-      <div class="wf-card wf-row"><b>8. Cleaning</b><span class="wf-grow"></span><span class="wf-muted">last run 30 Nov · 5 items found</span><span class="wf-muted">▸</span></div>
-      <div class="wf-card wf-row"><b>9. Shipping time</b><span class="wf-grow"></span><span class="wf-muted">6h 47m of work · the most: suwgate:shipper, 31%</span><span class="wf-muted">▸</span></div>
-    </div>
-  </div>
-  <div class="wire after"><span class="wf-label">część 2 rozwinięta</span>
-    <div class="wf-body">
-      <div class="wf-card">
-        <div class="wf-row"><b>2. Runs</b><span class="wf-grow"></span><span class="wf-muted">▾</span></div>
-        <div class="wf-row"><span class="wf-grow">Red share</span><span class="wf-muted">▁▁▂▅▂▁</span><b>24%</b><span class="wf-muted">was 10%</span></div>
-        <div class="wf-row"><span class="wf-grow">Quick gate, median</span><span class="wf-muted">▃▃▃▄▃▃</span><b>6.2 s</b><span class="wf-muted">was 6.0 s</span></div>
-        <div class="wf-row"><span class="wf-grow">Over the 20 s budget</span><span class="wf-muted">▁▁▁▁▁▁</span><b>0</b><span class="wf-muted">was 0</span></div>
-        <div class="wf-row"><span class="wf-grow">Slowest step: lint</span><span class="wf-muted">▅▅▅▅▅▅</span><b>6.1 s</b><span class="wf-muted">was 6.0 s</span></div>
-        <div class="wf-row"><span class="wf-muted">show 4 more steps</span></div>
-      </div>
-    </div>
-  </div>
-  <p class="wf-muted">Liczby bieżące pochodzą z prawdziwej historii tego repozytorium. Wartości „was”, trend oraz części 6 i 8 to przykłady.</p>
-</section>
-
-<section data-role="contract">
-  <h2>Kontrakt <span class="tag">optional</span></h2>
-  <p>Dwie części strony opisują suwagenta, który żyje w innym repozytorium. suwgate obiecuje mu dwie rzeczy:</p>
-  <ul>
-    <li><b>Sprzątanie może zostawić ślad.</b> Po każdym sprzątaniu suwagent zapisuje datę i liczbę znalezionych pozycji w podziale na rodzaje. Dashboard pokazuje ostatni taki ślad.</li>
-    <li><b>Suwagent opisuje się sam.</b> Lista umiejętności, haków i agentów na stronie pochodzi z zainstalowanego pluginu, nie z listy trzymanej w suwgate. Nowa umiejętność pojawia się na stronie bez zmiany w suwgate.</li>
+<section data-role="acceptance">
+  <h2>Co obiecujemy</h2>
+  <h3>Gdy uruchamiasz komendę</h3>
+  <ul class="checks">
+    <li><code>AC-dashboard-1</code> <b>Jeden plik, który działa bez sieci.</b> <code>suwgate dashboard</code> w repozytorium z <code>suwgate.yml</code> tworzy jeden plik HTML i wypisuje jego ścieżkę. Plik otwarty bez sieci i bez serwera pokazuje panel uwagi i sześć pytań.</li>
+    <li><code>AC-dashboard-2</code> <b>Niczego nie zmienia.</b> Komenda nie zmienia niczego poza swoim plikiem i własną kopią przebiegów CI w katalogu gita: nie uruchamia bramki, nie dopisuje przebiegu do historii, nie zmienia ustawień GitHuba. Strona nie ma przycisku ani formularza, który cokolwiek uruchamia.</li>
+    <li><code>AC-dashboard-11</code> <b>Nagłówek mówi, skąd są liczby.</b> Nagłówek podaje repozytorium, okres, czas wygenerowania i źródła: tę maszynę, CI z czasem, do którego je odczytano, i pull requesty z GitHuba. Domyślny okres to 90 dni, a <code>--days n</code> skraca go dla wszystkich liczb.</li>
+    <li><code>AC-dashboard-21</code> <b>Te same dane dla programu.</b> <code>suwgate dashboard --json</code> wypisuje dane strony jako jeden obiekt z wersją schematu i nie zapisuje pliku. Liczby są takie same jak na stronie.</li>
+    <li><code>AC-dashboard-10</code> <b>Bez danych strona mówi „brak danych”.</b> Bez zapisanych przebiegów strona powstaje, a każde pytanie mówi, że nie ma danych, i wymienia, co je zapisuje.</li>
+    <li><code>AC-dashboard-28</code> <b>Bez trybu na żywo.</b> <code>suwgate dashboard --serve</code> i <code>--port</code> kończą się błędem, który mówi, że strona jest plikiem, i podaje komendę, która go zapisze.</li>
+  </ul>
+  <h3>Co zapisuje historia</h3>
+  <ul class="checks">
+    <li><code>AC-dashboard-22</code> <b>CI zostawia każdy przebieg.</b> Bramka w CI (<code>gate.yml</code>) zostawia zapis każdego przebiegu, zielonego i czerwonego, jako artefakt <code>gate-history</code> przechowywany 90 dni.</li>
+    <li><code>AC-dashboard-23</code> <b>Dociąga tylko nowe przebiegi CI.</b> Dashboard dociąga z GitHuba tylko przebiegi CI nowsze niż ostatni, który już odczytał; pierwszy raz bierze ostatnie 90 dni. Gdy nie ma nowych, nie pobiera żadnego artefaktu. Odczytane trzyma lokalnie 90 dni, każdy z gałęzią, commitem i adresem przebiegu.</li>
+    <li><code>AC-dashboard-24</code> <b>Jedna historia.</b> Przebiegi CI i tej maszyny tworzą jedną historię, z której liczą się wszystkie odpowiedzi.</li>
+    <li><code>AC-dashboard-25</code> <b>Bez GitHuba strona i tak powstaje.</b> Gdy GitHuba nie da się zapytać, strona powstaje z przebiegów tej maszyny i z tego, co odczytano wcześniej, a nagłówek mówi, że CI i pull requestów nie odczytano i dlaczego. <code>--no-ci</code> nie pyta GitHuba o nic poza murem.</li>
+    <li><code>AC-dashboard-26</code> <b>Każdy przebieg jest zapisany.</b> Historia zapisuje każdy przebieg <code>suwgate check</code>, <code>suwgate ship</code> i <code>suwgate step</code>. Testy e2e zmiany w <code>suwgate ship</code> są przebiegiem ship.</li>
+    <li><code>AC-dashboard-29</code> <b>Przebieg zna swój kod.</b> Każdy przebieg zapisuje commit, to, czy drzewo było czyste, i wersję suwgate.</li>
+    <li><code>AC-dashboard-30</code> <b>Ship zapisuje, dlaczego biegnie.</b> Przebieg ship zapisuje powód rundy: pierwsza runda gałęzi, po scaleniu gałęzi głównej, po czerwonym CI tej gałęzi, po review (<code>suwgate ship --reason review</code>) albo zwykła zmiana.</li>
+    <li><code>AC-dashboard-31</code> <b>Pytanie o zgodę zapisuje, o co pytano.</b> Hak czasu zapisuje przy pytaniu o zgodę narzędzie, a dla komendy powłoki jej pierwsze dwa słowa, i nic więcej z komendy.</li>
+  </ul>
+  <h3>Gdy coś czeka na Ciebie</h3>
+  <ul class="checks">
+    <li><code>AC-dashboard-12</code> <b>Najpierw odpowiedź.</b> Pierwsza linia strony mówi jednym zdaniem, czy coś czeka na właściciela. Pod nią panel wymienia każdą pozycję z tym, co zrobić. Gdy nic nie czeka, panel jest jednym zdaniem.</li>
+    <li><code>AC-dashboard-7</code> <b>Mur tylko wtedy, gdy nie trzyma.</b> Każde sprawdzenie <code>suwgate doctor</code>, które nie trzyma, jest pozycją panelu z tym samym zdaniem naprawy. Sprawdzenie, które trzyma, nie pojawia się nigdzie. Gdy GitHub nie odpowiada, panel mówi raz, że muru nie sprawdzono, a komenda kończy się powodzeniem.</li>
+    <li><code>AC-dashboard-32</code> <b>Niepodpięty hak.</b> Każdy niepodpięty hak suwgate jest pozycją panelu z miejscem, w którym ma być.</li>
+    <li><code>AC-dashboard-33</code> <b>Co utknęło.</b> Żywa gałąź (istnieje w repozytorium i nie jest scalona z gałęzią główną), której najnowszy przebieg jest czerwony i starszy niż 24 godziny, jest pozycją panelu z przyczyną.</li>
+    <li><code>AC-dashboard-34</code> <b>Co łamie się notorycznie.</b> Strażnik albo krok, który w ostatnich 7 dniach zatrzymał ship albo pełną bramkę na co najmniej 3 gałęziach (także już scalonych), jest pozycją panelu z liczbą gałęzi i wskazówką, żeby błąd stał się niemożliwy wcześniej.</li>
+    <li><code>AC-dashboard-35</code> <b>Za wolna szybka bramka.</b> Gdy szybka bramka przekroczyła budżet co najmniej 3 razy w ostatnich 7 dniach, panel to mówi i podaje najwolniejszy krok.</li>
+    <li><code>AC-dashboard-9</code> <b>Sprzątanie tylko wtedy, gdy zalega.</b> Gdy sprzątanie nie biegło nigdy albo ostatnio ponad 14 dni temu, panel to mówi. Strona nie podaje następnego terminu.</li>
+    <li><code>AC-dashboard-36</code> <b>Czerwone na martwej gałęzi to nie sprawa.</b> Gałąź usunięta albo scalona nie daje żadnej pozycji panelu.</li>
+  </ul>
+  <h3>Gdy pytasz o czas PR</h3>
+  <ul class="checks">
+    <li><code>AC-dashboard-37</code> <b>Czas PR od pierwszego przebiegu do scalenia.</b> Dla każdego PR scalonego w okresie strona liczy czas od pierwszego przebiegu bramki na jego gałęzi do scalenia, w podziale na budowanie (do pierwszego ship), wysyłkę (do otwarcia PR) i review ze scaleniem. Pokazuje medianę z liczbą PR.</li>
+    <li><code>AC-dashboard-38</code> <b>Trend w dwóch zakresach.</b> Czas PR jest na dwóch wykresach: dziś w podziale na godziny i cały okres w podziale na dni. Każdy punkt podaje liczbę PR, a punktu z mniej niż 5 PR nie ma.</li>
+    <li><code>AC-dashboard-39</code> <b>Przed i po zmianie.</b> Każda zmiana wersji suwgate w okresie jest pionową kreską na wykresie, a obok stoi mediana czasu PR przed i po ostatniej zmianie. Gdy po którejś stronie jest mniej niż 5 PR, zamiast liczby stoi „za mało PR”.</li>
+    <li><code>AC-dashboard-40</code> <b>Gdzie idzie czas.</b> Każdy rodzaj pracy zapisany przez hak czasu (bramka, czekanie na CI, review, pull request i proof, commit i push, własna praca agenta) i czekanie na zgodę mają sumę, udział i medianę.</li>
+    <li><code>AC-dashboard-41</code> <b>Rundy i ich powody.</b> Strona podaje medianę rund ship na scalony PR i liczbę rund każdego powodu. Rundy bez zapisanego powodu liczą się jako „powód niezapisany”.</li>
+    <li><code>AC-dashboard-42</code> <b>O co agent pyta.</b> Każdy rodzaj pytania o zgodę ma liczbę, sumę i najdłuższe czekanie. Starsze zapisy bez komendy stoją jako „komenda niezapisana”.</li>
+    <li><code>AC-dashboard-43</code> <b>Równoległość.</b> Dla najwolniejszego kroku bramki wykres pokazuje medianę jego czasu dzień po dniu, osobną linią dla 1, 2, 3 oraz 4 i więcej przebiegów naraz. Punktu z mniej niż 5 przebiegów nie ma.</li>
+    <li><code>AC-dashboard-44</code> <b>Losowe testy.</b> Test, który na tym samym commicie padł w jednym pełnym przebiegu i przeszedł w innym, jest losowy. Strona wymienia takie testy, a panel uwagi każdy z nich. Gdy nie ma żadnego, strona mówi, z ilu par przebiegów to wynika.</li>
+  </ul>
+  <h3>Jak strona wygląda</h3>
+  <ul class="checks">
+    <li><code>AC-dashboard-15</code> <b>Kolor tylko na stanie.</b> Kolor występuje tylko na znacznikach stanu i liniach wykresów. Strona ma jasny i ciemny motyw według ustawienia systemu.</li>
+    <li><code>AC-dashboard-45</code> <b>Nic nie jest zwinięte.</b> Strona to jedna kolumna bez zwijanych części, a każde pytanie zaczyna się zdaniem z wnioskiem.</li>
   </ul>
 </section>
 
 <section data-role="decisions">
-  <h2>Decyzje <span class="tag">optional</span></h2>
-  <div class="callout decision"><p>Strona jest tylko do odczytu. Nie ma na niej przycisku, formularza ani odliczania do następnego sprzątania. Ten sam plik jest wtedy bezpieczny lokalnie i na hostingu.</p></div>
-  <div class="callout decision"><p>Dwa tryby tej samej strony. Na żywo: <code>--serve</code> uruchamia ją pod adresem lokalnym i otwarta strona odświeża się sama, gdy bramka zapisze przebieg. Jako plik: bez <code>--serve</code> komenda zapisuje jeden plik i kończy pracę, więc agent i CI mogą ją wywołać bez zawieszenia, a plik można przesłać albo opublikować bez żadnej usługi.</p></div>
-  <div class="callout decision"><p>Tryb na żywo jest dostępny tylko z tej maszyny. Sprawdzenie muru pyta GitHuba najwyżej raz na 5 minut, żeby odświeżanie nie zużywało limitu zapytań.</p></div>
-  <div class="callout decision"><p>Etykiety strony są po angielsku, jak wszystkie wydruki suwgate.</p></div>
-  <div class="callout decision"><p>Wygenerowanie strony nie jest przebiegiem bramki: niczego nie sprawdza i nie dopisuje się do historii.</p></div>
-  <div class="callout decision"><p>Jedna strona na repozytorium, bez widoku zbiorczego: komenda działa w repozytorium, w którym ją wpisano, i pokazuje tylko jego analitykę.</p></div>
-  <div class="callout decision"><p>Liczby pochodzą z dwóch historii złączonych w jedną: z przebiegów tej maszyny i z przebiegów CI, bo pełna bramka biegnie tylko tam. Bramka w CI zostawia zapis każdego przebiegu jako artefakt <code>gate-history</code>, a dashboard dociąga przez <code>gh</code> tylko artefakty nowsze niż ostatni, który już odczytał, i trzyma je lokalnie. Obie strony trzymają dane 90 dni, tyle co GitHub, więc strona nigdy nie obiecuje okresu, którego nie da się odtworzyć. Nic nie jest commitowane.</p></div>
-  <div class="callout note" data-label="Poza zakresem"><p>Strażnicy .NET są na stronie tylko jako krok bramki, bez rozbicia na pojedynczych strażników.</p></div>
-  <h3>Odrzucone podejścia</h3>
-  <div class="cols two">
-    <div class="rejected"><h4>Serwer z przyciskiem „puść sprzątanie”</h4><p>Strona, która uruchamia agenta z prawem zapisu, nie może trafić na hosting. Trzeba by utrzymywać dwie wersje: lokalną i publiczną.</p></div>
-    <div class="rejected"><h4>Odliczanie do następnego sprzątania</h4><p>Harmonogram żyje w Claude Code, poza repozytorium. Strona pokazywałaby termin, którego nie zna, i myliła się po każdej zmianie harmonogramu.</p></div>
-    <div class="rejected"><h4>Same wydruki w terminalu</h4><p><code>suwgate stats</code> podaje, że <code>repository-layout</code> padł 4 razy, ale nie mówi kiedy ani na jakiej gałęzi. Obraz całości wymaga czterech komend.</p></div>
-    <div class="rejected"><h4>Lista umiejętności suwagenta wpisana w suwgate</h4><p>Po dodaniu umiejętności <code>garden</code> strona pokazywałaby 15 zamiast 16, dopóki ktoś nie poprawi suwgate.</p></div>
-  </div>
-</section>
-
-<section data-role="acceptance">
-  <h2>Kryteria akceptacji</h2>
-  <ul class="checks">
-    <li><code>AC-dashboard-1</code> <code>suwgate dashboard</code> w repozytorium z <code>suwgate.yml</code> tworzy jeden plik HTML i wypisuje jego ścieżkę. Plik otwarty w przeglądarce bez sieci i bez serwera pokazuje wszystkie części.</li>
-    <li><code>AC-dashboard-2</code> Komenda nie zmienia niczego poza tym plikiem i własną kopią przebiegów CI w katalogu gita: nie uruchamia bramki, nie dopisuje przebiegu do historii, nie zmienia ustawień GitHuba. Strona nie ma przycisku ani formularza, który cokolwiek uruchamia.</li>
-    <li><code>AC-dashboard-3</code> Część „Złamane” podaje dla każdego strażnika i kroku, który zatrzymał bramkę w okresie: liczbę takich przebiegów, datę ostatniego i gałęzie, na których to się stało. Kolejność od najświeższego.</li>
-    <li><code>AC-dashboard-4</code> Część „Gałęzie” podaje dla każdej gałęzi z przebiegami: liczbę przebiegów, liczbę czerwonych oraz datę i przyczynę ostatniego czerwonego.</li>
-    <li><code>AC-dashboard-5</code> Liczby w części „Przebiegi” i lista strażników bez znaleziska są takie same jak w <code>suwgate stats</code> dla tego samego okresu.</li>
-    <li><code>AC-dashboard-6</code> Część „Co mamy” wymienia każdy krok bramki repozytorium, każdego strażnika z jego zestawem i stanem (aktywny, zestaw nie włączony, pominięty), każdy wyjątek z powodem i liczbą przykrytych znalezisk oraz każdy hak ze stanem podpięcia.</li>
-    <li><code>AC-dashboard-7</code> Część „Mur” pokazuje każde sprawdzenie <code>suwgate doctor</code> jako trzyma albo nie trzyma, z tym samym zdaniem naprawy. Gdy GitHub nie odpowiada, pokazuje „nie sprawdzono” z powodem, a komenda kończy się powodzeniem.</li>
-    <li><code>AC-dashboard-8</code> Część „Suwagent” podaje zainstalowaną wersję, każdą umiejętność z opisem i sposobem uruchomienia, każdy hak z tym, co blokuje albo o co pyta, i każdego agenta. Bez zainstalowanego suwagenta jest jednym zdaniem.</li>
-    <li><code>AC-dashboard-9</code> Część „Sprzątanie” podaje datę ostatniego sprzątania i liczbę znalezionych pozycji w podziale na rodzaje albo zdanie, że sprzątanie jeszcze nie biegło. Nie podaje następnego terminu.</li>
-    <li><code>AC-dashboard-10</code> Bez zapisanych przebiegów strona powstaje, części 2–4 mówią, że nie ma przebiegów, i wymieniają komendy, które je zapisują.</li>
-    <li><code>AC-dashboard-11</code> Nagłówek strony podaje repozytorium, okres, czas wygenerowania i źródła liczb: tę maszynę oraz CI z czasem, do którego je odczytano. <code>--days n</code> zmienia okres wszystkich liczb, najwyżej do 90 dni.</li>
-    <li><code>AC-dashboard-12</code> Pierwsza linia strony mówi jednym zdaniem, czy coś wymaga właściciela. Pod nią panel wymienia te rzeczy: każde niespełnione sprawdzenie muru, każdego strażnika albo krok, który zatrzymał bramkę w okresie i w najnowszym przebiegu na swojej gałęzi nadal jest czerwony, i każdy niepodpięty hak, z odnośnikiem „details” do części. To, co naprawiono (najnowszy przebieg na gałęzi jest zielony), zostaje tylko w części „Złamane”. Gdy krok zapisał nazwy testów, które padły, panel wymienia te testy z nazwy zamiast nazwy kroku: najwyżej pięć na krok, a resztę jako liczbę. Gdy nic nie wymaga działania, panel jest jednym zdaniem.</li>
-    <li><code>AC-dashboard-13</code> Po otwarciu każda część jest zwinięta do jednej linii z wnioskiem, a szczegóły rozwija się na żądanie. Każda lista pokazuje najwyżej 5 wierszy przed „pokaż więcej”.</li>
-    <li><code>AC-dashboard-14</code> Udział czerwonych przebiegów, mediana czasu szybkiej bramki i liczba przekroczeń budżetu stoją obok wartości z poprzedniego okresu tej samej długości i wykresu trendu w okresie.</li>
-    <li><code>AC-dashboard-15</code> Kolor występuje tylko na znacznikach stanu. Strona ma jasny i ciemny motyw według ustawienia systemu.</li>
-    <li><code>AC-dashboard-16</code> Część „Kryteria” wymienia każde kryterium akceptacji ze specyfikacji repozytorium z plikami testów, które je nazywają, i oznacza każde kryterium, którego nie nazywa żaden test. Testem jest też plik rodzaju, który repozytorium dopisało w <code>criteria.json</code> (na przykład test po wdrożeniu). Bez specyfikacji jest jednym zdaniem.</li>
-    <li><code>AC-dashboard-17</code> <code>suwgate dashboard --serve</code> uruchamia stronę pod adresem lokalnym, wypisuje ten adres i działa do przerwania. Każde otwarcie strony pokazuje dane z tej chwili.</li>
-    <li><code>AC-dashboard-18</code> Strona otwarta w trybie na żywo pokazuje nowy przebieg bramki, nowy ślad sprzątania i zmianę konfiguracji w ciągu 5 sekund, bez przeładowania przez człowieka. Rozwinięte części zostają rozwinięte.</li>
-    <li><code>AC-dashboard-19</code> W trybie na żywo strona odpowiada tylko na zapytania z tej maszyny i nie zmienia niczego poza własną kopią przebiegów CI. Mur jest sprawdzany na GitHubie najwyżej raz na 5 minut, a część „Mur” podaje, kiedy był sprawdzany.</li>
-    <li><code>AC-dashboard-20</code> Najechanie na zwiniętą część pokazuje jednym–dwoma zdaniami, na jakie pytanie ta część odpowiada i co zawiera. Po rozwinięciu to samo wyjaśnienie stoi na górze części.</li>
-    <li><code>AC-dashboard-21</code> <code>suwgate dashboard --json</code> wypisuje te same dane co strona jako jeden obiekt dla programu, z wyjaśnieniem każdej części, i nie zapisuje pliku. Liczby są takie same jak na stronie.</li>
-    <li><code>AC-dashboard-22</code> Bramka w CI (<code>gate.yml</code>) zostawia zapis każdego przebiegu, zielonego i czerwonego, jako artefakt <code>gate-history</code> przechowywany 90 dni.</li>
-    <li><code>AC-dashboard-23</code> Dashboard dociąga z GitHuba tylko przebiegi CI nowsze niż ostatni, który już odczytał; pierwszy raz bierze ostatnie 90 dni. Gdy nie ma nowych przebiegów, nie pobiera żadnego artefaktu. Odczytane przebiegi trzyma lokalnie 90 dni, a każdy ma gałąź, commit i adres swojego przebiegu w CI.</li>
-    <li><code>AC-dashboard-24</code> Przebiegi CI i przebiegi tej maszyny tworzą jedną historię: części „Przebiegi”, „Złamane” i „Gałęzie” liczą oba rodzaje, pełna bramka ma własny wiersz w podziale na tryby, a każda pozycja „Złamanych” i każda gałąź podaje, ile jej przebiegów pochodzi z CI.</li>
-    <li><code>AC-dashboard-25</code> Gdy GitHuba nie da się zapytać (brak <code>gh</code>, brak logowania, brak sieci), strona powstaje z przebiegów tej maszyny i z tego, co odczytano wcześniej, a jej pierwszy wiersz mówi, że CI nie odczytano i dlaczego. Przerwane dociąganie następnym razem zaczyna od miejsca, w którym stanęło. <code>--no-ci</code> nie pyta GitHuba o żadne przebiegi.</li>
-    <li><code>AC-dashboard-26</code> Historia zapisuje każdy przebieg <code>suwgate check</code>, <code>suwgate ship</code> i <code>suwgate step</code>. Testy e2e zmiany w <code>suwgate ship</code> są przebiegiem ship: gdy padają, przebieg jest czerwony. Przebieg pojedynczego kroku ma własny tryb, liczy się w „Złamanych” i „Gałęziach”, ale nie w udziale czerwonych bramki.</li>
-    <li><code>AC-dashboard-27</code> Część „Czas wysyłki” pokazuje każdego agenta, umiejętność i krok wysyłki (bramka, czekanie na CI, pull request, nagrania, commit, push, scalenie), które haki pluginu suwgate zapisały w okresie: ile razy, sumę, medianę i udział w całej pracy, zagnieżdżone pod agentem albo umiejętnością, w której biegły, z ich własną pracą. Czekanie na człowieka (pytania o zgodę i czas między turami) stoi osobno i nie wlicza się do żadnego kroku. Krok uruchomiony w tle stoi osobno jako niezmierzony. Bez zapisów część jest jednym zdaniem.</li>
+  <h2>Czego nie obiecujemy i dlaczego</h2>
+  <ul class="leads">
+    <li><b>Pokrycia specyfikacji testami.</b> Pilnuje go krok criteria w bramce, a procent z wolnego tekstu byłby zmyślony.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
+    <li><b>Kosztu w tokenach.</b> Ważne, ale odłożone na później.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
+    <li><b>Spisu strażników, kroków i pluginu.</b> To dokumentacja, którą mają już <code>suwgate.yml</code>, <code>suwgate stats</code> i plugin.<span class="note">Ocena dashboardu, 2026-12-06</span></li>
   </ul>
 </section>
 
-<section data-role="risks">
-  <h2>Ryzyka i założenia</h2>
-  <div class="callout risk"><p><b>Niepełny obraz.</b> Na stronie są przebiegi tej maszyny i przebiegi CI. Przebiegów lokalnych z innych komputerów nie ma, a przebiegi CI kończą się na czasie ostatniego odczytu, który podaje nagłówek. Ktoś bez zalogowanego <code>gh</code> widzi tylko własną szybką bramkę i może wziąć „0 czerwonych” za stan całego zespołu; nagłówek mówi wtedy wprost, że CI nie odczytano.</p></div><div class="callout risk"><p><b>Repozytoria na starszej bramce.</b> Artefakt <code>gate-history</code> powstaje dopiero od wersji <code>gate.yml</code>, która go zostawia. Repozytorium przypięte do starszej nie ma w CI czego oddać i strona pokazuje u niego „brak zapisanych przebiegów CI”.</p></div>
-  <div class="callout risk"><p><b>Mur nie widzi haka agenta.</b> <code>suwgate doctor</code> sprawdza ochronę gałęzi i <code>core.hooksPath</code>, ale nie wpis <code>guard-pr</code> w <code>.claude/settings.json</code>, który blokuje agentowi otwarcie pull requesta bez ship recordu. Bez niego część 1 może pokazać „trzyma”, choć agent ominie ship.</p></div>
-  <div class="callout risk"><p><b>Co wycieka przy publikacji.</b> Strona zawiera nazwy gałęzi, powody wyjątków i nazwę repozytorium. Publikacja na otwartym hostingu ujawnia je każdemu.</p></div>
-  <div class="callout assumption"><p>Suwagent potrafi opisać swoje umiejętności, haki i agentów w formie, którą da się odczytać bez uruchamiania agenta. Dziś ta informacja jest w plikach pluginu.</p></div>
-  <div class="callout risk"><p><b>Czas wysyłki widzi tylko tę maszynę i sesje z pluginem suwgate.</b> Zapisy robią haki pluginu w tle; sesja bez pluginu albo na innym komputerze nie zostawia śladu. Kroki agentów uruchomionych obok siebie w tle są zagnieżdżane po czasie, więc mogą trafić pod niewłaściwego rodzica.</p></div>
-  <div class="callout assumption"><p>Sprzątanie dostaje nowy krok: zapisanie śladu. Starsze wersje suwagenta go nie zostawiają, więc część 7 będzie u nich pusta.</p></div>
-</section>
-
+<p class="muted">Szczegóły na pytanie: dlaczego dane progi (5 punktów, 3 gałęzie, 24 godziny, 14 dni), skąd się bierze czas PR, jak liczony jest losowy test.</p>
 <!-- CONTENT END -->
 </main>
 </div>
@@ -564,7 +540,7 @@ const root = document.documentElement;
 const lang = (root.dataset.lang || root.lang || "en").slice(0, 2);
 const T = {
   en: { decision: "Decision", risk: "Risk", warn: "Watch out", note: "Note", ok: "Verified", assumption: "Assumption",
-        chosen: " ✓ chosen", recommended: "recommended", donewhen: "Done when: ", contents: "Contents",
+        chosen: " ✓ chosen", recommended: "recommended", before: "Before", after: "After", 
         comment: "💬 Comment", commented: "💬 Commented", commentPh: "Your comment on this section for the agent…",
         otherPh: "Your own answer or a note…", generalPh: "General feedback for the agent…",
         approve: "✅ Approve", changes: "✏️ Request changes", copy: "Copy feedback for the agent",
@@ -573,6 +549,8 @@ const T = {
         verdictChange: "CHANGES REQUESTED — update the document before going further.", answers: "Answers to open questions",
         comments: "Comments on sections", general: "General feedback", recPick: "(recommended)", fallback: "Copy this text (Ctrl+C) and paste it into the chat:", close: "Close",
         confirmClear: "Click again to clear",
+        dgHint: "Click, then wheel to zoom, drag to move · Ctrl+wheel zooms · double click or Esc: whole",
+        dgIn: "Zoom in", dgOut: "Zoom out", dgFit: "Back to the whole diagram", dgBig: "Open large (Esc closes)",
         acOne: "🔍 How is it tested?", acOneTip: "Copy a prompt for an LLM: explain how the tests of this criterion check it",
         acAll: "🔍 Copy a prompt: how are all criteria tested?", acCopied: "Prompt copied. Paste it into an LLM that sees the repository.",
         acAsk: ids => `Explain at the level of ideas, not code, how the guardrails (tests, lint rules, configs) assigned to ${ids} check that the project keeps ${ids.includes(",") ? "these acceptance criteria" : "this acceptance criterion"}. I want to judge whether these tests are sensible and solid, or check little.`,
@@ -586,7 +564,7 @@ const T = {
         acMany: "Answer one short section per criterion, then a table: criterion | guardrails | verdict | biggest gap.",
         acNoEdit: "Do not change any code or files: this is an explanation for a human reviewer." },
   pl: { decision: "Decyzja", risk: "Ryzyko", warn: "Uwaga", note: "Notatka", ok: "Zweryfikowane", assumption: "Założenie",
-        chosen: " ✓ wybrane", recommended: "rekomendowane", donewhen: "Gotowe, gdy: ", contents: "Spis treści",
+        chosen: " ✓ wybrane", recommended: "rekomendowane", before: "Przed", after: "Po", 
         comment: "💬 Skomentuj", commented: "💬 Skomentowane", commentPh: "Twój komentarz do tej sekcji dla agenta…",
         otherPh: "Własna odpowiedź albo uwaga…", generalPh: "Uwagi ogólne dla agenta…",
         approve: "✅ Zatwierdzam", changes: "✏️ Poprawki", copy: "Kopiuj feedback dla agenta",
@@ -595,6 +573,8 @@ const T = {
         verdictChange: "POPRAWKI — popraw dokument, zanim pójdziesz dalej.", answers: "Odpowiedzi na otwarte pytania",
         comments: "Komentarze do sekcji", general: "Uwagi ogólne", recPick: "(rekomendowane)", fallback: "Skopiuj ten tekst (Ctrl+C) i wklej agentowi:", close: "Zamknij",
         confirmClear: "Kliknij ponownie, aby wyczyścić",
+        dgHint: "Kliknij, potem kółko przybliża, przeciąganie przesuwa · Ctrl+kółko · dwuklik albo Esc: całość",
+        dgIn: "Przybliż", dgOut: "Oddal", dgFit: "Wróć do całego diagramu", dgBig: "Otwórz duży (Esc zamyka)",
         acOne: "🔍 Jak to jest testowane?", acOneTip: "Kopiuj prompt dla LLM-a: wyjaśnij, jak testy tego kryterium je sprawdzają",
         acAll: "🔍 Kopiuj prompt: jak testowane są wszystkie kryteria?", acCopied: "Prompt skopiowany. Wklej go LLM-owi, który widzi repozytorium.",
         acAsk: ids => `Wyjaśnij koncepcyjnie, na poziomie idei, nie kodu, w jaki sposób guardraile (testy, reguły lintera, konfiguracja) przypisane do ${ids} sprawdzają, że projekt ${ids.includes(",") ? "przestrzega tych kryteriów akceptacji" : "przestrzega tego kryterium akceptacji"}. Chcę ocenić, czy te testy są sensowne i solidne, czy sprawdzają niewiele.`,
@@ -609,7 +589,7 @@ const T = {
         acNoEdit: "Nie zmieniaj kodu ani plików: to wyjaśnienie dla człowieka, który ocenia testy." },
 };
 const S = T[lang] || T.en;
-for (const k of ["decision", "risk", "warn", "note", "ok", "assumption", "chosen", "recommended", "donewhen"]) {
+for (const k of ["decision", "risk", "warn", "note", "ok", "assumption", "chosen", "recommended"]) {
   root.style.setProperty(`--t-${k}`, JSON.stringify(S[k]));
 }
 
@@ -645,45 +625,161 @@ for (const src of document.querySelectorAll('script[type="text/x-code"]')) {
   src.replaceWith(card);
 }
 
-/* mermaid sources: <script type="text/x-mermaid" data-caption> */
-const diagrams = [];
-for (const src of document.querySelectorAll('script[type="text/x-mermaid"]')) {
-  const fig = el("figure", { class: "diagram" });
-  const box = el("div", { class: "mermaid-src" }); box.textContent = dedent(src.textContent);
-  fig.append(box);
-  if (src.dataset.caption) fig.append(el("figcaption", {}, esc(src.dataset.caption)));
-  diagrams.push({ box, code: box.textContent });
-  src.replaceWith(fig);
-}
-
-/* tabs: <div class="tabs"><div data-tab="Label">…</div>…</div> */
-document.querySelectorAll(".tabs").forEach((tabs, ti) => {
-  const panes = [...tabs.children].filter(c => c.dataset.tab !== undefined);
-  const bar = el("div", { class: "tab-bar", role: "tablist" });
-  panes.forEach((p, i) => {
-    const b = el("button", { role: "tab", type: "button", "aria-selected": String(i === 0) }); b.textContent = p.dataset.tab;
-    b.onclick = () => { panes.forEach((q, k) => { q.hidden = k !== i; bar.children[k].setAttribute("aria-selected", String(k === i)); }); };
-    bar.append(b); p.hidden = i !== 0; p.setAttribute("role", "tabpanel");
+/* drawn diagrams: shown whole at rest. Zoomed or activated (a click, Ctrl/⌘+wheel, a key, a button), the figure is
+   the viewport: full width, at least 60% of the window high, or the whole window when opened large. The view is a
+   scale k (screen px per diagram unit) and the diagram point at the viewport's top left (x, y); both theme SVGs get
+   the viewBox x y w/k h/k, the viewport's own proportions, so nothing is letterboxed and text stays sharp. The
+   wheel is taken only after a click (Escape or a click outside releases it) or with Ctrl/⌘. */
+const DG_MAX = 4;  /* the most: four times the natural size */
+document.querySelectorAll("figure.diagram[data-mermaid]").forEach(fig => {
+  const svgs = [...fig.querySelectorAll(".dg > svg")], first = svgs[0];
+  const vb0 = first && first.getAttribute("viewBox");
+  const base = vb0 && vb0.split(/[\s,]+/).map(Number);
+  if (!base || base.length !== 4) return;
+  const [bx, by, bw, bh] = base;
+  let k = 1, x = bx, y = by, spacer = null;
+  const shown = () => svgs.find(v => v.getClientRects().length) || first;
+  const port = () => { const r = shown().getBoundingClientRect(); return [r.width, r.height, r]; };
+  const isOpen = () => fig.classList.contains("open");
+  /* from the whole diagram fitted in the viewport (or its natural size, when smaller) to DG_MAX */
+  const limit = s => { const [w, h] = port(); return Math.min(Math.max(s, Math.min(w / bw, h / bh, 1)), DG_MAX); };
+  /* keep the viewport's middle on the same diagram point while the scale or the viewport changes */
+  const rescale = (s, change = () => { }) => {
+    const [w, h] = port(), mx = x + w / 2 / k, my = y + h / 2 / k;
+    change();
+    const [w2, h2] = port();
+    k = limit(s); x = mx - w2 / 2 / k; y = my - h2 / 2 / k; apply();
+  };
+  const apply = () => {
+    const [w, h] = port();
+    const vw = w / k, vh = h / k, keep = Math.min(80, w / 3, h / 3) / k;  /* keep part of the drawing in view */
+    x = Math.min(Math.max(x, bx - vw + keep), bx + bw - keep);
+    y = Math.min(Math.max(y, by - vh + keep), by + bh - keep);
+    svgs.forEach(v => v.setAttribute("viewBox", `${x} ${y} ${vw} ${vh}`));
+  };
+  const open = () => {
+    if (isOpen()) return;
+    const rest = port(), restK = rest[0] / bw;
+    fig.style.setProperty("--dg-h", `${Math.round(Math.min(innerHeight * .9, Math.max(360, innerHeight * .6, rest[1])))}px`);
+    fig.classList.add("open");
+    const [w, h] = port();
+    k = limit(restK); x = bx + bw / 2 - w / 2 / k; y = by + bh / 2 - h / 2 / k;
+    apply();
+  };
+  const big = on => {
+    open();
+    rescale(k, () => {
+      if (on && !spacer) { spacer = el("div"); spacer.style.height = `${fig.offsetHeight}px`; fig.before(spacer); }
+      if (!on && spacer) { spacer.remove(); spacer = null; }
+      /* large: the drawing takes the window less the strip, the caption and the figure's padding */
+      const chrome = fig.offsetHeight - shown().parentElement.offsetHeight;
+      fig.classList.toggle("big", on);
+      if (on) { fig.dataset.restH = fig.style.getPropertyValue("--dg-h"); fig.style.setProperty("--dg-h", `${innerHeight - chrome - 30}px`); }
+      else fig.style.setProperty("--dg-h", fig.dataset.restH);
+    });
+    if (on) fig.focus();
+  };
+  const rest = () => {
+    if (spacer) big(false);
+    fig.classList.remove("open", "active", "dragging");
+    svgs.forEach(v => v.setAttribute("viewBox", vb0));
+  };
+  /* zoom by f around a point of the viewport given in screen px from its top left */
+  const zoom = (f, px, py) => {
+    open();
+    const [w, h] = port();
+    px = px ?? w / 2; py = py ?? h / 2;
+    const ux = x + px / k, uy = y + py / k;
+    k = limit(k * f); x = ux - px / k; y = uy - py / k; apply();
+  };
+  const pan = (dx, dy) => { open(); x -= dx / k; y -= dy / k; apply(); };
+  const local = e => { const r = port()[2]; return [e.clientX - r.left, e.clientY - r.top]; };
+  fig.dgZoom = zoom; fig.dgRest = rest; fig.dgBig = big;  /* for scripts that drive it */
+  fig.tabIndex = 0;
+  fig.classList.add("zoomable");
+  const bar = el("div", { class: "dg-bar" });
+  bar.append(el("p", { class: "dg-hint" }, esc(S.dgHint)));
+  const box = el("div", { class: "dg-zoom" });
+  for (const [label, title, act] of [["+", S.dgIn, () => zoom(1.5)], ["−", S.dgOut, () => zoom(1 / 1.5)],
+                                     ["⤢", S.dgFit, rest], ["⛶", S.dgBig, () => big(!spacer)]]) {
+    const b = el("button", { type: "button", title, "aria-label": title }, label);
+    b.onclick = e => { e.stopPropagation(); act(); };
+    box.append(b);
+  }
+  bar.append(box);
+  fig.prepend(bar);
+  const activate = on => { fig.classList.toggle("active", on); if (on) open(); };
+  document.addEventListener("pointerdown", e => { if (!fig.contains(e.target)) fig.classList.remove("active"); });
+  addEventListener("resize", () => { if (isOpen()) rescale(k); });
+  fig.addEventListener("keydown", e => {
+    const step = 40, keys = { "+": () => zoom(1.25), "=": () => zoom(1.25), "-": () => zoom(0.8), "0": rest,
+      ArrowLeft: () => pan(step, 0), ArrowRight: () => pan(-step, 0), ArrowUp: () => pan(0, step), ArrowDown: () => pan(0, -step),
+      Escape: rest };
+    if (keys[e.key] && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); keys[e.key](); }
   });
-  tabs.prepend(bar);
+  fig.addEventListener("wheel", e => {
+    if (!fig.classList.contains("active") && !e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    open();
+    const [px, py] = local(e);
+    zoom(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), px, py);
+  }, { passive: false });
+  fig.addEventListener("dblclick", e => { if (!e.target.closest(".dg-bar")) rest(); });
+  const pts = new Map();
+  let pinch = 0;
+  fig.querySelectorAll(".dg").forEach(dg => {
+    dg.addEventListener("pointerdown", e => {
+      const touch = e.pointerType === "touch", was = fig.classList.contains("active");
+      activate(true);
+      if (touch && !was) return;  /* the first touch only activates; the page keeps scrolling until then */
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      try { dg.setPointerCapture(e.pointerId); } catch { }
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    });
+    dg.addEventListener("pointermove", e => {
+      const prev = pts.get(e.pointerId);
+      if (!prev) return;
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const [px, py] = local({ clientX: (a[0] + b[0]) / 2, clientY: (a[1] + b[1]) / 2 });
+        if (pinch) zoom(d / pinch, px, py);
+        pinch = d;
+      } else {
+        fig.classList.add("dragging");
+        pan(e.clientX - prev[0], e.clientY - prev[1]);
+      }
+    });
+    const up = e => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) fig.classList.remove("dragging"); };
+    dg.addEventListener("pointerup", up);
+    dg.addEventListener("pointercancel", up);
+  });
+});
+
+/* before/after media: <div class="media-pair"><figure class="media before">…</figure><figure class="media after">…</figure></div>; on a phone one shows at a time */
+document.querySelectorAll(".media-pair").forEach(pair => {
+  if (pair.querySelectorAll(":scope > .media").length < 2) return;
+  const bar = el("div", { class: "media-toggle" });
+  const show = which => { pair.dataset.show = which; [...bar.children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.which === which))); };
+  for (const which of ["before", "after"]) {
+    const b = el("button", { type: "button", "data-which": which }); b.textContent = S[which]; b.onclick = () => show(which); bar.append(b);
+  }
+  pair.prepend(bar); show("after");
 });
 
 /* tables scroll on phones */
 document.querySelectorAll("main table:not(.code)").forEach(tb => { if (!tb.parentElement.classList.contains("table-wrap")) { const w = el("div", { class: "table-wrap" }); tb.replaceWith(w); w.append(tb); } });
 
 const board = root.dataset.kind === "board";
+/* the owner comments section by section on what he approves: a spec and a plan */
+const commentable = ["spec", "plan", "roadmap"].includes(root.dataset.kind);
 
-/* table of contents */
-const toc = document.querySelector(".toc");
+/* every section gets an id: the key of its comment */
 const secs = [...document.querySelectorAll("main > section")];
-toc.append(el("div", { class: "toc-title" }, esc(S.contents)));
 secs.forEach((s, i) => {
-  const h = s.querySelector("h2"); if (!h) return;
-  if (!s.id) s.id = "s-" + (h.textContent.toLowerCase().normalize("NFD").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || i);
-  const a = el("a", { href: "#" + s.id }); a.textContent = h.textContent; toc.append(a);
+  const h = s.querySelector("h2"); if (!h || s.id) return;
+  s.id = "s-" + (h.textContent.toLowerCase().normalize("NFD").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || i);
 });
-const obs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) toc.querySelectorAll("a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + e.target.id)); }), { rootMargin: "0px 0px -70% 0px" });
-secs.forEach(s => obs.observe(s));
 
 /* ---------- feedback ---------- */
 /* the repository path set by vdoc.py: stable across artifact versions, unlike location.pathname */
@@ -694,7 +790,7 @@ const fb = Object.assign({ sections: {}, answers: {}, other: {}, general: "", ve
 const persist = () => { store.save(fb); updateCount(); };
 
 secs.forEach(s => {
-  const h = s.querySelector("h2"); if (!h || board) return;
+  const h = s.querySelector("h2"); if (!h || !commentable) return;
   const btn = el("button", { class: "sec-comment-btn", type: "button" });
   const box = el("div", { class: "sec-comment" });
   const ta = el("textarea", { placeholder: S.commentPh, rows: "2" });
@@ -796,7 +892,7 @@ bar.querySelector(".theme").onclick = () => {
   const next = themes[(themes.indexOf(root.dataset.theme || "") + 1) % themes.length];
   if (next) root.dataset.theme = next; else delete root.dataset.theme;
   try { localStorage.setItem("suwagent-theme", next); } catch { }
-  renderDiagrams(); highlight();
+  highlight();
 };
 
 /* render parameters for vdoc.py shot / render: #only=<element id or section data-role>&theme=light|dark&zoom=2 (not saved) */
@@ -811,19 +907,6 @@ if (only) {
 }
 
 /* ---------- progressive enhancement from CDNs (the page reads fine without them) ---------- */
-const isDark = () => root.dataset.theme === "dark" || (!root.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-let mermaid = null;
-async function renderDiagrams() {
-  if (!diagrams.length) return;
-  try {
-    mermaid = mermaid || (await import("https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs")).default;
-    mermaid.initialize({ startOnLoad: false, theme: isDark() ? "dark" : "neutral", fontFamily: getComputedStyle(document.body).fontFamily, htmlLabels: false, flowchart: { htmlLabels: false, curve: "basis" } });
-    for (const [i, dg] of diagrams.entries()) {
-      try { const { svg } = await mermaid.render(`dg${i}-${Date.now()}`, dg.code); dg.box.className = "mermaid-out"; dg.box.innerHTML = svg; }
-      catch (e) { dg.box.className = "mermaid-src"; dg.box.textContent = dg.code + "\n\n⚠ " + e.message; }
-    }
-  } catch (e) { console.warn("mermaid unavailable, showing source", e); }
-}
 let hljsReady = null;
 function highlight() {
   hljsReady = hljsReady || new Promise((res, rej) => { const s = el("script", { src: "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" }); s.onload = res; s.onerror = rej; document.head.append(s); });
@@ -834,7 +917,7 @@ function highlight() {
     });
   }).catch(() => { });
 }
-renderDiagrams(); highlight();
+highlight();
 </script>
 </body>
 </html>

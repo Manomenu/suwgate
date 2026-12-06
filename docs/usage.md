@@ -199,24 +199,21 @@ Candidates for review: a quiet guard may still be worth keeping when it guards s
 The quiet guards are those that ran in the period with no finding and no excepted finding; each line records the ids of the guards
 that ran. `--json` prints the same numbers as one JSON object. With no history it says so and exits 0.
 
-## Where the time of shipping goes: the dashboard's part Shipping time
+## What the timing hook records
 
-The goal is to know which step of the way from a written change to a merged pull request to make faster, in the same place as the
-rest of what the gate knows. The suwgate plugin's hooks run `suwgate hook timing` in the background, so they never slow a turn down,
-and append one line of JSON to `suwgate-timing.jsonl` in the git common directory for: a subagent's start and stop (the shipper, the
-simplifier, the reviewer), a Skill call that runs in the conversation (the PR proof; a forked skill is its subagent), a Bash command
-that is a step of shipping (`suwgate ship` and `step`, waiting for CI, opening and merging the pull request, downloading or making
-the recordings, `git commit` with its pre-commit gate, `git push`), a permission prompt and the tool call that ends it, the end of a
-turn and the next prompt. The gate's own steps stay in the part Runs; they are not written twice.
+The goal is to know which part of the way from a written change to a merged pull request to make faster. The suwgate plugin's hooks
+run `suwgate hook timing` in the background, so they never slow a turn down, and append one line of JSON to `suwgate-timing.jsonl` in
+the git common directory for: a subagent's start and stop (the shipper, the simplifier, the reviewer), a Skill call that runs in the
+conversation (the PR proof; a forked skill is its subagent), a Bash command that is a step of shipping (`suwgate ship` and `step`,
+waiting for CI, opening and merging the pull request, downloading or making the recordings, `git commit` with its pre-commit gate,
+`git push`), a permission prompt and the tool call that ends it, the end of a turn and the next prompt. A permission prompt keeps the
+tool and, for a shell command, its first two plain words (`git push`, `gh pr`) and nothing more of it, so no path, message or secret
+lands in the file.
 
-`suwgate dashboard` shows them as its part 9, Shipping time, and `suwgate dashboard --json` as `timing`: every step with its count,
-total, median and share of the work, nested under the agent or the skill it ran in, which gets a row `own work` for the time none of
-its steps took. The waiting for a person is apart and never inside a step. A permission prompt waits from the prompt until the tool it
-asked for starts (the hook's `duration_ms` counts the tool alone), or, when it was refused, until the next thing that agent did; it is
-taken out of every agent and skill it fell in. The time between the last end of a turn and the next prompt is the waiting for the
-owner's answer or approval. A skill lasts until the next skill of the same agent or the end of that agent or turn. A command started
-in the background returns at once, so its time is unknown: it is listed apart as not measured. Agents started in the background
-beside another are not told apart from nested ones: the part nests by time.
+The dashboard's answer Where the time goes groups the steps into kinds: the gate, waiting for CI, the review, the pull request and its
+proof, commit and push, and the agent's own work for the rest. A permission prompt waits from the prompt until the tool it asked for
+starts (the hook's `duration_ms` counts the tool alone), or, when it was refused, until the next thing that agent did. A command
+started in the background returns at once, so its time is unknown and it is left out.
 
 ## Is the wall up: suwgate doctor
 
@@ -231,30 +228,48 @@ deletion blocked, and `core.hooksPath` set to `.githooks` with the hooks of the 
 Exit 0: the wall is up. 1: findings. 2: it cannot check (no `gh`, not logged in, no GitHub remote, a login that cannot read the
 protection), with what to do. It needs the network and the owner's login, so it is not a step of the gate and never runs in it.
 
-## Everything on one page: suwgate dashboard
+## Where shipping loses time: suwgate dashboard
 
-`suwgate dashboard [--days <n>] [--out <path>]` writes one self-contained HTML file and prints its absolute path. It shows the whole
-method for this repository at a glance: a panel of what needs the owner (a broken check of the wall, a guard or a step that stopped the
-gate in the period), then eight parts, each closed to one line with its conclusion: the wall (every check of `suwgate doctor` as holds,
-broken with its fix, or not checked), runs (as `suwgate stats`, with the previous period beside the red share, the quick gate median and
-the budget overruns), what broke and on which branches, the branches, what the repository has (steps, guards with their set and state,
-exceptions with the findings they covered in the latest run, hooks), the acceptance criteria of `docs/visual/spec/*.html` with the test
-files that name them, the installed suwagent (read from the plugin's own files) and the last cleaning.
+`suwgate dashboard [--days <n>] [--out <path>]` writes one self-contained HTML file and prints its absolute path. Its goal is to decide
+how to make shipping faster. It holds only what leads to such a decision, and a question it cannot answer from solid data says "No
+data" and names what records it, instead of showing a number that means nothing. A median or a point of fewer than 5 samples is left
+empty.
+
+It opens with one sentence on whether anything needs the owner, then a panel with each thing and what to do about it:
+
+- a check of the wall (`suwgate doctor`) that does not hold, or once that the wall was not checked; a check that holds is never shown;
+- a hook of suwgate that is not wired, with where it belongs;
+- a live branch (it exists and is not merged into `master`, nor has a merged pull request) whose newest run is red and older than 24 hours;
+- a guard or step that stopped ship or the full gate on 3 branches or more in 7 days, merged ones too;
+- the quick gate over its budget 3 times or more in 7 days, with its slowest step;
+- a flaky test; the cleaning, when it never ran or ran more than 14 days ago.
+
+Then six questions, one column, nothing collapsed, each opening with its conclusion:
+
+1. The time of a pull request, from the first run of the gate on its branch to the merge, split into building (to the first ship),
+   shipping (to the pull request) and review with the merge, with two charts (today by hour, the period by day), a dashed line at each
+   new version of suwgate and the medians before and after the last one.
+2. Where the time goes: each kind of work the timing hook recorded and the waiting for permission, with total, share and median.
+3. Rounds: how many times a merged pull request went through `suwgate ship`, and why each round ran (`first`, `main` after merging the
+   main branch, `ci` after a red run of CI, `review` given by `suwgate ship --reason review`, `change`).
+4. Waiting for you: what agents asked permission for, with count, total and the longest wait.
+5. Runs at once: the slowest step of the gate by day, one line for 1, 2, 3 and 4 or more runs at once.
+6. Flaky tests: a test that failed in one full run of a commit and passed in another, or how many such pairs were looked at.
+
+Every run of the gate records its commit, whether the tree was clean and the version of suwgate, which questions 1, 3 and 6 need.
 
 - The file is `suwgate-dashboard.html` in the git common directory, next to `suwgate-runs.jsonl`, so the working tree stays clean;
-  `--out <path>` writes it elsewhere. `--days` (30 by default, 90 at most) sets the period of every number.
+  `--out <path>` writes it elsewhere. `--days` (90 by default and at most) sets the period of every number. There is no live mode:
+  `--serve` and `--port` exit 2; run the command again for a fresh page.
 - It is read-only: the page has no script, no form and no button, asks for nothing outside itself and opens without a server or a
-  network. Generating it is not a gate run: nothing is checked and no line is added to the history of this machine. Only `gh` is called, as `suwgate
-doctor` does and to read the runs of CI; when it cannot answer, the wall says not checked with the reason and the command still exits 0.
-- The numbers come from two histories joined into one: the runs of this machine and the runs of CI, where alone the full gate runs.
-  `gate.yml` leaves the record of every run, green or red, as the artifact `gate-history-<attempt>` (kept 90 days; a run that is run again leaves one per attempt). Each call of the dashboard
-  asks GitHub through `gh` only for the artifacts newer than the last one it read (the first call: the last 90 days), and keeps what it
-  read in `suwgate-ci-runs.jsonl` in the git common directory, also for 90 days; a small file beside it holds up to when CI
-  was read. A run of CI carries the branch and commit of its workflow run. The first line of the page says up to when CI was read, or
-  that it was not and why (no `gh`, not logged in, no network); the page is then made of this machine's runs and what was read before.
-  `--no-ci` asks GitHub for no run and counts this machine's runs only. `suwgate stats` and `suwgate context` count the same joined history and never ask GitHub. Runs of
-  other computers are not on the page. The page holds branch names,
-  the reasons of exceptions and the repository's name, so think before publishing it on an open host.
+  network. Generating it is not a gate run: nothing is checked and no line is added to the history of this machine. Only `gh` is
+  called: for the wall, the merged pull requests (`gh pr list`) and the runs of CI; when it cannot answer, the header says what was
+  not read and why, and the command still exits 0.
+- The numbers come from two histories joined into one: the runs of this machine and the runs of CI. `gate.yml` leaves the record of
+  every run, green or red, as the artifact `gate-history-<attempt>` (kept 90 days). Each call asks GitHub only for the artifacts newer
+  than the last one it read (the first call: the last 90 days) and keeps them in `suwgate-ci-runs.jsonl` in the git common directory,
+  also for 90 days. `--no-ci` asks GitHub for no run and no pull request, and still counts the runs of CI read before. Runs of other
+  computers are not on the page. The page holds branch names and the repository's name, so think before publishing it on an open host.
 - Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
 
 ### What an agent is told at session start: suwgate context
@@ -268,41 +283,24 @@ The `suwgate` plugin's SessionStart hook runs it with the repository's own binar
 ### The data for a program: --json
 
 `suwgate dashboard --json [--days <n>]` prints what the page shows as one JSON object on stdout and writes no file (exit codes as the page;
-`--json` with `--serve` or `--out` exits 2). The `insights` skill of the plugin says how an agent reads it.
+`--json` with `--out` exits 2). The `insights` skill of the plugin says how an agent reads it.
 
-| Field                                    | What it holds                                                                                                                                                                                                                                                                                                             |
-| :--------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `schemaVersion`                          | `1`; it changes when a field is renamed or removed                                                                                                                                                                                                                                                                        |
-| `repository`, `days`, `generated`        | the repository's name, the period and when the data was read (ISO, UTC)                                                                                                                                                                                                                                                   |
-| `attention`                              | what needs the owner: `kind` (`wall`, `broken`, `have`), `text`, `detail`, `part`                                                                                                                                                                                                                                         |
-| `wall`                                   | `checkedAt` and `checks[]` with `name`, `state` (`holds`, `broken`, `unchecked`) and `detail` (the fix, or why it was not checked)                                                                                                                                                                                        |
-| `runs`                                   | the numbers of `suwgate stats` (`runs`, `modes`, `quick`, `slowestSteps`, `guards`), `trends` (`redShare`, `quickMedian`, `overBudget`, each `now`, `before` and six `buckets`) and `perDay`                                                                                                                              |
-| `stopped`                                | the guards and steps that stopped the gate: `id`, `kind`, `runs`, `last`, `branches`, newest first, and `open` (the branches where the newest run of it is still red; the need-you list names only those) and `tests` (the names of the tests that failed in the newest red run; the list shows them instead of the step) |
-| `branches`                               | `branch`, `runs`, `red`, `lastRed` (`at`, `cause`)                                                                                                                                                                                                                                                                        |
-| `steps`, `guards`, `exceptions`, `hooks` | what the repository has: steps; guards with `set` and `state`; exceptions with `reason` and `covered`; hooks with `where` and `wired`                                                                                                                                                                                     |
-| `quietGuards`                            | guards with no finding in the period, as in `suwgate stats`                                                                                                                                                                                                                                                               |
-| `criteria`                               | each acceptance criterion with its `spec` and `tests` (`file`, `kind`); `null` without a spec                                                                                                                                                                                                                             |
-| `plugin`, `garden`                       | the installed suwagent and the last cleaning trace, or `null`                                                                                                                                                                                                                                                             |
-| `about`                                  | one sentence for every part, as the page shows on hover                                                                                                                                                                                                                                                                   |
-
-### Keep it open beside the work: --serve
-
-`suwgate dashboard --serve [--port <n>] [--days <n>]` serves the same page live instead of writing a file. It prints
-`http://127.0.0.1:<port>/` (port 4780; when it is taken, the next free one up to +20, and the address printed is the one in use) and runs
-until interrupted (Ctrl-C), so start it in its own terminal or in the background. Leave the tab open: every 3 seconds it asks
-`/version`, a fingerprint of what the page shows, and when it changes (a new gate run, a new cleaning trace, a change of `suwgate.yml`,
-`.claude/settings.json`, the specs or the installed plugin, or a new day) it loads the page again in place. Opened parts stay open and
-the scroll position stays.
-
-- Local only: it listens on 127.0.0.1, answers only GET and only requests addressed to this machine, writes no file but the runs of CI it read, runs no gate
-  and records no run. The file written without `--serve` still has no script; only the live page carries a small one.
-- The runs of CI are read in the background at most once per 5 minutes, and the page loads again when new ones arrive.
-- The wall is asked of GitHub at most once per 5 minutes, whatever the number of tabs or loads; the wall part says when it was checked.
-- `--serve` cannot be combined with `--out`.
+| Field                             | What it holds                                                                                                             |
+| :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
+| `schemaVersion`                   | `2`; it changes when a field is renamed or removed                                                                        |
+| `repository`, `days`, `generated` | the repository's name, the period and when the data was read (ISO, UTC)                                                   |
+| `sources`                         | `ci` and `pulls`: what was read from GitHub, or why not                                                                   |
+| `attention`                       | what needs the owner: `kind`, `text`, `fix`                                                                               |
+| `pullTimes`                       | the time of each merged pull request, the median and stages, the points by hour and by day, the versions and before/after |
+| `work`                            | the kinds of work with `times`, `totalMs` and `medianMs`, the waiting for permission, the whole work                      |
+| `rounds`                          | the median of rounds per pull request and the rounds of each reason                                                       |
+| `asked`                           | what agents asked permission for, with `times`, `totalMs`, `longestMs`                                                    |
+| `parallel`                        | the slowest step and one line per number of runs at once                                                                  |
+| `flaky`                           | the flaky tests and the number of commits with two or more full runs                                                      |
 
 `suwgate garden-ran <kind>=<count> [<kind>=<count> ...]` (for example `suwgate garden-ran docs=3 guards=2`) is the trace of a cleaning
-run: it appends one line `{at, branch, found}` to `suwgate-garden.jsonl` in the git common directory, and the dashboard shows the last
-one. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwgate:garden` ends with it.
+run: it appends one line `{at, branch, found}` to `suwgate-garden.jsonl` in the git common directory, and the dashboard reads the last
+one to tell whether the cleaning is due. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwgate:garden` ends with it.
 
 ## Holdout scenarios: tests the agent cannot see or edit
 

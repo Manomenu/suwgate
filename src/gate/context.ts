@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { causeOf, runsInPeriod, stoppers } from "./breakdown.ts";
+import { causeOf, runsInPeriod } from "./breakdown.ts";
 import { loadConfig } from "./config.ts";
-import { attentionOf, hookRows } from "./dashboard.ts";
-import type { DashboardRequest } from "./dashboardFile.ts";
+import type { Catalog } from "./config.ts";
+import { attentionOf, flakyTests, hookRows, type GardenView } from "./dashboard.ts";
+import { GARDEN_FILE, liveBranches } from "./dashboardFile.ts";
 import { allRuns } from "./ciHistory.ts";
-import { branchOf, type RunRecord } from "./history.ts";
+import { branchOf, inCommonDir, type RunRecord } from "./history.ts";
 import { git, repositoryRoot } from "./repository.ts";
 
 const MAX_CHARACTERS = 1800;
@@ -36,8 +37,7 @@ export interface ContextData {
     unwiredHooks: readonly string[];
     branch: string;
     branchRuns: readonly RunRecord[];
-    stoppedIds: readonly string[];
-    attention: number;
+    attention: readonly string[];
 }
 
 function clip(text: string, length: number): string {
@@ -67,9 +67,12 @@ export function renderContext(data: ContextData): string {
               : `guard sets ${data.guardSets.join(", ")}`;
     const hooks = data.unwiredHooks.length === 0 ? "all five hooks wired" : `hooks not wired here: ${data.unwiredHooks.join(", ")}`;
     const needs =
-        data.attention === 0
+        data.attention.length === 0
             ? "nothing from the runs or the hooks needs the owner"
-            : `${data.attention} thing${data.attention === 1 ? "" : "s"} from the runs and the hooks need the owner${data.stoppedIds.length === 0 ? "" : ` (stopped the gate: ${data.stoppedIds.slice(0, LISTED).join(", ")})`}`;
+            : `${data.attention.length} thing${data.attention.length === 1 ? "" : "s"} from the runs and the hooks need the owner: ${data.attention
+                  .slice(0, LISTED)
+                  .map((text) => clip(text, 90))
+                  .join("; ")}`;
     const text = [
         ...HOW_WORK_REACHES_A_PULL_REQUEST,
         "This repository now:",
@@ -88,7 +91,14 @@ function binaryOf(root: string, entry: string): string {
         : `\`node ${relative}\``;
 }
 
-export function readContext(request: DashboardRequest, version: string, entry: string): string {
+export interface ContextRequest {
+    cwd: string;
+    now: () => Date;
+    catalog: Catalog;
+    garden: (file: string | null) => GardenView | null;
+}
+
+export function readContext(request: ContextRequest, version: string, entry: string): string {
     const root = repositoryRoot(request.cwd);
     if (root === null) return "";
     const loaded = loadConfig(root, request.catalog);
@@ -104,7 +114,6 @@ export function readContext(request: DashboardRequest, version: string, entry: s
     const runs = allRuns(root);
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
-    const stopped = stoppers(runs, PERIOD_DAYS, now);
     return `${renderContext({
         version,
         binary: binaryOf(root, entry),
@@ -113,7 +122,14 @@ export function readContext(request: DashboardRequest, version: string, entry: s
         unwiredHooks: hooks.filter((hook) => !hook.wired).map((hook) => hook.id),
         branch,
         branchRuns: runsInPeriod(runs, PERIOD_DAYS, now).filter((run) => run.branch === branch),
-        stoppedIds: stopped.map((stopper) => stopper.id),
-        attention: attentionOf([], stopped, hooks).length,
+        attention: attentionOf({
+            runs,
+            liveBranches: liveBranches(root),
+            wall: [],
+            hooks,
+            garden: request.garden(inCommonDir(root, GARDEN_FILE)),
+            flaky: flakyTests(runs, PERIOD_DAYS, now).tests,
+            now,
+        }).map((item) => item.text),
     })}\n`;
 }

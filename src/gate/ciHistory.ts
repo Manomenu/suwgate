@@ -43,7 +43,7 @@ interface Artifact {
     runUrl: string;
 }
 
-const gh: Gh = (root, args) =>
+export const gh: Gh = (root, args) =>
     new Promise((resolve) => {
         execFile("gh", [...args], { cwd: root, timeout: GH_TIMEOUT_MS, maxBuffer: GH_BUFFER_BYTES }, (error, stdout, stderr) => {
             const missing = error !== null && (error as NodeJS.ErrnoException).code === "ENOENT";
@@ -138,7 +138,7 @@ async function listUnread(root: string, since: number, seen: Readonly<Record<str
     return found.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id - b.id);
 }
 
-function firstLine(text: string): string {
+export function firstLine(text: string): string {
     return (
         text
             .split("\n")
