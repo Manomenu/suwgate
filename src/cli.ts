@@ -51,7 +51,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            (ALLOW_GATE_EDIT=1 lifts the gate part for one session); only files of its own project
                            (CLAUDE_PROJECT_DIR, else the git checkout it runs in), with the lists of its profiles
   suwgate hook guard-pr    Claude Code PreToolUse hook for Bash: refuses gh pr create and the commands of
-                           settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always
+                           settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
+                           only in a repository with suwgate.yml
   suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
   suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
@@ -219,6 +220,11 @@ async function runStep(argv: readonly string[]): Promise<number> {
 }
 
 const HANDED_OVER = "SUWGATE_OWN";
+const GUARDS_OF_ONE_TOOL_CALL = new Set(["guard-pr", "guard-edit"]);
+
+function judgesOneToolCall(argv: readonly string[]): boolean {
+    return argv.length === 2 && argv[0] === "hook" && GUARDS_OF_ONE_TOOL_CALL.has(argv[1] ?? "");
+}
 
 function ownVersionFirst(argv: readonly string[]): number | null {
     if (process.env[HANDED_OVER] === "1") return null;
@@ -226,7 +232,7 @@ function ownVersionFirst(argv: readonly string[]): number | null {
     if (root === null) return null;
     const own = findOwnInstall(root);
     if (own.cli === null) {
-        if (own.declaredIn === null) return null;
+        if (own.declaredIn === null || judgesOneToolCall(argv)) return null;
         console.error(
             `suwgate: this repository pins its own suwgate in ${path.join(path.relative(root, own.declaredIn), "package.json")}, and it is not installed: run pnpm install there. Its version, not the one on this machine, is the one CI runs.`,
         );

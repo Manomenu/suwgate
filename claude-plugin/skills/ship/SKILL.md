@@ -162,7 +162,7 @@ needs neither goes through without suwagent.
        findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
    change, what simplify removed, the review findings left unfixed (finding · guard, or "none"), and anything that
-   waits on the user. Do not merge: the user approves the pull request.
+   waits on the user. Do not merge here: a pull request with a PR proof is merged only after the user agrees with it.
 
 ## Stop and report instead of guessing
 

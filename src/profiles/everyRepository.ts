@@ -6,6 +6,34 @@ import { withChanged } from "./shell.ts";
 
 const SHELL_SCRIPT = /\.sh$|^\.githooks\/[^/]+$/;
 
+const GITLEAKS = "gitleaks --no-banner --redact --log-level warn";
+
+const COMMITTABLE_CHANGES = [
+    "if git rev-parse --verify -q HEAD >/dev/null; then",
+    "    { git diff -z --name-only HEAD; git ls-files -z --others --exclude-standard; }",
+    "else",
+    "    git ls-files -z --cached --others --exclude-standard",
+    "fi",
+].join("\n");
+
+const GITLEAKS_RUN = [
+    "set -euo pipefail",
+    `if git rev-parse --verify -q HEAD >/dev/null; then ${GITLEAKS.replace("gitleaks", "gitleaks git .")}; fi`,
+    'root="$PWD"',
+    'work="$(mktemp -d)"',
+    "trap 'rm -rf \"$work\"' EXIT",
+    "config=()",
+    '[ -f .gitleaks.toml ] && config=(--config "$root/.gitleaks.toml")',
+    `{
+${COMMITTABLE_CHANGES}
+} | while IFS= read -r -d '' file; do`,
+    '    [ -f "$file" ] || continue',
+    '    mkdir -p "$work/$(dirname "$file")"',
+    '    cp -- "$file" "$work/$file"',
+    "done",
+    `cd "$work" && ${GITLEAKS.replace("gitleaks", "gitleaks dir .")} --max-target-megabytes 1 -i "$root" "\${config[@]}"`,
+].join("\n");
+
 export const everyRepositorySteps: readonly Step[] = [
     {
         id: "compose",
@@ -26,12 +54,9 @@ export const everyRepositorySteps: readonly Step[] = [
     },
     {
         id: "gitleaks",
-        title: "secrets in git and in the working tree (gitleaks)",
+        title: "secrets in git history and in the changes git could commit, never in files git ignores (gitleaks)",
         needs: ["gitleaks"],
-        run: [
-            "if git rev-parse --verify -q HEAD >/dev/null; then gitleaks git . --no-banner --redact --log-level warn; fi",
-            "gitleaks dir . --no-banner --redact --log-level warn --max-target-megabytes 1",
-        ].join(" && "),
+        run: GITLEAKS_RUN,
         limitSeconds: 300,
     },
 ];

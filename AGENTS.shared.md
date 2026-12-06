@@ -44,7 +44,8 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
 - The main branch is `master`, never `main`.
 - Work on a feature branch, never on `master`. Agents do not rewrite or discard history: no amend, reset, rebase, stash,
   force-push or deleting an unmerged branch.
-- An agent may merge a pull request whose CI is green, and release. Only CI publishes: nobody logs in to a registry.
+- An agent merges a pull request on a green CI, and one with a PR proof only after the owner agreed with that proof; the owner
+  never has to click the merge. An agent may release. Only CI publishes: nobody logs in to a registry.
 - A branch merged into `master` is deleted right after the merge: local, remote and its worktree, with `git branch -d`, which
   refuses unmerged work. Needed again? Start a new one from `master`.
 - A change with a red gate is not committed: it stays in the working tree and the summary says why.

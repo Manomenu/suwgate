@@ -98,6 +98,10 @@ and suwageval -70.
   ports); a linked git worktree gets its own e2e and test databases and its own e2e port pair, from a hash of the repository's
   git directory and the worktree's directory name, so worktrees with the same name in two repositories never share a port or a
   database, and one worktree gets the same ones on every run. A value already in the environment wins. The builds also stop leaving MSBuild workers behind.
+- `db prune` drops the test and e2e databases of this repository's linked worktrees that are gone: `checkout-env` records
+  each suffix it gives in the git directory, and prune keeps those of every worktree `git worktree list` still shows and
+  never touches another clone's, which shares the server. The e2e step runs it before it makes its own database, so
+  whoever removes a worktree leaves nothing behind for long, and nobody has to remember to drop them.
 
 - `api-types` regenerates the API contract and the web app's types, exactly as the `api-contract` step of `suwgate check` does to
   compare them, from one discovery shared with the step, so the two cannot disagree: the contract is `settings.contract` of

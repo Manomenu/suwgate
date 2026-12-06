@@ -479,7 +479,10 @@ exec node_modules/.bin/suwgate hook pre-push
   tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
 - `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no
-  ship record, and always refuses `--no-verify` on `git push` or `git commit`.
+  ship record, and always refuses `--no-verify` on `git push` or `git commit`. It judges the repository the command runs in, and
+  leaves one without `suwgate.yml` alone, so a session started in one repository can still open a pull request in another.
+- `hook guard-pr` and `hook guard-edit` judge one tool call each, so they run even where the repository's own suwgate is not
+  installed yet (a new worktree), with the version on hand; otherwise `pnpm install` itself would be refused.
 - The `hooks` guard checks that the lines it knows are there.
 
 ## The shared rules for agents

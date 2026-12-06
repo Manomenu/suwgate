@@ -1,9 +1,10 @@
 import { createInterface } from "node:readline/promises";
 
+import { checkoutDatabases, forgetCheckoutSuffixes, goneCheckoutSuffixes } from "./checkoutEnv.ts";
 import { Failure, UsageError, type Exec, type Io } from "./process.ts";
 import type { DevSettings } from "./settings.ts";
 
-export const DB_USAGE = `usage: suwgate dev db up | down | reset [--yes] | psql [psql args] | logs | status
+export const DB_USAGE = `usage: suwgate dev db up | down | reset [--yes] | psql [psql args] | logs | status | prune
 The local PostgreSQL for development and tests: the database service of the compose file (dev.compose), published on the
 loopback, its data in a named volume that survives down. Needs docker (on Fedora: podman behind the docker command).
 A repository whose database is not a compose service names its own commands in dev.database.up and dev.database.psql:
@@ -13,10 +14,15 @@ up and psql run them, the other commands are its own.
   reset    delete the containers and the volume with all the data, after asking (--yes does not ask)
   psql     psql in it as its owner in the app's database, e.g. suwgate dev db psql -d postgres -c "select 1"
   logs     follow its log
-  status   what runs`;
+  status   what runs
+  prune    drop the test and e2e databases of this repository's linked worktrees that are gone (suwgate dev checkout-env
+           names and records them); the e2e step runs it first, so a removed worktree leaves no databases behind`;
 
 export type DbCommand =
-    { kind: "up" | "down" | "logs" | "status" } | { kind: "reset"; yes: boolean } | { kind: "psql"; args: readonly string[] };
+    | { kind: "up" | "down" | "logs" | "status" }
+    | { kind: "prune" }
+    | { kind: "reset"; yes: boolean }
+    | { kind: "psql"; args: readonly string[] };
 
 export function parseDb(args: readonly string[]): DbCommand {
     const [command, ...rest] = args;
@@ -31,6 +37,7 @@ export function parseDb(args: readonly string[]): DbCommand {
         case "down":
         case "logs":
         case "status":
+        case "prune":
             if (rest.length > 0) throw new UsageError(`suwgate dev db ${command} takes no arguments`);
             return { kind: command };
         default:
@@ -51,7 +58,7 @@ export function databaseUrl(settings: DevSettings): string {
     return `postgresql://${user}:${password}@localhost:${settings.ports.database}/${name}`;
 }
 
-export function dbArgv(settings: DevSettings, command: DbCommand, interactive: boolean): string[] {
+export function dbArgv(settings: DevSettings, command: Exclude<DbCommand, { kind: "prune" }>, interactive: boolean): string[] {
     const base = composeBase(settings);
     const service = settings.compose.databaseService;
     switch (command.kind) {
@@ -100,7 +107,7 @@ function ownCommand(settings: DevSettings, command: DbCommand): string[] | null 
     const { up, psql } = settings.database;
     if (up === null && psql === null) return null;
     if (command.kind === "up" && up !== null) return ["bash", "-c", `{ ${up}\n} >&2`];
-    if (command.kind === "psql" && psql !== null) return ["bash", "-c", `${psql} "$@"`, "suwgate", ...command.args];
+    if (command.kind === "psql" && psql !== null) return psqlArgv(settings, command.args);
     const named = [up === null ? "" : `dev.database.up (${up})`, psql === null ? "" : `dev.database.psql (${psql})`].filter(Boolean);
     throw new Failure(
         `suwgate dev db ${command.kind}: this repository runs its database with its own commands, ${named.join(" and ")} in suwgate.yml, so ${command.kind} is the repository's own too: run it there`,
@@ -117,8 +124,50 @@ async function runOwn(argv: readonly string[], command: DbCommand, environment: 
     return status;
 }
 
+function psqlArgv(settings: DevSettings, args: readonly string[]): string[] {
+    const own = settings.database.psql;
+    if (own !== null) return ["bash", "-c", `${own} "$@"`, "suwgate", ...args];
+    return dbArgv(settings, { kind: "psql", args }, false);
+}
+
+export function orphanDatabases(databases: readonly string[], name: string, gone: readonly string[]): string[] {
+    const orphans = new Set(gone.flatMap((suffix) => Object.values(checkoutDatabases(name, suffix))));
+    return databases.filter((database) => orphans.has(database));
+}
+
+export async function pruneDatabases(settings: DevSettings, exec: Exec, io: Io, gone: readonly string[]): Promise<number> {
+    const listed = await exec(psqlArgv(settings, ["-At", "-d", "postgres", "-c", "SELECT datname FROM pg_database"]), {
+        cwd: settings.root,
+        capture: true,
+    });
+    if (listed.status !== 0)
+        throw new Failure("suwgate dev db prune: psql could not list the databases: is the database up (suwgate dev db up)?");
+    const orphans = orphanDatabases(
+        listed.stdout.split("\n").map((line) => line.trim()),
+        settings.database.name,
+        gone,
+    );
+    for (const database of orphans) {
+        const { status } = await exec(
+            psqlArgv(settings, ["-q", "-d", "postgres", "-c", `DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`]),
+            {
+                cwd: settings.root,
+            },
+        );
+        if (status !== 0) throw new Failure(`suwgate dev db prune: psql could not drop ${database}`);
+        io.out(`dropped ${database}: its worktree is gone`);
+    }
+    return 0;
+}
+
 export async function runDb(command: DbCommand, environment: DbEnvironment): Promise<number> {
     const { settings, exec, io } = environment;
+    if (command.kind === "prune") {
+        const gone = goneCheckoutSuffixes(settings.root);
+        const status = await pruneDatabases(settings, exec, io, gone);
+        forgetCheckoutSuffixes(settings.root, gone);
+        return status;
+    }
     const own = ownCommand(settings, command);
     if (own !== null) return runOwn(own, command, environment);
     if (command.kind === "reset" && !command.yes) {
