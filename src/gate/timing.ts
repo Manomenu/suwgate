@@ -212,7 +212,6 @@ const within = (inner: { start: number; end: number }, outer: { start: number; e
 function parentOf(span: Span, spans: readonly Span[]): Span | null {
     const holders = spans.filter(
         (other) =>
-            other !== span &&
             other.inner !== null &&
             within(span, other) &&
             length(other) > length(span) &&
