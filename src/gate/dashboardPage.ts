@@ -378,7 +378,7 @@ function timingPart(data: DashboardData): string {
         row("Between turns", [plural(waiting.turn.times, "time"), duration(waiting.turn.totalMs)]),
     ];
     const notMeasured = unmeasured.map(([step, count]) => row(escapeHtml(step), [plural(count, "time")]));
-    const top = work.find((item) => item.path.length === 1 && item.path[0] !== undefined);
+    const top = work.find((item) => item.path.length === 1);
     const conclusion =
         top === undefined
             ? `${duration(workMs)} of work`

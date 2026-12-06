@@ -219,7 +219,6 @@ interface TimingRow {
 }
 
 export interface TimingSummary {
-    days: number;
     work: TimingRow[];
     workMs: number;
     waiting: { permission: { times: number; totalMs: number }; turn: { times: number; totalMs: number } };
@@ -304,5 +303,5 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
     const background: Record<string, number> = {};
     for (const event of recent)
         if (event.step !== undefined && event.background === true) background[event.step] = (background[event.step] ?? 0) + 1;
-    return { days, work, workMs, waiting, background };
+    return { work, workMs, waiting, background };
 }
