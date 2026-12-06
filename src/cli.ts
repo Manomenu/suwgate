@@ -14,7 +14,7 @@ import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
 import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
-import { appendCapped, branchOf, inCommonDir, type RunMode, type RunSource } from "./gate/history.ts";
+import { branchOf, inCommonDir, type RunMode, type RunSource } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson, GARDEN_FILE, liveSources } from "./gate/dashboardFile.ts";
 import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
@@ -401,7 +401,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "timing") {
         const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
-        recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date(), appendCapped);
+        recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date());
         return 0;
     }
     if (command === "check" && hook === undefined) {

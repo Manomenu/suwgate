@@ -1,5 +1,7 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
+import { appendCapped } from "./history.ts";
+
 export const TIMING_FILE = "suwgate-timing.jsonl";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,7 +45,7 @@ function text(value: unknown): string | undefined {
     return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-function lastLines(file: string): string[] {
+function tail(file: string): string {
     let fd: number | null = null;
     try {
         const size = statSync(file).size;
@@ -51,16 +53,16 @@ function lastLines(file: string): string[] {
         const buffer = Buffer.alloc(length);
         fd = openSync(file, "r");
         readSync(fd, buffer, 0, length, size - length);
-        return buffer.toString("utf8").split("\n");
+        return buffer.toString("utf8");
     } catch {
-        return [];
+        return "";
     } finally {
         if (fd !== null) closeSync(fd);
     }
 }
 
 function permissionPending(file: string, session: string, agent: string | undefined): boolean {
-    const mine = parseTiming(lastLines(file).join("\n")).filter((event) => event.session === session && event.agent === agent);
+    const mine = parseTiming(tail(file)).filter((event) => event.session === session && event.agent === agent);
     return mine.at(-1)?.event === "PermissionRequest";
 }
 
@@ -91,11 +93,11 @@ export function timingEvent(input: string, now: Date, file: string): TimingEvent
     return permissionPending(file, session, agent) ? { ...base, tool, durationMs } : null;
 }
 
-export function recordTiming(input: string, file: string | null, now: Date, append: (file: string, line: string) => void): void {
+export function recordTiming(input: string, file: string | null, now: Date): void {
     try {
         if (file === null) return;
         const event = timingEvent(input, now, file);
-        if (event !== null) append(file, JSON.stringify(event));
+        if (event !== null) appendCapped(file, JSON.stringify(event));
     } catch {
         return;
     }

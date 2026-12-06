@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -56,7 +56,7 @@ describe("recording", () => {
             hook({ hook_event_name: "Stop" }),
             "not json",
         ];
-        for (const input of inputs) recordTiming(input, file, now, (target, line) => appendFileSync(target, `${line}\n`));
+        for (const input of inputs) recordTiming(input, file, now);
 
         const written = parseTiming(readFileSync(file, "utf8"));
         rmSync(folder, { recursive: true, force: true });
