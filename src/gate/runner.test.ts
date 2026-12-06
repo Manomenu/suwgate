@@ -28,6 +28,12 @@ describe("the runner", () => {
         ]);
     });
 
+    it("runs every step at the lowest CPU priority, so the gates of several checkouts give way to what the owner is doing", async () => {
+        const [result] = await runSteps([shell("niced", "nice")], process.env, null);
+
+        expect(result?.log.trim()).toBe("19");
+    });
+
     it("starts a step only after the steps it waits for, and does not run it when one of them failed", async () => {
         const results = await runSteps(
             [

@@ -5,6 +5,7 @@ import type { GuardTally } from "./guardsStep.ts";
 import type { Outcome, PlannedStep } from "./plan.ts";
 
 const KILL_GRACE_MS = 10_000;
+const LOWEST_PRIORITY = ["-n", "19"];
 
 type Status = "pass" | "fail" | "skip";
 
@@ -45,7 +46,7 @@ function runCommand(
 ): Promise<Outcome> {
     return new Promise((resolve) => {
         const chunks: Buffer[] = [];
-        const child = spawn("bash", ["-c", command.line, "suwgate", ...(command.args ?? [])], {
+        const child = spawn("nice", [...LOWEST_PRIORITY, "bash", "-c", command.line, "suwgate", ...(command.args ?? [])], {
             cwd: command.cwd,
             env,
             detached: true,
@@ -61,7 +62,7 @@ function runCommand(
         }, limitSeconds * 1000);
         child.on("error", (error) => {
             clearTimeout(timer);
-            resolve({ passed: false, log: `could not start bash: ${error.message}` });
+            resolve({ passed: false, log: `could not start the step: ${error.message}` });
         });
         child.on("close", (code) => {
             clearTimeout(timer);

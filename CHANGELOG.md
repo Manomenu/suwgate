@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.27.0
+
+### Minor Changes
+
+- Every step of the gate now runs at the lowest CPU priority (`nice -n 19`). When several checkouts run their gates at once, the builds, linters and tests of all of them together give way to whatever the owner is doing, so the laptop stays responsive; on an idle machine they run as fast as before. Nothing to change in a repository.
+
 ## 0.26.0
 
 ### Minor Changes
