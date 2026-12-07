@@ -328,18 +328,25 @@ describe("the suwgate plugin", () => {
             JSON.stringify({ session_id: "s", cwd, hook_event_name: "Stop", tool_input: { cwd: "/" } });
         const spaced = (cwd: string): string => JSON.stringify({ session_id: "s", cwd }, null, 1);
 
-        for (const event of Object.keys(hooks.hooks)) {
-            for (const input of [compact(path.join(first, "sub")), compact(second), compact(parent), "", "{}"])
-                expect(run(event, first, input), `${event} local`).toBe(`${first}|${first}|${input}\n`);
+        const large = JSON.stringify({ session_id: "s", tool_response: "x".repeat(200_000) });
+        const malformed = [`{"cwd":null}`, `{"cwd":"relative"}`, `{"cwd":"C:\\\\Users"}`, large];
 
-            expect(run(event, parent, compact(path.join(first, "sub"))), `${event} cloud`).toBe(
-                `${first}|${first}|${compact(path.join(first, "sub"))}\n`,
-            );
-            expect(run(event, parent, spaced(second)), `${event} cloud`).toBe(`${second}|${second}|${spaced(second)}\n`);
-            expect(run(event, parent, compact(path.join(inner, "sub"))), `${event} nearest`).toContain(`${inner}|${inner}|`);
-            for (const input of [compact(parent), compact(tmpdir()), "", "{}"]) expect(run(event, parent, input), `${event} none`).toBe("");
+        try {
+            for (const event of Object.keys(hooks.hooks)) {
+                for (const input of [compact(path.join(first, "sub")), compact(second), compact(parent), "", "{}"])
+                    expect(run(event, first, input), `${event} local`).toBe(`${first}|${first}|${input}\n`);
+
+                expect(run(event, parent, compact(path.join(first, "sub"))), `${event} cloud`).toBe(
+                    `${first}|${first}|${compact(path.join(first, "sub"))}\n`,
+                );
+                expect(run(event, parent, spaced(second)), `${event} cloud`).toBe(`${second}|${second}|${spaced(second)}\n`);
+                expect(run(event, parent, compact(path.join(inner, "sub"))), `${event} nearest`).toContain(`${inner}|${inner}|`);
+                for (const input of [compact(parent), compact(tmpdir()), "", "{}", ...malformed])
+                    expect(run(event, parent, input), `${event} none`).toBe("");
+            }
+        } finally {
+            rmSync(parent, { recursive: true, force: true });
         }
-        rmSync(parent, { recursive: true, force: true });
     });
 
     it("records timing with every other hook, in the background, and records nothing where there is no suwgate", () => {
