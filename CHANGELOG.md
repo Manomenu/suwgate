@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
-## 0.27.1
+## 0.28.1
 
 ### Patch Changes
 
 - The plugin's hooks also work where Claude Code's project folder holds no `suwgate.yml`, such as a cloud session with several repositories cloned under it: they then take the `cwd` Claude Code hands every hook and use the nearest folder up from it that has a `suwgate.yml`, and still do nothing when there is none. Where the project folder has a `suwgate.yml`, as on a laptop, they behave exactly as before. Nothing for a repository to change.
+
+## 0.28.0
+
+### Minor Changes
+
+- 3aa6648: The dashboard is rebuilt around one goal: deciding how to make shipping faster. It opens with what needs the owner (a wall check that does not hold, an unwired hook, a live branch red for a day, a stopper that breaks on 3 branches in 7 days, a slow quick gate, a flaky test, a cleaning due after 50 pull requests merged into master since the last one), each with what to do, then answers six questions: the time of a pull request with its trend and the versions of suwgate, where the time goes, the rounds of ship and their reasons, what agents wait for permission on, the slowest step by runs at once, and the flaky tests. A median or a point of fewer than 5 samples is left empty. Breaking: `--serve` and `--port` are gone (they exit 2), the default period is 90 days, and `--json` has schemaVersion 2 with new fields (the parts wall, runs, stopped, branches, steps, guards, exceptions, hooks, criteria, plugin, garden, timing and about are removed). Every run now records its commit, whether the tree was clean and the version of suwgate; a ship run records why its round runs (`suwgate ship --reason review` after review fixes); the timing hook records the first two words of the command a permission prompt asked for.
 
 ## 0.27.0
 

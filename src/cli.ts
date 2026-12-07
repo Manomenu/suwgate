@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -14,30 +13,28 @@ import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
 import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
-import { branchOf, inCommonDir, type RunMode, type RunSource } from "./gate/history.ts";
+import { branchOf, inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipReason } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
-import { dashboard, dashboardAsJson, GARDEN_FILE, liveSources } from "./gate/dashboardFile.ts";
+import { dashboard, dashboardAsJson, GARDEN_FILE, mergedPulls } from "./gate/dashboardFile.ts";
 import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
-import { startDashboardServer } from "./gate/dashboardServer.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
-import { criterionIds } from "./profiles/criteriaRan.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
 import { discoverApiIn, dotnetGuards, failedTests, holdoutStep, stepsFor, verdict } from "./profiles/index.ts";
 import { readTimes, reportLocation } from "./profiles/reports.ts";
 import { doctor, type DoctorVerdict } from "./session/doctor.ts";
 import { lastGarden, parseFound, recordGarden } from "./session/gardenRecord.ts";
-import { findSuwagent, type PluginFiles } from "./session/suwagentInfo.ts";
 import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
 import { prePush } from "./session/prePush.ts";
 import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
+import { parseShipReason, shipReason } from "./gate/shipReason.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -63,7 +60,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
-                           push of it through)
+                           push of it through); the run records why this round runs (first, main, ci or change, worked out
+                           from the branch); --reason review says it follows the fixes of a review
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
@@ -75,22 +73,21 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate context          a short plain-text map for an agent (at most 1,800 characters): how work reaches a pull request here,
                            the version, profiles, unwired hooks and the last run on this branch, where to look; local data only, no
                            network, no gate run; empty output without a valid suwgate.yml; the plugin's SessionStart hook prints it
-  suwgate dashboard        one self-contained, read-only HTML page with the whole method of this repository: what needs the owner,
-                           the wall (as suwgate doctor reads it), runs, what broke and on which branch, what the repository has,
-                           which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
-                           suwgate-dashboard.html in the git common directory (--out <path> elsewhere), the path is printed;
-                           --days <n> the period (30 by default, 90 at most); never runs the gate and never records a run; exit 2 on a
-                           bad suwgate.yml; the runs are this machine's and CI's: each call asks GitHub (gh) only for the gate-history
-                           artifacts newer than the last one it read, keeps them 90 days in the git common directory and says in the
-                           page's first line up to when CI was read, or why it was not; --no-ci reads this machine only
+  suwgate dashboard        one self-contained, read-only HTML page that shows where shipping loses time and what to change:
+                           what needs the owner (a wall check that does not hold, an unwired hook, a live branch red for a day,
+                           a stopper that breaks on 3 branches in 7 days, a slow quick gate, a flaky test, a cleaning due), then the
+                           time of a pull request with its trend and the versions of suwgate, where the time goes, the rounds of ship
+                           and their reasons, what agents wait for your permission on, the slowest step by runs at once, and the
+                           flaky tests; a point or a median of fewer than 5 samples is left empty; written to suwgate-dashboard.html
+                           in the git common directory (--out <path> elsewhere), the path is printed; --days <n> the period (90 by
+                           default and at most); never runs the gate and never records a run; exit 2 on a bad suwgate.yml; asks
+                           GitHub (gh) for the merged pull requests and only for the gate-history artifacts newer than the last one
+                           it read, kept 90 days in the git common directory; the header says what was read and why not;
+                           --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
-                           the data of the page as one JSON object on stdout (schemaVersion, attention, ci, wall, runs, stopped,
-                           branches, steps, guards, exceptions, hooks, quietGuards, criteria, plugin, garden, timing, about), no file
-  suwgate dashboard --serve [--port <n>]
-                           the same page live, at http://127.0.0.1:<port>/ (4780, else the next free port), for a browser tab kept
-                           open beside the work: it follows new runs, cleaning traces and changes of suwgate.yml within seconds and
-                           keeps the opened parts open; answers only this machine, asks GitHub for the wall and for new runs of CI at
-                           most every 5 minutes, writes only the runs of CI it read; runs until interrupted, so start it in the background  suwgate garden-ran <kind>=<count> ...
+                           the data of the page as one JSON object on stdout (schemaVersion, repository, days, generated, sources,
+                           attention, pullTimes, work, rounds, asked, parallel, flaky), no file
+  suwgate garden-ran <kind>=<count> ...
                            records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
                            git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
@@ -105,15 +102,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
 Every step has a ceiling (SUWGATE_STEP_LIMIT seconds overrides them all). A step whose tool is missing is SKIP,
 and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage or suwgate.yml problem.`;
 
-const DEFAULT_PORT = 4780;
-const PORT_FALLBACKS = 20;
-
 const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests };
-
-function version(): string {
-    const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
-    return manifest.version;
-}
 
 function editHookProject(root: string): EditHookProject {
     const loaded = loadConfig(root, catalog);
@@ -172,23 +161,6 @@ async function runDoctor(root: string): Promise<DoctorVerdict> {
         },
     });
 }
-
-const pluginFiles: PluginFiles = {
-    read: (file) => {
-        try {
-            return readFileSync(file, "utf8");
-        } catch {
-            return null;
-        }
-    },
-    list: (folder) => {
-        try {
-            return readdirSync(folder);
-        } catch {
-            return [];
-        }
-    },
-};
 
 async function runStep(argv: readonly string[]): Promise<number> {
     const separator = argv.indexOf("--");
@@ -268,6 +240,7 @@ async function main(argv: readonly string[]): Promise<number> {
             out: { type: "string" },
             serve: { type: "boolean" },
             port: { type: "string" },
+            reason: { type: "string" },
         },
     });
     const [command, hook, ...rest] = positionals;
@@ -276,14 +249,14 @@ async function main(argv: readonly string[]): Promise<number> {
         return 0;
     }
     if (values.version === true) {
-        console.log(version());
+        console.log(suwgateVersion());
         return 0;
     }
     const runCheck = (
         cwd: string,
         quick: boolean,
         verbose: boolean,
-        label: { mode?: RunMode; source?: RunSource; without?: readonly string[] } = {},
+        label: { mode?: RunMode; source?: RunSource; reason?: ShipReason; without?: readonly string[] } = {},
     ) => check({ cwd, quick, verbose, env: process.env, catalog, ...label });
     if (command === "doctor" && hook === undefined) {
         const verdict = await runDoctor(repositoryRoot(process.cwd()) ?? process.cwd());
@@ -292,87 +265,48 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "context" && hook === undefined) {
         const text = readContext(
-            {
-                cwd: process.cwd(),
-                days: 30,
-                out: undefined,
-                now: () => new Date(),
-                catalog,
-                extraFiles: [],
-                wall: () => Promise.resolve([]),
-                ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
-                criterionIds,
-                plugin: () => null,
-                garden: () => null,
-            },
-            version(),
+            { cwd: process.cwd(), now: () => new Date(), catalog, garden: lastGarden },
+            suwgateVersion(),
             process.argv[1] ?? "",
         );
         if (text !== "") console.log(text.trimEnd());
         return 0;
     }
     if (command === "dashboard" && hook === undefined) {
-        const days = values.days === undefined ? 30 : Number(values.days);
+        if (values.serve === true || values.port !== undefined) {
+            console.error(
+                "suwgate dashboard: the page is a file now, with no live mode: run suwgate dashboard, which writes it and prints its path, and open that file",
+            );
+            return 2;
+        }
+        const days = values.days === undefined ? RETENTION_DAYS : Number(values.days);
         if (!Number.isInteger(days) || days < 1 || days > RETENTION_DAYS) {
             console.error(
                 `suwgate dashboard: --days takes a whole number of days from 1 to ${RETENTION_DAYS}, not '${values.days}': pass e.g. --days 30`,
             );
             return 2;
         }
-        const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
-        if (!Number.isInteger(port) || port < 0 || port > 65_535 || (values.port !== undefined && values.serve !== true)) {
-            console.error(
-                `suwgate dashboard: --port takes a port number and only with --serve, not '${values.port}': pass e.g. --serve --port ${DEFAULT_PORT}`,
-            );
+        if (values.json === true && values.out !== undefined) {
+            console.error("suwgate dashboard: --json prints the data and writes no file, so it takes no --out");
             return 2;
         }
-        if (values.json === true && (values.serve === true || values.out !== undefined)) {
-            console.error("suwgate dashboard: --json prints the data and writes no file, so it takes neither --serve nor --out");
-            return 2;
-        }
-        if (values.serve === true && values.out !== undefined) {
-            console.error("suwgate dashboard: --serve writes no file, so --out has no meaning with it");
-            return 2;
-        }
-        const configDir = process.env["CLAUDE_CONFIG_DIR"] ?? path.join(homedir(), ".claude");
+        const offline = values["no-ci"] === true;
         const request = {
             cwd: process.cwd(),
             days,
             out: values.out,
             now: () => new Date(),
             catalog,
-            extraFiles: [path.join(configDir, "plugins", "installed_plugins.json")],
             wall: async (root: string) => (await runDoctor(root)).checks,
             ci: (root: string, now: Date): Promise<CiView> =>
-                values["no-ci"] === true ? Promise.resolve({ state: "off", syncedTo: null, reason: "" }) : syncCi(root, now),
-            criterionIds,
-            plugin: (root: string) => findSuwagent(configDir, root, pluginFiles),
+                offline ? Promise.resolve({ state: "off", syncedTo: null, reason: "" }) : syncCi(root, now),
+            pulls: (root: string, since: Date) =>
+                offline ? Promise.resolve({ state: "off" as const, reason: "", pulls: [] }) : mergedPulls(root, since),
             garden: lastGarden,
         };
-        if (values.serve !== true) {
-            const result = await (values.json === true ? dashboardAsJson : dashboard)(request);
-            (result.exitCode === 0 ? console.log : console.error)(result.text);
-            return result.exitCode;
-        }
-        const sources = liveSources(request);
-        if ("exitCode" in sources) {
-            console.error(sources.text);
-            return sources.exitCode;
-        }
-        let server;
-        try {
-            server = await startDashboardServer({ port, fallbacks: PORT_FALLBACKS, ...sources });
-        } catch (error) {
-            console.error(error instanceof Error ? error.message : String(error));
-            return 1;
-        }
-        console.log(`http://127.0.0.1:${server.port}/`);
-        await new Promise<void>((resolve) => {
-            process.once("SIGINT", resolve);
-            process.once("SIGTERM", resolve);
-        });
-        await server.close();
-        return 0;
+        const result = await (values.json === true ? dashboardAsJson : dashboard)(request);
+        (result.exitCode === 0 ? console.log : console.error)(result.text);
+        return result.exitCode;
     }
     if (command === "garden-ran") {
         const parsed = parseFound(positionals.slice(1));
@@ -419,7 +353,7 @@ async function main(argv: readonly string[]): Promise<number> {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
         const result = writeSharedRules(root);
         console.log(
-            result === "written" ? `wrote ${SHARED_RULES} of suwgate ${version()}: commit it` : `${SHARED_RULES} is already current`,
+            result === "written" ? `wrote ${SHARED_RULES} of suwgate ${suwgateVersion()}: commit it` : `${SHARED_RULES} is already current`,
         );
         return 0;
     }
@@ -431,9 +365,15 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "ship" && hook === undefined) {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
+        const asked = parseShipReason(values.reason);
+        if (typeof asked === "object") {
+            console.error(asked.problem);
+            return 2;
+        }
+        const reason = shipReason(root, asked, allRuns(root));
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
-            gate: () => runCheck(root, false, false, { mode: "ship", without: LEFT_TO_CI }),
+            gate: () => runCheck(root, false, false, { mode: "ship", reason, without: LEFT_TO_CI }),
             e2e: (files) =>
                 step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, recordedAs: "ship", env: process.env, catalog }),
         });

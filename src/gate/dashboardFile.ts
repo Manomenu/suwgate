@@ -1,19 +1,26 @@
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { allRuns, CI_HISTORY_FILE, syncedTo, type CiView } from "./ciHistory.ts";
-import { CONFIG_FILE, loadConfig, type Catalog, type Config } from "./config.ts";
-import { collectDashboard, type DashboardData, type GardenView, type PluginView, type WallCheck } from "./dashboard.ts";
+import { allRuns, firstLine, gh, type CiView, type Gh } from "./ciHistory.ts";
+import { loadConfig, type Catalog } from "./config.ts";
+import {
+    collectDashboard,
+    hookRows,
+    type DashboardData,
+    type GardenView,
+    type MergedPull,
+    type PullsView,
+    type WallCheck,
+} from "./dashboard.ts";
 import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
-import { HISTORY_FILE, inCommonDir, readRuns } from "./history.ts";
-import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
+import { inCommonDir } from "./history.ts";
+import { git, repositoryRoot } from "./repository.ts";
 import { readTiming, summarizeTiming, TIMING_FILE } from "./timing.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
-const SPECS_FOLDER = "docs/visual/spec";
-const WALL_TTL_MS = 5 * 60 * 1000;
+const MAIN_BRANCH = "master";
+const PULL_LIMIT = "1000";
 
 export const GARDEN_FILE = "suwgate-garden.jsonl";
 
@@ -23,25 +30,13 @@ export interface DashboardRequest {
     out: string | undefined;
     now: () => Date;
     catalog: Catalog;
-    extraFiles: readonly string[];
     wall: (root: string) => Promise<readonly WallCheck[]>;
     ci: (root: string, now: Date) => Promise<CiView>;
-    criterionIds: (spec: string) => string[];
-    plugin: (root: string) => PluginView | null;
+    pulls: (root: string, since: Date) => Promise<PullsView>;
     garden: (file: string | null) => GardenView | null;
 }
 
-interface Wall {
-    checks: readonly WallCheck[];
-    checkedAt: Date;
-}
-
-type Prepared = { root: string; config: Config } | { exitCode: 2; text: string };
-
-export interface LiveSources {
-    page: () => Promise<string>;
-    fingerprint: () => string;
-}
+type Prepared = { root: string } | { exitCode: 2; text: string };
 
 function repositoryName(root: string): string {
     const remote = git(root, ["remote", "get-url", "origin"])?.trim() ?? "";
@@ -69,154 +64,101 @@ function prepare(request: DashboardRequest): Prepared {
             text: ["suwgate dashboard: suwgate.yml is not valid:", ...loaded.problems.map((line) => `  ${line}`)].join("\n"),
         };
     }
-    return { root, config: loaded.config };
+    return { root };
 }
 
-function collect(request: DashboardRequest, root: string, config: Config, wall: Wall, ci: CiView, live: boolean): DashboardData {
+export function changesSinceCleaning(root: string, garden: GardenView | null): number {
+    const main =
+        git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${MAIN_BRANCH}`]) === null
+            ? MAIN_BRANCH
+            : `origin/${MAIN_BRANCH}`;
+    const since = garden === null ? [] : [`--since=${garden.at}`];
+    const counted = Number(git(root, ["rev-list", "--count", "--first-parent", ...since, main])?.trim());
+    return Number.isInteger(counted) ? counted : 0;
+}
+
+export function liveBranches(root: string): Set<string> {
+    const listed =
+        git(root, ["for-each-ref", "--no-merged", MAIN_BRANCH, "--format=%(refname)", "refs/heads", "refs/remotes/origin"]) ?? "";
+    return new Set(
+        listed
+            .split("\n")
+            .map((ref) =>
+                ref
+                    .trim()
+                    .replace(/^refs\/heads\//, "")
+                    .replace(/^refs\/remotes\/origin\//, ""),
+            )
+            .filter((branch) => branch !== "" && branch !== "HEAD" && branch !== MAIN_BRANCH),
+    );
+}
+
+function pullOf(value: unknown): MergedPull | null {
+    if (typeof value !== "object" || value === null) return null;
+    const item = value as Record<string, unknown>;
+    const { number, headRefName, createdAt, mergedAt } = item;
+    if (typeof number !== "number" || typeof headRefName !== "string" || typeof createdAt !== "string" || typeof mergedAt !== "string")
+        return null;
+    return { number, branch: headRefName, createdAt, mergedAt };
+}
+
+export async function mergedPulls(root: string, since: Date, run: Gh = gh): Promise<PullsView> {
+    const result = await run(root, [
+        "pr",
+        "list",
+        "--state",
+        "merged",
+        "--search",
+        `merged:>=${since.toISOString().slice(0, 10)}`,
+        "--json",
+        "number,headRefName,createdAt,mergedAt",
+        "--limit",
+        PULL_LIMIT,
+    ]);
+    if (!result.ok) return { state: "unavailable", reason: firstLine(result.stderr), pulls: [] };
+    try {
+        const parsed: unknown = JSON.parse(result.stdout);
+        const pulls = Array.isArray(parsed) ? parsed.flatMap((item) => pullOf(item) ?? []) : [];
+        return { state: "read", reason: "", pulls };
+    } catch {
+        return { state: "unavailable", reason: "gh answered something that is not a list of pull requests", pulls: [] };
+    }
+}
+
+async function collect(request: DashboardRequest, root: string): Promise<DashboardData> {
+    const now = request.now();
+    const ci = await request.ci(root, now);
+    const runs = allRuns(root);
+    const garden = request.garden(inCommonDir(root, GARDEN_FILE));
+    const pulls = await request.pulls(root, new Date(Math.min(now.getTime(), ...runs.map((run) => Date.parse(run.at)))));
     return collectDashboard({
         name: repositoryName(root),
         days: request.days,
-        now: request.now(),
-        runs: ci.state === "off" ? readRuns(root) : allRuns(root),
+        now,
+        runs,
         ci,
-        config,
-        catalog: request.catalog,
-        wall: wall.checks,
-        wallCheckedAt: wall.checkedAt,
-        live,
-        files: repositoryFiles(root),
-        read: (file) => readOptional(root, file),
-        hooksPath: git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "",
-        criterionIds: request.criterionIds,
-        plugin: request.plugin(root),
-        garden: request.garden(inCommonDir(root, GARDEN_FILE)),
-        timing: summarizeTiming(readTiming(inCommonDir(root, TIMING_FILE)), request.days, request.now()),
+        pulls,
+        liveBranches: liveBranches(root),
+        wall: await request.wall(root),
+        hooks: hookRows((file) => readOptional(root, file), git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? ""),
+        garden,
+        mainChanges: changesSinceCleaning(root, garden),
+        timing: summarizeTiming(readTiming(inCommonDir(root, TIMING_FILE)), request.days, now),
     });
 }
 
 export async function dashboardAsJson(request: DashboardRequest): Promise<{ exitCode: 0 | 2; text: string }> {
     const prepared = prepare(request);
     if ("exitCode" in prepared) return prepared;
-    const wall = { checks: await request.wall(prepared.root), checkedAt: request.now() };
-    const ci = await request.ci(prepared.root, request.now());
-    return { exitCode: 0, text: JSON.stringify(dashboardJson(collect(request, prepared.root, prepared.config, wall, ci, false))) };
+    return { exitCode: 0, text: JSON.stringify(dashboardJson(await collect(request, prepared.root))) };
 }
 
 export async function dashboard(request: DashboardRequest): Promise<{ exitCode: 0 | 2; text: string }> {
     const prepared = prepare(request);
     if ("exitCode" in prepared) return prepared;
-    const { root, config } = prepared;
-    const wall = { checks: await request.wall(root), checkedAt: request.now() };
-    const html = renderDashboard(collect(request, root, config, wall, await request.ci(root, request.now()), false));
-    const target = request.out === undefined ? inCommonDir(root, DASHBOARD_FILE) : path.resolve(request.cwd, request.out);
+    const html = renderDashboard(await collect(request, prepared.root));
+    const target = request.out === undefined ? inCommonDir(prepared.root, DASHBOARD_FILE) : path.resolve(request.cwd, request.out);
     if (target === null) return { exitCode: 2, text: "suwgate dashboard: no place to write the page: pass --out <path>" };
     writeFileSync(target, html);
     return { exitCode: 0, text: target };
-}
-
-function cachedWall(read: () => Promise<readonly WallCheck[]>, now: () => Date) {
-    let current: Wall | null = null;
-    let pending: Promise<Wall> | null = null;
-    const expired = () => current === null || now().getTime() - current.checkedAt.getTime() >= WALL_TTL_MS;
-    return {
-        stamp: () => (expired() ? "due" : String(current?.checkedAt.getTime())),
-        get: async (): Promise<Wall> => {
-            if (current !== null && !expired()) return current;
-            pending ??= read()
-                .then((checks) => {
-                    current = { checks, checkedAt: now() };
-                    return current;
-                })
-                .finally(() => {
-                    pending = null;
-                });
-            return await pending;
-        },
-    };
-}
-
-function backgroundCi(read: () => Promise<CiView>, before: string | null, now: () => Date) {
-    let current: CiView = { state: "syncing", syncedTo: before, reason: "" };
-    let finishedAt = 0;
-    let pending = false;
-    return {
-        get: (): CiView => {
-            if (!pending && now().getTime() - finishedAt >= WALL_TTL_MS) {
-                pending = true;
-                read()
-                    .then((view) => {
-                        current = view;
-                    })
-                    .catch((error: unknown) => {
-                        current = {
-                            state: "unavailable",
-                            syncedTo: current.syncedTo,
-                            reason: error instanceof Error ? error.message : String(error),
-                        };
-                    })
-                    .finally(() => {
-                        finishedAt = now().getTime();
-                        pending = false;
-                    });
-            }
-            return current;
-        },
-    };
-}
-
-function fileStamp(file: string): string {
-    try {
-        const found = statSync(file);
-        return `${file}:${found.size}:${found.mtimeMs}`;
-    } catch {
-        return `${file}:-`;
-    }
-}
-
-function folderStamps(folder: string): string[] {
-    try {
-        return readdirSync(folder)
-            .toSorted()
-            .map((name) => fileStamp(path.join(folder, name)));
-    } catch {
-        return [];
-    }
-}
-
-export function liveSources(request: DashboardRequest): LiveSources | { exitCode: 2; text: string } {
-    const prepared = prepare(request);
-    if ("exitCode" in prepared) return prepared;
-    const { root } = prepared;
-    const wall = cachedWall(() => request.wall(root), request.now);
-    const ci = backgroundCi(() => request.ci(root, request.now()), syncedTo(root), request.now);
-    const watched = [
-        inCommonDir(root, HISTORY_FILE),
-        inCommonDir(root, CI_HISTORY_FILE),
-        inCommonDir(root, GARDEN_FILE),
-        inCommonDir(root, TIMING_FILE),
-        path.join(root, CONFIG_FILE),
-        path.join(root, ".claude", "settings.json"),
-        path.join(root, "criteria.json"),
-        ...request.extraFiles,
-    ];
-    return {
-        page: async () => {
-            const current = prepare(request);
-            if ("exitCode" in current) throw new Error(current.text);
-            return renderDashboard(collect(request, root, current.config, await wall.get(), ci.get(), true));
-        },
-        fingerprint: () =>
-            createHash("sha1")
-                .update(
-                    [
-                        ...watched.map((file) => (file === null ? "-" : fileStamp(file))),
-                        ...folderStamps(path.join(root, SPECS_FOLDER)),
-                        wall.stamp(),
-                        JSON.stringify(ci.get()),
-                        request.now().toISOString().slice(0, 10),
-                    ].join("\n"),
-                )
-                .digest("hex")
-                .slice(0, 16),
-    };
 }

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { parseTiming, recordTiming, stepOf, summarizeTiming, type TimingEvent, timingEvent } from "./timing.ts";
+import { askedOf, parseTiming, recordTiming, stepOf, summarizeTiming, type TimingEvent, timingEvent } from "./timing.ts";
 
 const START = Date.parse("2026-12-01T10:00:00Z");
 const MINUTE = 60_000;
@@ -105,6 +105,31 @@ describe("recording", () => {
     });
 });
 
+describe("what a permission prompt asked for", () => {
+    it("AC-dashboard-31: keeps the tool and the first two words of a shell command, and nothing more of it", () => {
+        expect(askedOf("Bash", "git push -u origin feature/secret-name")).toBe("git push");
+        expect(askedOf("Bash", "TOKEN=abc123 gh pr merge 12")).toBe("gh pr");
+        expect(askedOf("Bash", "  rm -rf /home/me")).toBe("rm");
+        expect(askedOf("Bash", "'quoted thing' x")).toBe("Bash");
+        expect(askedOf("Bash", '"$(cat secret)"')).toBe("Bash");
+        expect(askedOf("mcp__artifacts__delete_artifact", "anything")).toBe("mcp__artifacts__delete_artifact");
+    });
+
+    it("AC-dashboard-31: writes the asked words on the permission event of the hook", () => {
+        const folder = mkdtempSync(path.join(tmpdir(), "suwgate-asked-"));
+        const file = path.join(folder, TIMING_FILE);
+        const event = timingEvent(
+            hook({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push origin feature/x" } }),
+            new Date(START),
+            file,
+        );
+        rmSync(folder, { recursive: true, force: true });
+
+        expect(event).toMatchObject({ event: "PermissionRequest", tool: "Bash", asked: "git push" });
+        expect(JSON.stringify(event)).not.toContain("feature/x");
+    });
+});
+
 describe("summary", () => {
     const shipper = "a1";
     const events: TimingEvent[] = [
@@ -116,52 +141,30 @@ describe("summary", () => {
         { at: at(16), event: "PostToolUse", session: "s", agent: shipper, step: "pull request: open", durationMs: MINUTE },
         { at: at(30), event: "PostToolUse", session: "s", agent: shipper, step: "ci: wait", durationMs: 10 * MINUTE },
         { at: at(31), event: "PostToolUse", session: "s", agent: shipper, skill: "suwagent:pr-proof", durationMs: 10 },
+        { at: at(32), event: "SubagentStart", session: "s", agent: "a3", agentType: "suwagent:reviewer" },
+        { at: at(35), event: "SubagentStop", session: "s", agent: "a3", agentType: "suwagent:reviewer" },
         { at: at(40), event: "SubagentStop", session: "s", agent: shipper, agentType: "suwgate:shipper" },
         { at: at(41), event: "Stop", session: "s" },
         { at: at(180), event: "UserPromptSubmit", session: "s" },
         { at: at(181), event: "PostToolUse", session: "s", step: "merge", durationMs: 5000 },
     ];
 
-    it("nests the steps under the agent they ran in, gives it its own work, and keeps the waiting for a person out of the steps", () => {
+    it("counts the steps nested in the agent they ran in once, and keeps the waiting for a person out of the work", () => {
         const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
 
-        expect(summary.work.map((row) => [row.path.join(" > "), minutes(row.totalMs)])).toEqual([
-            ["suwgate:shipper", 31],
-            ["suwgate:shipper > ci: wait", 10],
-            ["suwgate:shipper > skill suwagent:pr-proof", 9],
-            ["suwgate:shipper > own work", 5],
-            ["suwgate:shipper > gate: suwgate ship", 4],
-            ["suwgate:shipper > suwgate:simplifier", 2],
-            ["suwgate:shipper > pull request: open", 1],
-            ["merge", 5000 / MINUTE],
-        ]);
-        expect(summary.waiting).toEqual({
-            permission: { times: 1, totalMs: 9 * MINUTE },
-            turn: { times: 1, totalMs: 139 * MINUTE },
-        });
+        expect(summary.permission).toEqual({ times: 1, totalMs: 9 * MINUTE });
         expect(summary.workMs).toBe(31 * MINUTE + 5000);
     });
 
-    it("keeps a step started in the background out of the work, counted as not measured, since its tool returned at once", () => {
+    it("keeps a step started in the background out of the work, since its tool returned at once", () => {
         const background: TimingEvent[] = [
             { at: at(1), event: "PostToolUse", session: "s", step: "ci: wait", durationMs: 300, background: true },
             { at: at(2), event: "PostToolUse", session: "s", step: "merge", durationMs: 2000 },
         ];
         const summary = summarizeTiming(background, 7, new Date(START + 60 * MINUTE));
 
-        expect(summary.work.map((row) => row.path.join(" > "))).toEqual(["merge"]);
-        expect(summary.background).toEqual({ "ci: wait": 1 });
-    });
-
-    it("counts a turn from the last stop before the person's prompt, so a stop the gate refused is not waiting", () => {
-        const turns: TimingEvent[] = [
-            { at: at(10), event: "Stop", session: "s" },
-            { at: at(29), event: "PostToolUse", session: "s", step: "git: commit", durationMs: 19 * MINUTE },
-            { at: at(30), event: "Stop", session: "s" },
-            { at: at(40), event: "UserPromptSubmit", session: "s" },
-        ];
-
-        expect(summarizeTiming(turns, 7, new Date(START + 60 * MINUTE)).waiting.turn).toEqual({ times: 1, totalMs: 10 * MINUTE });
+        expect(summary.workMs).toBe(2000);
+        expect(summary.kinds.map((row) => row.kind)).not.toContain("ci");
     });
 
     it("keeps a skill of the main session open past a stop the gate refused, until the last stop before the person's prompt", () => {
@@ -173,11 +176,7 @@ describe("summary", () => {
             { at: at(30), event: "UserPromptSubmit", session: "s" },
         ];
 
-        expect(summarizeTiming(refused, 7, new Date(START + 60 * MINUTE)).work.map((row) => [row.path.join(" > "), row.totalMs])).toEqual([
-            ["skill suwagent:pr-proof", 21 * MINUTE],
-            ["skill suwagent:pr-proof > own work", 11 * MINUTE],
-            ["skill suwagent:pr-proof > proof: record", 10 * MINUTE],
-        ]);
+        expect(summarizeTiming(refused, 7, new Date(START + 60 * MINUTE)).workMs).toBe(21 * MINUTE);
     });
 
     it("closes a skill of the main session at the person's prompt when the turn was interrupted without a stop", () => {
@@ -188,9 +187,7 @@ describe("summary", () => {
             { at: at(120), event: "UserPromptSubmit", session: "s" },
         ];
 
-        expect(
-            summarizeTiming(interrupted, 7, new Date(START + 180 * MINUTE)).work.map((row) => [row.path.join(" > "), row.totalMs]),
-        ).toEqual([["skill a:x", 2 * MINUTE]]);
+        expect(summarizeTiming(interrupted, 7, new Date(START + 180 * MINUTE)).workMs).toBe(2 * MINUTE);
     });
 
     it("counts parallel permission prompts answered together once in time, not once per prompt", () => {
@@ -200,12 +197,48 @@ describe("summary", () => {
             { at: at(5), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
         ];
 
-        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).waiting.permission).toEqual({ times: 2, totalMs: 5 * MINUTE });
+        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({ times: 2, totalMs: 5 * MINUTE });
+    });
+
+    it("AC-dashboard-40: sums each kind of work with its share and median, the agent's own work as the rest", () => {
+        const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
+
+        expect(summary.kinds.map((row) => [row.kind, minutes(row.totalMs), row.times])).toEqual([
+            ["own work", 13, 0],
+            ["ci", 10, 1],
+            ["gate", 4, 1],
+            ["review", 3, 1],
+            ["pull request and proof", 1 + 5000 / MINUTE, 2],
+        ]);
+        expect(summary.kinds.find((row) => row.kind === "gate")?.medianMs).toBe(4 * MINUTE);
+    });
+
+    it("AC-dashboard-42: gives each kind of permission prompt its count, total and longest wait, and an old record without its command as not recorded", () => {
+        const prompts: TimingEvent[] = [
+            { at: at(0), event: "PermissionRequest", session: "s", tool: "Bash", asked: "git push" },
+            { at: at(3), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
+            { at: at(10), event: "PermissionRequest", session: "s", tool: "Bash", asked: "git push" },
+            { at: at(11), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
+            { at: at(20), event: "PermissionRequest", session: "s", tool: "Bash" },
+            { at: at(22), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
+        ];
+
+        expect(
+            summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).asked.map((row) => [
+                row.asked,
+                row.times,
+                minutes(row.totalMs),
+                minutes(row.longestMs),
+            ]),
+        ).toEqual([
+            ["git push", 2, 4, 3],
+            ["Bash (command not recorded)", 1, 2, 2],
+        ]);
     });
 
     it("leaves out what is older than the period", () => {
         const summary = summarizeTiming(events, 1, new Date(START + 3 * 24 * 60 * MINUTE));
 
-        expect([summary.work, summary.waiting.turn.times, summary.waiting.permission.times]).toEqual([[], 0, 0]);
+        expect([summary.workMs, summary.permission.times]).toEqual([0, 0]);
     });
 });
