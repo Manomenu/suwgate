@@ -174,12 +174,12 @@ describe("suwgate dashboard", () => {
         const now = Date.now();
         const at = (ms: number) => new Date(now - ms).toISOString();
         const runs = [
-            run({ at: at(40 * day), seconds: 0, branch: "feature/r" }),
+            run({ at: at(101 * day), seconds: 0, branch: "feature/r" }),
             run({ at: at(2 * day + 2 * 3_600_000), seconds: 0, branch: "feature/r" }),
         ];
         writeFileSync(path.join(root, ".git", "suwgate-runs.jsonl"), runs.map((record) => `${JSON.stringify(record)}\n`).join(""));
         const merged: MergedPull[] = [
-            { number: 1, branch: "feature/r", createdAt: at(31 * day), mergedAt: at(30 * day) },
+            { number: 1, branch: "feature/r", createdAt: at(101 * day), mergedAt: at(100 * day) },
             { number: 2, branch: "feature/r", createdAt: at(2 * day + 3_600_000), mergedAt: at(2 * day) },
         ];
         const result = await dashboardAsJson({

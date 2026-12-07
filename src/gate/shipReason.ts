@@ -1,7 +1,5 @@
 import { branchOf, SHIP_REASONS, type RunRecord, type ShipReason } from "./history.ts";
-import { git } from "./repository.ts";
-
-const MAIN_BRANCHES = ["master", "origin/master"];
+import { git, MAIN_BRANCHES } from "./repository.ts";
 
 export function parseShipReason(value: string | undefined): ShipReason | undefined | { problem: string } {
     if (value === undefined) return undefined;
