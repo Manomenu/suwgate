@@ -165,7 +165,8 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
                            only in a repository with suwgate.yml
   suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
-  suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate
+  suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate unless the files are the ones it
+                           last passed on (the Stop hook and pre-commit share that mark)
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
   suwgate hook timing      Claude Code hook, wired by the plugin to run in the background: appends one line to suwgate-timing.jsonl in
                            the git common directory for a subagent's start and stop, a Skill call, a Bash command that is a step of
@@ -269,7 +270,7 @@ The plugin has two agents, each with its own clean context. `/suwgate:ship` star
 | `suwgate:shipper`    | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, and starts the simplifier and the suwagent skills |
 | `suwgate:simplifier` | shell, files                   | makes the change simpler without changing its behaviour; commits it, never pushes                               |
 
-The plugin describes suwgate 0.26.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
+The plugin describes suwgate 0.29.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
 
 ## Configuration
 

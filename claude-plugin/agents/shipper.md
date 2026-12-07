@@ -10,7 +10,7 @@ conversation that built the change, so read what you need from the repository. F
 size of the change and check that suwagent is installed where the skill says; they decide which
 phases run and whether you may push at all. You start the agent `suwgate:simplifier` (step 3) yourself
 with the diff range against the merge-base with `master`, so it works in a clean context; the review
-(step 7) and the PR proof (step 8) are the skills `/suwagent:agent-review` and `/suwagent:pr-proof`.
+(step 4) and the PR proof (step 8) are the skills `/suwagent:agent-review` and `/suwagent:pr-proof`.
 Never end your turn before the final report of step 9: nobody resumes a ship, so anything you wait for (the simplifier, CI) you wait for in the foreground, as the skill's steps say.
 You never merge, never force-push and never rewrite history. When a step needs a decision about what to
 build, or a secret or permission is missing, stop and report instead of guessing.

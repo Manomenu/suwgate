@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
-## 0.28.1
+## 0.29.1
 
 ### Patch Changes
 
 - The plugin's hooks also work where Claude Code's project folder holds no `suwgate.yml`, such as a cloud session with several repositories cloned under it: they then take the `cwd` Claude Code hands every hook and use the nearest folder up from it that has a `suwgate.yml`, and still do nothing when there is none. Where the project folder has a `suwgate.yml`, as on a laptop, they behave exactly as before. Nothing for a repository to change.
+
+## 0.29.0
+
+### Minor Changes
+
+- 8c606ab: Ship gets faster in two places. `/suwgate:ship` now runs the review before the first push, so its fixes ride the first CI run instead of a second one: on suwstocks, 26 of 27 reviews ran after a CI wait, and 19 of them were followed by another ship and another CI run. The pre-commit hook skips the quick gate when the files are the ones the gate last passed on: the Stop hook and pre-commit share one mark of the working tree's content instead of the commit, so committing what a turn already checked no longer runs the quick gate a second time. gitleaks still runs on every commit.
 
 ## 0.28.0
 
