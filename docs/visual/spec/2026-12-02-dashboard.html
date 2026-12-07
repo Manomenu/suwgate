@@ -499,7 +499,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><code>AC-dashboard-33</code> <b>Co utknęło.</b> Żywa gałąź (istnieje w repozytorium i nie jest scalona z gałęzią główną), której najnowszy przebieg jest czerwony i starszy niż 24 godziny, jest pozycją panelu z przyczyną.</li>
     <li><code>AC-dashboard-34</code> <b>Co łamie się notorycznie.</b> Strażnik albo krok, który w ostatnich 7 dniach zatrzymał ship albo pełną bramkę na co najmniej 3 gałęziach (także już scalonych), jest pozycją panelu z liczbą gałęzi i wskazówką, żeby błąd stał się niemożliwy wcześniej.</li>
     <li><code>AC-dashboard-35</code> <b>Za wolna szybka bramka.</b> Gdy szybka bramka przekroczyła budżet co najmniej 3 razy w ostatnich 7 dniach, panel to mówi i podaje najwolniejszy krok.</li>
-    <li><code>AC-dashboard-9</code> <b>Sprzątanie tylko wtedy, gdy zalega.</b> Gdy od ostatniego sprzątania (albo od początku, gdy nie biegło nigdy) na master weszło 50 zmian lub więcej, panel to mówi i podaje ich liczbę. Przerwa w pracy niczego nie zmienia, więc o nic nie prosi. Strona nie podaje następnego terminu.</li>
+    <li><code>AC-dashboard-9</code> <b>Sprzątanie tylko wtedy, gdy zalega.</b> Gdy od ostatniego sprzątania (albo od początku, gdy nie biegło nigdy) na master scalono 50 pull requestów lub więcej, panel to mówi i podaje ich liczbę. Przerwa w pracy niczego nie zmienia, więc o nic nie prosi. Strona nie podaje następnego terminu.</li>
     <li><code>AC-dashboard-36</code> <b>Czerwone na martwej gałęzi to nie sprawa.</b> Gałąź usunięta albo scalona nie daje żadnej pozycji panelu.</li>
   </ul>
   <h3>Gdy pytasz o czas PR</h3>
@@ -529,7 +529,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   </ul>
 </section>
 
-<p class="muted">Szczegóły na pytanie: dlaczego dane progi (5 punktów, 3 gałęzie, 24 godziny, 50 zmian na master), skąd się bierze czas PR, jak liczony jest losowy test.</p>
+<p class="muted">Szczegóły na pytanie: dlaczego dane progi (5 punktów, 3 gałęzie, 24 godziny, 50 scalonych pull requestów), skąd się bierze czas PR, jak liczony jest losowy test.</p>
 <!-- CONTENT END -->
 </main>
 </div>

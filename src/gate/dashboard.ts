@@ -408,7 +408,7 @@ function slow(local: readonly RunRecord[], now: Date): AttentionItem[] {
 function cleaning(garden: GardenView | null, changes: number): AttentionItem[] {
     if (changes < CLEANING_DUE_CHANGES) return [];
     const since = garden === null ? "and the cleaning has never run here" : "since the last cleaning";
-    return [{ kind: "cleaning", text: `${plural(changes, "change")} reached master ${since}`, fix: "run /suwgate:garden" }];
+    return [{ kind: "cleaning", text: `${plural(changes, "pull request")} merged into master ${since}`, fix: "run /suwgate:garden" }];
 }
 
 export interface AttentionInput {

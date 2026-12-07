@@ -135,7 +135,7 @@ describe("suwgate dashboard", () => {
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
     });
 
-    it("AC-dashboard-9: counts the changes on master since the cleaning that suwgate garden-ran recorded, and refuses a bad kind", () => {
+    it("AC-dashboard-9: counts the pull requests merged into master since the cleaning that suwgate garden-ran recorded, and refuses a bad kind", () => {
         const root = repository("nine");
         const commit = (message: string) =>
             execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message], {
@@ -147,8 +147,8 @@ describe("suwgate dashboard", () => {
         expect(suwgate(root, "garden-ran", "docs=3", "guards=2").exitCode).toBe(0);
         expect(suwgate(root, "garden-ran", "Docs=3").exitCode).toBe(2);
 
-        expect(due).toContain("50 changes reached master and the cleaning has never run here");
-        expect(readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8")).not.toContain("reached master");
+        expect(due).toContain("50 pull requests merged into master and the cleaning has never run here");
+        expect(readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8")).not.toContain("merged into master");
     });
 
     it("AC-dashboard-42: shows in --json what the timing hook recorded a permission prompt asked for, and the kinds of work", () => {

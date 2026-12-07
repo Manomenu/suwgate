@@ -117,14 +117,18 @@ describe("the attention panel", () => {
         ]);
     });
 
-    it("AC-dashboard-9: says the cleaning is due once 50 changes reached master since the last one, or since the start, and gives no date", () => {
+    it("AC-dashboard-9: says the cleaning is due once 50 pull requests merged into master since the last one, or since the start, and gives no date", () => {
         const lastCleaning = { at: "2026-10-01T10:00:00.000Z", branch: "master", found: {} };
 
         expect(collected({ garden: null, mainChanges: 50 }).attention).toEqual([
-            { kind: "cleaning", text: "50 changes reached master and the cleaning has never run here", fix: "run /suwgate:garden" },
+            {
+                kind: "cleaning",
+                text: "50 pull requests merged into master and the cleaning has never run here",
+                fix: "run /suwgate:garden",
+            },
         ]);
         expect(collected({ garden: lastCleaning, mainChanges: 72 }).attention).toEqual([
-            { kind: "cleaning", text: "72 changes reached master since the last cleaning", fix: "run /suwgate:garden" },
+            { kind: "cleaning", text: "72 pull requests merged into master since the last cleaning", fix: "run /suwgate:garden" },
         ]);
         expect(collected({ garden: lastCleaning, mainChanges: 49 }).attention).toEqual([]);
         expect(collected({ garden: null, mainChanges: 3 }).attention).toEqual([]);
