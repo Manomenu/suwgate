@@ -68,7 +68,10 @@ function prepare(request: DashboardRequest): Prepared {
 }
 
 export function changesSinceCleaning(root: string, garden: GardenView | null): number {
-    const main = git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${MAIN_BRANCH}`]) === null ? MAIN_BRANCH : `origin/${MAIN_BRANCH}`;
+    const main =
+        git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${MAIN_BRANCH}`]) === null
+            ? MAIN_BRANCH
+            : `origin/${MAIN_BRANCH}`;
     const since = garden === null ? [] : [`--since=${garden.at}`];
     const counted = Number(git(root, ["rev-list", "--count", "--first-parent", ...since, main])?.trim());
     return Number.isInteger(counted) ? counted : 0;

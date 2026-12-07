@@ -81,7 +81,10 @@ describe("the dashboard page", () => {
         expect(text(section(page(), "attention")).trim()).toBe("Nothing needs you");
 
         const panel = text(
-            section(page({ garden: null, mainChanges: 60, wall: [{ name: "force pushes blocked", state: "broken", detail: "enable it" }] }), "attention"),
+            section(
+                page({ garden: null, mainChanges: 60, wall: [{ name: "force pushes blocked", state: "broken", detail: "enable it" }] }),
+                "attention",
+            ),
         );
         expect(panel).toContain("2 things need you");
         expect(panel).toContain("wall force pushes blocked is not in place enable it");
