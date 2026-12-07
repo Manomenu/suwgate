@@ -270,7 +270,7 @@ The plugin has two agents, each with its own clean context. `/suwgate:ship` star
 | `suwgate:shipper`    | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, and starts the simplifier and the suwagent skills |
 | `suwgate:simplifier` | shell, files                   | makes the change simpler without changing its behaviour; commits it, never pushes                               |
 
-The plugin describes suwgate 0.29.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
+The plugin describes suwgate 0.29.1; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
 
 ## Configuration
 
