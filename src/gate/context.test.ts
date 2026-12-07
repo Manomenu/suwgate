@@ -29,6 +29,7 @@ function data(overrides: Partial<ContextData> = {}): ContextData {
         branch: "feature/x",
         branchRuns: [],
         attention: [],
+        cleaningDue: null,
         ...overrides,
     };
 }
@@ -83,6 +84,15 @@ describe("suwgate context", () => {
         );
         expect(text).toContain("1 thing from the runs and the hooks need the owner: feature/x has been red for 1 day");
         expect(renderContext(data())).toContain("no run recorded here yet");
+    });
+
+    it("context: asks the agent to offer the cleaning once when it is due, and says nothing of it otherwise", () => {
+        const due = renderContext(data({ cleaningDue: "52 pull requests merged into master since the last cleaning" }));
+
+        expect(due).toContain(
+            "- The cleaning is due (52 pull requests merged into master since the last cleaning): offer the owner once, in one line, to run /suwgate:garden on a branch of its own",
+        );
+        expect(renderContext(data())).not.toContain("The cleaning is due");
     });
 
     it("context: stays under 1,800 characters with a long history and long names", () => {

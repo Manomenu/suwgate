@@ -276,7 +276,7 @@ Every run of the gate records its commit, whether the tree was clean and the ver
 
 `suwgate context` prints at most 1,800 characters of plain text for an agent: how work reaches a pull request here (the quick gate after every turn
 and before a commit, never the full gate, never `--no-verify`, `/suwgate:ship` and its three sizes), this repository now (version, profiles, guard
-sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, how many things the runs and the hooks raise)
+sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, how many things the runs and the hooks raise, and, when the cleaning is due, a request to offer the owner `/suwgate:garden` once)
 and where to look. It reads local data only, with no network and no gate run, and prints nothing without a valid `suwgate.yml`; the exit code is 0.
 The `suwgate` plugin's SessionStart hook runs it with the repository's own binary and prints the result as context; the wall is left to `/suwgate:doctor`.
 
