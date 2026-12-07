@@ -427,9 +427,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "pre-commit") {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
-        const verdict = await preCommit(root, runTool, () =>
-            quickGreen(root, () => runCheck(root, true, false, { source: "pre-commit" })),
-        );
+        const verdict = await preCommit(root, runTool, () => quickGreen(root, () => runCheck(root, true, false, { source: "pre-commit" })));
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
     }
