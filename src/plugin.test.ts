@@ -224,7 +224,8 @@ describe("the suwgate plugin", () => {
     });
 
     it("has a ship skill that writes the guards of every review, fixed or not, in a fixed section of the pull request description", () => {
-        const step = skill("ship").split("6. **Push and open the pull request**")[1]?.split("7. **Wait for CI**")[0]?.replace(/\s+/g, " ") ?? "";
+        const step =
+            skill("ship").split("6. **Push and open the pull request**")[1]?.split("7. **Wait for CI**")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain("pull request description");
         expect(step).toContain("`## Guard candidates`");
@@ -234,7 +235,8 @@ describe("the suwgate plugin", () => {
     });
 
     it("has a garden skill that reads the guard candidates from that section of the merged pull requests, never from a page", () => {
-        const heading = /`(## [^`]+)`/.exec(skill("ship").split("6. **Push and open the pull request**")[1] ?? "")?.[1] ?? "no heading in ship";
+        const heading =
+            /`(## [^`]+)`/.exec(skill("ship").split("6. **Push and open the pull request**")[1] ?? "")?.[1] ?? "no heading in ship";
         const step = skill("garden").split("3. **Guard candidates")[1]?.split("4. **Mistakes")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain(`\`${heading}\``);
