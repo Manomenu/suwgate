@@ -6,6 +6,8 @@ export const HISTORY_FILE = "suwgate-runs.jsonl";
 const MAX_HISTORY_BYTES = 5 * 1024 * 1024;
 
 export type RunMode = "quick" | "full" | "ship" | "step";
+export type ShipReason = "first" | "review" | "main" | "ci" | "change";
+export const SHIP_REASONS: readonly ShipReason[] = ["first", "review", "main", "ci", "change"];
 export type RunSource = "cli" | "stop" | "pre-commit";
 
 interface StepRecord {
@@ -29,6 +31,9 @@ export interface RunRecord {
     excepted: Record<string, number>;
     ci: boolean;
     commit?: string;
+    clean?: boolean;
+    version?: string;
+    reason?: ShipReason;
     run?: string;
 }
 
@@ -47,6 +52,19 @@ export function inCommonDir(root: string, file: string): string | null {
 
 export function historyFile(root: string): string | null {
     return inCommonDir(root, HISTORY_FILE);
+}
+
+export function headOf(root: string): { commit?: string; clean: boolean } {
+    const commit = git(root, ["rev-parse", "-q", "--verify", "HEAD"]);
+    return { ...(commit === "" ? {} : { commit }), clean: git(root, ["status", "--porcelain"]) === "" };
+}
+
+export function suwgateVersion(): string {
+    try {
+        return (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version;
+    } catch {
+        return "";
+    }
 }
 
 export function branchOf(root: string): string {

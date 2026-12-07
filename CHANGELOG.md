@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
-## 0.28.0
+## 0.29.0
 
 ### Minor Changes
 
 - 8c606ab: Ship gets faster in two places. `/suwgate:ship` now runs the review before the first push, so its fixes ride the first CI run instead of a second one: on suwstocks, 26 of 27 reviews ran after a CI wait, and 19 of them were followed by another ship and another CI run. The pre-commit hook skips the quick gate when the files are the ones the gate last passed on: the Stop hook and pre-commit share one mark of the working tree's content instead of the commit, so committing what a turn already checked no longer runs the quick gate a second time. gitleaks still runs on every commit.
+
+## 0.28.0
+
+### Minor Changes
+
+- 3aa6648: The dashboard is rebuilt around one goal: deciding how to make shipping faster. It opens with what needs the owner (a wall check that does not hold, an unwired hook, a live branch red for a day, a stopper that breaks on 3 branches in 7 days, a slow quick gate, a flaky test, a cleaning due after 50 pull requests merged into master since the last one), each with what to do, then answers six questions: the time of a pull request with its trend and the versions of suwgate, where the time goes, the rounds of ship and their reasons, what agents wait for permission on, the slowest step by runs at once, and the flaky tests. A median or a point of fewer than 5 samples is left empty. Breaking: `--serve` and `--port` are gone (they exit 2), the default period is 90 days, and `--json` has schemaVersion 2 with new fields (the parts wall, runs, stopped, branches, steps, guards, exceptions, hooks, criteria, plugin, garden, timing and about are removed). Every run now records its commit, whether the tree was clean and the version of suwgate; a ship run records why its round runs (`suwgate ship --reason review` after review fixes); the timing hook records the first two words of the command a permission prompt asked for.
 
 ## 0.27.0
 
