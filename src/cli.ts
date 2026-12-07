@@ -28,6 +28,7 @@ import { lastGarden, parseFound, recordGarden } from "./session/gardenRecord.ts"
 import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
+import { quickGreen } from "./session/quickGreen.ts";
 import { prePush } from "./session/prePush.ts";
 import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
@@ -51,7 +52,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
                            only in a repository with suwgate.yml
   suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
-  suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate
+  suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate unless the files are the ones it
+                           last passed on (the Stop hook and pre-commit share that mark)
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
   suwgate hook timing      Claude Code hook, wired by the plugin to run in the background: appends one line to suwgate-timing.jsonl in
                            the git common directory for a subagent's start and stop, a Skill call, a Bash command that is a step of
@@ -359,7 +361,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "pre-commit") {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
-        const verdict = await preCommit(root, runTool, () => runCheck(root, true, false, { source: "pre-commit" }));
+        const verdict = await preCommit(root, runTool, () => quickGreen(root, () => runCheck(root, true, false, { source: "pre-commit" })));
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
     }

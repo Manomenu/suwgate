@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. It simplifies the change, runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, has a separate subagent simplify and review the diff when the size of the change calls for it, and writes the PR proof page with before/after recordings (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
+description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. When the size of the change calls for it, separate subagents simplify and review the diff before anything is pushed; then it runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, and writes the PR proof page with before/after recordings (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
 when_to_use: The change is built and committed on its feature branch; or a push or `gh pr create` was refused for a missing ship record; or the user says "ship", "shipuj", "wypchnij", "zrób PR".
 argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, bez upraszczania; empty: the current branch, the size rule decides]"
 context: fork
@@ -37,7 +37,7 @@ ship from a folder you did not check:
 ## Size of the change, computed first
 
 Before anything else, compute the size from the diff against the merge-base with `master`. It decides
-whether steps 3 (simplify) and 7 (review) run. The gate does not depend on it: `suwgate ship` and the
+whether steps 3 (simplify) and 4 (review) run. The gate does not depend on it: `suwgate ship` and the
 full gate in CI always run.
 
 | Size    | When                                                                                                                                                                                       | Simplify | Review                                                                      |
@@ -123,28 +123,29 @@ needs neither goes through without suwagent.
    a ship that ends its turn is over, and nobody resumes it. Wait in the foreground instead, with
    `until [ -f "<result file>" ]; do sleep 15; done` in Bash (a long timeout; run it again when it times out),
    then read the file. No file after 15 minutes: go on without simplify and say so in the size line.
-4. **`suwgate ship`.** A package released with changesets carries its new version: when
+4. **Review**, when the size says so, before anything is pushed: run `/suwagent:agent-review` on the branch. It starts
+   suwagent's own read-only reviewer in a clean context and returns its findings as a short list, each with a severity,
+   file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding: fix it and
+   commit. Keep every finding left unfixed, with its guard, for steps 6 and 8 and the hand-back. Reviewing before the
+   push lets its fixes ride the first CI run instead of a second one.
+5. **`suwgate ship`.** A package released with changesets carries its new version: when
    `.changeset/` holds a changeset, run `pnpm changeset version` and commit, so the merge
    publishes with no second pull request. Then run `suwgate ship`. Red: fix it, rerun only the failed step with
    `suwgate step <id>`, then `suwgate ship` again. Green writes the ship record; only then
    push. `suwgate check` is for CI, not for you (the rules for an agent in the `suwgate` skill).
-5. **Push and open the pull request** with the repository's tools (`gh pr create` or what
+6. **Push and open the pull request** with the repository's tools (`gh pr create` or what
    `AGENTS.md` names). Every new commit needs `suwgate ship` again before the next push.
-6. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
-   failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
-   The same failure twice after a real fix: stop and report with the log lines.
-7. **Review**, when the size says so: run `/suwagent:agent-review` on the branch. It starts suwagent's own
-   read-only reviewer in a clean context and returns its findings as a short list, each with a severity,
-   file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding:
-   fix it and go back to step 4, where this round is `suwgate ship --reason review`, so the dashboard counts why ship ran again. Keep every finding left unfixed, with its guard, for step 8 and the hand-back.
-   Then write the guards of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
+   When step 4 ran, write the guards of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
    under the heading `## Guard candidates`, for every finding fixed or not: one line `- <guard> · <finding> (<file:line>)`
    per finding whose guard is not none, or the single line `none` when the review named no guard. `/suwgate:garden`
    reads this section of the merged pull requests with `gh`, so it stays in the description, in this format, and
    nowhere else. A change that had no review gets no section.
+7. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
+   failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
+   The same failure twice after a real fix: stop and report with the log lines.
 8. **PR proof.** The recordings are where this repository's CI puts them, which only this skill knows, so hand
    them over before calling the proof skill:
-    1. The "after" recordings are the `proof-media` artifact of the green CI run of the pull request that step 6
+    1. The "after" recordings are the `proof-media` artifact of the green CI run of the pull request that step 7
        just waited for (you know its run id).
     2. The "before" recordings are the `proof-media` artifact of the run that stamped the tree of the head of
        `master`: `gh api repos/{owner}/{repo}/commits/<sha>/statuses` lists the statuses of that commit, the one
@@ -157,7 +158,7 @@ needs neither goes through without suwagent.
        Then run `/suwagent:pr-proof` with the pull request number, the kind from step 2 and the folders in the request:
        "the recordings are in <folder>/after and <folder>/before". When a run has no `proof-media` artifact (no
        end-to-end test recorded anything), say so in the request instead of naming a folder; the proof skill then
-       follows its own rule for a screen without a recording. Name the review findings left unfixed (step 7) in the
+       follows its own rule for a screen without a recording. Name the review findings left unfixed (step 4) in the
        request too, as what remains. A refactor gets no page: add "Behaviour unchanged: <kind>, CI green" and the
        findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
