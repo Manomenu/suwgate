@@ -324,7 +324,8 @@ describe("the suwgate plugin", () => {
             expect(result.status, event).toBe(0);
             return existsSync(record) ? readFileSync(record, "utf8") : "";
         };
-        const compact = (cwd: string): string => JSON.stringify({ session_id: "s", cwd, hook_event_name: "Stop", tool_input: { cwd: "/" } });
+        const compact = (cwd: string): string =>
+            JSON.stringify({ session_id: "s", cwd, hook_event_name: "Stop", tool_input: { cwd: "/" } });
         const spaced = (cwd: string): string => JSON.stringify({ session_id: "s", cwd }, null, 1);
 
         for (const event of Object.keys(hooks.hooks)) {
