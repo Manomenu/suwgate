@@ -38,6 +38,7 @@ export interface ContextData {
     branch: string;
     branchRuns: readonly RunRecord[];
     attention: readonly string[];
+    cleaningDue: string | null;
 }
 
 function clip(text: string, length: number): string {
@@ -79,6 +80,11 @@ export function renderContext(data: ContextData): string {
         `- suwgate ${data.version}, call it as ${data.binary}; profiles ${data.profiles.join(", ")}; ${sets}; ${hooks}.`,
         lastRun(data),
         `- ${needs}; the wall needs the network: run /suwgate:doctor.`,
+        ...(data.cleaningDue === null
+            ? []
+            : [
+                  `- The cleaning is due (${data.cleaningDue}): offer the owner once, in one line, to run /suwgate:garden on a branch of its own; it ends in small pull requests through /suwgate:ship.`,
+              ]),
         ...WHERE_TO_LOOK,
     ].join("\n");
     return clip(text, MAX_CHARACTERS);
@@ -115,6 +121,16 @@ export function readContext(request: ContextRequest, version: string, entry: str
     const garden = request.garden(inCommonDir(root, GARDEN_FILE));
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
+    const attention = attentionOf({
+        runs,
+        liveBranches: liveBranches(root),
+        wall: [],
+        hooks,
+        garden,
+        mainChanges: changesSinceCleaning(root, garden),
+        flaky: flakyTests(runs, PERIOD_DAYS, now).tests,
+        now,
+    });
     return `${renderContext({
         version,
         binary: binaryOf(root, entry),
@@ -123,15 +139,7 @@ export function readContext(request: ContextRequest, version: string, entry: str
         unwiredHooks: hooks.filter((hook) => !hook.wired).map((hook) => hook.id),
         branch,
         branchRuns: runsInPeriod(runs, PERIOD_DAYS, now).filter((run) => run.branch === branch),
-        attention: attentionOf({
-            runs,
-            liveBranches: liveBranches(root),
-            wall: [],
-            hooks,
-            garden,
-            mainChanges: changesSinceCleaning(root, garden),
-            flaky: flakyTests(runs, PERIOD_DAYS, now).tests,
-            now,
-        }).map((item) => item.text),
+        attention: attention.map((item) => item.text),
+        cleaningDue: attention.find((item) => item.kind === "cleaning")?.text ?? null,
     })}\n`;
 }
