@@ -5,7 +5,7 @@ import { causeOf, runsInPeriod } from "./breakdown.ts";
 import { loadConfig } from "./config.ts";
 import type { Catalog } from "./config.ts";
 import { attentionOf, flakyTests, hookRows, type GardenView } from "./dashboard.ts";
-import { GARDEN_FILE, liveBranches } from "./dashboardFile.ts";
+import { changesSinceCleaning, GARDEN_FILE, liveBranches } from "./dashboardFile.ts";
 import { allRuns } from "./ciHistory.ts";
 import { branchOf, inCommonDir, type RunRecord } from "./history.ts";
 import { git, repositoryRoot } from "./repository.ts";
@@ -112,6 +112,7 @@ export function readContext(request: ContextRequest, version: string, entry: str
     };
     const now = request.now();
     const runs = allRuns(root);
+    const garden = request.garden(inCommonDir(root, GARDEN_FILE));
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
     return `${renderContext({
@@ -127,7 +128,8 @@ export function readContext(request: ContextRequest, version: string, entry: str
             liveBranches: liveBranches(root),
             wall: [],
             hooks,
-            garden: request.garden(inCommonDir(root, GARDEN_FILE)),
+            garden,
+            mainChanges: changesSinceCleaning(root, garden),
             flaky: flakyTests(runs, PERIOD_DAYS, now).tests,
             now,
         }).map((item) => item.text),

@@ -12,7 +12,7 @@ const RECENT_DAYS = 7;
 const NOTORIOUS_BRANCHES = 3;
 const OVER_BUDGET_TIMES = 3;
 const STUCK_MS = DAY_MS;
-const CLEANING_DUE_DAYS = 14;
+const CLEANING_DUE_CHANGES = 50;
 const PARALLEL_LEVELS = [1, 2, 3, 4] as const;
 const E2E_ONLY = new Set(["e2e", "pnpm-install", "dotnet-build", "database-up"]);
 
@@ -58,6 +58,7 @@ export interface DashboardInput {
     wall: readonly WallCheck[];
     hooks: readonly HookRow[];
     garden: GardenView | null;
+    mainChanges: number;
     timing: TimingSummary;
 }
 
@@ -404,12 +405,10 @@ function slow(local: readonly RunRecord[], now: Date): AttentionItem[] {
     ];
 }
 
-function cleaning(garden: GardenView | null, now: Date): AttentionItem[] {
-    if (garden === null) return [{ kind: "cleaning", text: "the cleaning has never run here", fix: "run /suwgate:garden" }];
-    const days = Math.floor((now.getTime() - time(garden.at)) / DAY_MS);
-    return days <= CLEANING_DUE_DAYS
-        ? []
-        : [{ kind: "cleaning", text: `the last cleaning ran ${days} days ago`, fix: "run /suwgate:garden" }];
+function cleaning(garden: GardenView | null, changes: number): AttentionItem[] {
+    if (changes < CLEANING_DUE_CHANGES) return [];
+    const since = garden === null ? "and the cleaning has never run here" : "since the last cleaning";
+    return [{ kind: "cleaning", text: `${plural(changes, "change")} reached master ${since}`, fix: "run /suwgate:garden" }];
 }
 
 export interface AttentionInput {
@@ -418,6 +417,7 @@ export interface AttentionInput {
     wall: readonly WallCheck[];
     hooks: readonly HookRow[];
     garden: GardenView | null;
+    mainChanges: number;
     flaky: readonly FlakyTest[];
     now: Date;
 }
@@ -444,7 +444,7 @@ export function attentionOf(input: AttentionInput): AttentionItem[] {
             text: test.test,
             fix: `${test.step} failed and passed on the same commit: make the test deterministic`,
         })),
-        ...cleaning(input.garden, input.now),
+        ...cleaning(input.garden, input.mainChanges),
     ];
 }
 
@@ -475,6 +475,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
             wall: input.wall,
             hooks: input.hooks,
             garden: input.garden,
+            mainChanges: input.mainChanges,
             flaky: found.tests,
             now: input.now,
         }),

@@ -67,6 +67,13 @@ function prepare(request: DashboardRequest): Prepared {
     return { root };
 }
 
+export function changesSinceCleaning(root: string, garden: GardenView | null): number {
+    const main = git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${MAIN_BRANCH}`]) === null ? MAIN_BRANCH : `origin/${MAIN_BRANCH}`;
+    const since = garden === null ? [] : [`--since=${garden.at}`];
+    const counted = Number(git(root, ["rev-list", "--count", "--first-parent", ...since, main])?.trim());
+    return Number.isInteger(counted) ? counted : 0;
+}
+
 export function liveBranches(root: string): Set<string> {
     const listed =
         git(root, ["for-each-ref", "--no-merged", MAIN_BRANCH, "--format=%(refname)", "refs/heads", "refs/remotes/origin"]) ?? "";
@@ -119,6 +126,7 @@ async function collect(request: DashboardRequest, root: string): Promise<Dashboa
     const now = request.now();
     const ci = await request.ci(root, now);
     const runs = allRuns(root);
+    const garden = request.garden(inCommonDir(root, GARDEN_FILE));
     const pulls = await request.pulls(root, new Date(Math.min(now.getTime(), ...runs.map((run) => Date.parse(run.at)))));
     return collectDashboard({
         name: repositoryName(root),
@@ -130,7 +138,8 @@ async function collect(request: DashboardRequest, root: string): Promise<Dashboa
         liveBranches: liveBranches(root),
         wall: await request.wall(root),
         hooks: hookRows((file) => readOptional(root, file), git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? ""),
-        garden: request.garden(inCommonDir(root, GARDEN_FILE)),
+        garden,
+        mainChanges: changesSinceCleaning(root, garden),
         timing: summarizeTiming(readTiming(inCommonDir(root, TIMING_FILE)), request.days, now),
     });
 }

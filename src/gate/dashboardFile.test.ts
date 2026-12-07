@@ -135,15 +135,20 @@ describe("suwgate dashboard", () => {
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
     });
 
-    it("AC-dashboard-9: counts the cleaning that suwgate garden-ran recorded, so the panel no longer asks for one, and refuses a bad kind", () => {
+    it("AC-dashboard-9: counts the changes on master since the cleaning that suwgate garden-ran recorded, and refuses a bad kind", () => {
         const root = repository("nine");
-        const before = readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8");
+        const commit = (message: string) =>
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message], {
+                cwd: root,
+            });
+        for (let index = 0; index < 49; index += 1) commit(`change ${index}`);
+        const due = readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8");
 
         expect(suwgate(root, "garden-ran", "docs=3", "guards=2").exitCode).toBe(0);
         expect(suwgate(root, "garden-ran", "Docs=3").exitCode).toBe(2);
 
-        expect(before).toContain("the cleaning has never run here");
-        expect(readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8")).not.toContain("cleaning");
+        expect(due).toContain("50 changes reached master and the cleaning has never run here");
+        expect(readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8")).not.toContain("reached master");
     });
 
     it("AC-dashboard-42: shows in --json what the timing hook recorded a permission prompt asked for, and the kinds of work", () => {

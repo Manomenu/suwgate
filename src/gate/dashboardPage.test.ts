@@ -81,11 +81,11 @@ describe("the dashboard page", () => {
         expect(text(section(page(), "attention")).trim()).toBe("Nothing needs you");
 
         const panel = text(
-            section(page({ garden: null, wall: [{ name: "force pushes blocked", state: "broken", detail: "enable it" }] }), "attention"),
+            section(page({ garden: null, mainChanges: 60, wall: [{ name: "force pushes blocked", state: "broken", detail: "enable it" }] }), "attention"),
         );
         expect(panel).toContain("2 things need you");
         expect(panel).toContain("wall force pushes blocked is not in place enable it");
-        expect(panel).toContain("cleaning the cleaning has never run here run /suwgate:garden");
+        expect(panel).toContain("cleaning 60 changes reached master and the cleaning has never run here run /suwgate:garden");
     });
 
     it("AC-dashboard-10: says no data in every question and names what records it", () => {

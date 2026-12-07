@@ -78,6 +78,7 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         wall: [],
         hooks: hookRows(wiredHooks.read, wiredHooks.hooksPath),
         garden: { at: "2026-11-30T10:00:00.000Z", branch: "master", found: { docs: 1 } },
+        mainChanges: 3,
         timing: noTiming,
         ...overrides,
     };

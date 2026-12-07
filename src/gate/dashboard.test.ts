@@ -117,14 +117,17 @@ describe("the attention panel", () => {
         ]);
     });
 
-    it("AC-dashboard-9: says the cleaning is due when it never ran or ran more than 14 days ago, and gives no next date", () => {
-        expect(collected({ garden: null }).attention).toEqual([
-            { kind: "cleaning", text: "the cleaning has never run here", fix: "run /suwgate:garden" },
+    it("AC-dashboard-9: says the cleaning is due once 50 changes reached master since the last one, or since the start, and gives no date", () => {
+        const lastCleaning = { at: "2026-10-01T10:00:00.000Z", branch: "master", found: {} };
+
+        expect(collected({ garden: null, mainChanges: 50 }).attention).toEqual([
+            { kind: "cleaning", text: "50 changes reached master and the cleaning has never run here", fix: "run /suwgate:garden" },
         ]);
-        expect(collected({ garden: { at: "2026-11-10T10:00:00.000Z", branch: "master", found: {} } }).attention).toEqual([
-            { kind: "cleaning", text: "the last cleaning ran 22 days ago", fix: "run /suwgate:garden" },
+        expect(collected({ garden: lastCleaning, mainChanges: 72 }).attention).toEqual([
+            { kind: "cleaning", text: "72 changes reached master since the last cleaning", fix: "run /suwgate:garden" },
         ]);
-        expect(collected({ garden: { at: "2026-11-25T10:00:00.000Z", branch: "master", found: {} } }).attention).toEqual([]);
+        expect(collected({ garden: lastCleaning, mainChanges: 49 }).attention).toEqual([]);
+        expect(collected({ garden: null, mainChanges: 3 }).attention).toEqual([]);
     });
 });
 

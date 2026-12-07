@@ -242,7 +242,7 @@ It opens with one sentence on whether anything needs the owner, then a panel wit
 - a live branch (it exists and is not merged into `master`, nor has a merged pull request) whose newest run is red and older than 24 hours;
 - a guard or step that stopped ship or the full gate on 3 branches or more in 7 days, merged ones too;
 - the quick gate over its budget 3 times or more in 7 days, with its slowest step;
-- a flaky test; the cleaning, when it never ran or ran more than 14 days ago.
+- a flaky test; the cleaning, once 50 or more changes reached master since the last one (or since the start, when it never ran); a pause in work asks for nothing.
 
 Then six questions, one column, nothing collapsed, each opening with its conclusion:
 
