@@ -13,7 +13,7 @@ function git(root: string, args: readonly string[], env: NodeJS.ProcessEnv = pro
     }
 }
 
-export function workingTree(root: string): string {
+function workingTree(root: string): string {
     const folder = mkdtempSync(path.join(tmpdir(), "suwgate-tree-"));
     const index = path.join(folder, "index");
     try {
@@ -27,7 +27,7 @@ export function workingTree(root: string): string {
     }
 }
 
-export async function quickGreen(root: string, quickCheck: QuickCheck): Promise<{ exitCode: number; text: string }> {
+export async function quickGreen(root: string, quickCheck: QuickCheck): ReturnType<QuickCheck> {
     const marker = path.resolve(root, git(root, ["rev-parse", "--git-path", "suwgate-quick-green"]));
     const tree = workingTree(root);
     if (tree !== "" && existsSync(marker) && readFileSync(marker, "utf8").trim() === tree) return { exitCode: 0, text: "" };
