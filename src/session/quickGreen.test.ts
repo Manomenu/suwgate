@@ -50,6 +50,19 @@ describe("the quick gate shared by the Stop and pre-commit hooks", () => {
         expect(runs).toBe(3);
     });
 
+    it("runs again after a staged file was rewritten at the same size in the same second", async () => {
+        for (let round = 0; round < 20; round++) {
+            writeFileSync(path.join(root, "b.txt"), "p");
+            git("add", "b.txt");
+            writeFileSync(path.join(root, "b.txt"), "q");
+            await quickGreen(root, green);
+            writeFileSync(path.join(root, "b.txt"), "p");
+            await quickGreen(root, green);
+        }
+
+        expect(runs).toBe(40);
+    });
+
     it("keeps no mark of a red run, so the next one checks again", async () => {
         const red = await quickGreen(root, () => Promise.resolve({ exitCode: 1, text: "FAIL lint" }));
         await quickGreen(root, green);

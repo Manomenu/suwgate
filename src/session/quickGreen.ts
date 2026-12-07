@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -18,7 +18,11 @@ function workingTree(root: string): string {
     const index = path.join(folder, "index");
     try {
         const own = path.resolve(root, git(root, ["rev-parse", "--git-path", "index"]));
-        if (existsSync(own)) copyFileSync(own, index);
+        if (existsSync(own)) {
+            copyFileSync(own, index);
+            const { atime, mtime } = statSync(own);
+            utimesSync(index, atime, mtime);
+        }
         const env = { ...process.env, GIT_INDEX_FILE: index };
         git(root, ["add", "--all"], env);
         return git(root, ["write-tree"], env);
