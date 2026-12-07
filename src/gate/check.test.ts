@@ -324,6 +324,49 @@ describe("suwgate step", () => {
         ]);
     });
 
+    it("AC-dashboard-29: records the commit, whether the tree was clean and the version of suwgate with every run", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "" });
+        execFileSync("git", ["add", "."], { cwd: root });
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "first"], { cwd: root });
+        const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+        const base = {
+            cwd: root,
+            id: "e2e",
+            only: true,
+            args: [],
+            verbose: false,
+            env: { PATH: process.env["PATH"] },
+            recordedAs: "step" as const,
+        };
+        const version = (JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../package.json"), "utf8")) as { version: string })
+            .version;
+
+        await step({ ...base, catalog: toolCatalog });
+        writeFileSync(path.join(root, "README.md"), "changed");
+        await step({ ...base, catalog: toolCatalog });
+
+        expect(readRuns(root).map((run) => [run.commit, run.clean, run.version])).toEqual([
+            [head, true, version],
+            [head, false, version],
+        ]);
+    });
+
+    it("AC-dashboard-30: records with a ship run why its round runs", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "" });
+
+        await check({
+            cwd: root,
+            quick: false,
+            verbose: false,
+            env: { PATH: process.env["PATH"] },
+            catalog: toolCatalog,
+            mode: "ship",
+            reason: "review",
+        });
+
+        expect(readRuns(root).map((run) => [run.mode, run.reason])).toEqual([["ship", "review"]]);
+    });
+
     it("runs a step with the steps it needs, not those it only waits for, and hands it the arguments after --", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "" });
 

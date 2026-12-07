@@ -148,7 +148,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --serve [--port <n>] | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
@@ -174,7 +174,8 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
-                           push of it through)
+                           push of it through); the run records why this round runs (first, main, ci or change, worked out
+                           from the branch); --reason review says it follows the fixes of a review
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
@@ -186,22 +187,21 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
   suwgate context          a short plain-text map for an agent (at most 1,800 characters): how work reaches a pull request here,
                            the version, profiles, unwired hooks and the last run on this branch, where to look; local data only, no
                            network, no gate run; empty output without a valid suwgate.yml; the plugin's SessionStart hook prints it
-  suwgate dashboard        one self-contained, read-only HTML page with the whole method of this repository: what needs the owner,
-                           the wall (as suwgate doctor reads it), runs, what broke and on which branch, what the repository has,
-                           which acceptance criteria have a test, the installed suwagent and the last cleaning; written to
-                           suwgate-dashboard.html in the git common directory (--out <path> elsewhere), the path is printed;
-                           --days <n> the period (30 by default, 90 at most); never runs the gate and never records a run; exit 2 on a
-                           bad suwgate.yml; the runs are this machine's and CI's: each call asks GitHub (gh) only for the gate-history
-                           artifacts newer than the last one it read, keeps them 90 days in the git common directory and says in the
-                           page's first line up to when CI was read, or why it was not; --no-ci reads this machine only
+  suwgate dashboard        one self-contained, read-only HTML page that shows where shipping loses time and what to change:
+                           what needs the owner (a wall check that does not hold, an unwired hook, a live branch red for a day,
+                           a stopper that breaks on 3 branches in 7 days, a slow quick gate, a flaky test, a cleaning due), then the
+                           time of a pull request with its trend and the versions of suwgate, where the time goes, the rounds of ship
+                           and their reasons, what agents wait for your permission on, the slowest step by runs at once, and the
+                           flaky tests; a point or a median of fewer than 5 samples is left empty; written to suwgate-dashboard.html
+                           in the git common directory (--out <path> elsewhere), the path is printed; --days <n> the period (90 by
+                           default and at most); never runs the gate and never records a run; exit 2 on a bad suwgate.yml; asks
+                           GitHub (gh) for the merged pull requests and only for the gate-history artifacts newer than the last one
+                           it read, kept 90 days in the git common directory; the header says what was read and why not;
+                           --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
-                           the data of the page as one JSON object on stdout (schemaVersion, attention, ci, wall, runs, stopped,
-                           branches, steps, guards, exceptions, hooks, quietGuards, criteria, plugin, garden, timing, about), no file
-  suwgate dashboard --serve [--port <n>]
-                           the same page live, at http://127.0.0.1:<port>/ (4780, else the next free port), for a browser tab kept
-                           open beside the work: it follows new runs, cleaning traces and changes of suwgate.yml within seconds and
-                           keeps the opened parts open; answers only this machine, asks GitHub for the wall and for new runs of CI at
-                           most every 5 minutes, writes only the runs of CI it read; runs until interrupted, so start it in the background  suwgate garden-ran <kind>=<count> ...
+                           the data of the page as one JSON object on stdout (schemaVersion, repository, days, generated, sources,
+                           attention, pullTimes, work, rounds, asked, parallel, flaky), no file
+  suwgate garden-ran <kind>=<count> ...
                            records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
                            git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
@@ -255,7 +255,7 @@ Follow these steps in order; each has the form a person types in a session and t
 | :------------------------ | :--------------------- | :------------------------------------------------------------------------- |
 | `suwgate`                 | the agent              | every command of the CLI, the rules an agent keeps, how to read the output |
 | `insights`                | the agent              | answers questions about the gate's state from `suwgate dashboard --json`   |
-| `/suwgate:dashboard`      | you                    | starts the live dashboard in the background and gives the address          |
+| `/suwgate:dashboard`      | you                    | writes the dashboard page and gives its path                               |
 | `/suwgate:dashboard-open` | you                    | the same, and opens it in your browser                                     |
 | `/suwgate:doctor`         | you                    | runs `suwgate doctor` and reports each finding with its fix                |
 | `/suwgate:ship`           | you, or a refused push | takes a finished change to a pull request (agent `shipper`)                |
@@ -269,7 +269,7 @@ The plugin has two agents, each with its own clean context. `/suwgate:ship` star
 | `suwgate:shipper`    | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, and starts the simplifier and the suwagent skills |
 | `suwgate:simplifier` | shell, files                   | makes the change simpler without changing its behaviour; commits it, never pushes                               |
 
-The plugin describes suwgate 0.26.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or the dashboard's part Shipping time, and the skills say so instead of working around it.
+The plugin describes suwgate 0.26.0; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
 
 ## Configuration
 

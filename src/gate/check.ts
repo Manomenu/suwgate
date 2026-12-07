@@ -7,7 +7,7 @@ import { parse } from "yaml";
 import { loadConfig, MAX_ALIASES, type Catalog, type Config } from "./config.ts";
 import type { GuardException } from "./contract.ts";
 import { sameException } from "./guardsStep.ts";
-import { branchOf, recordRun, type RunMode, type RunRecord, type RunSource } from "./history.ts";
+import { branchOf, headOf, recordRun, suwgateVersion, type RunMode, type RunRecord, type RunSource, type ShipReason } from "./history.ts";
 import { allSteps, GUARDS_STEP, listSteps, plan, type Target } from "./plan.ts";
 import { report } from "./report.ts";
 import { changedFiles, fileOnMaster, repositoryFiles, repositoryRoot } from "./repository.ts";
@@ -23,6 +23,7 @@ export interface CheckOptions {
     catalog: Catalog;
     mode?: RunMode;
     source?: RunSource;
+    reason?: ShipReason;
     without?: readonly string[];
 }
 
@@ -96,7 +97,7 @@ async function run(
         target?: Target;
         without?: readonly string[];
         runFolder?: string;
-        recorded?: { mode: RunMode; source: RunSource };
+        recorded?: { mode: RunMode; source: RunSource; reason?: ShipReason };
     },
 ): Promise<CheckResult> {
     const { root, config } = prepared;
@@ -165,6 +166,7 @@ async function run(
 function runRecord(input: {
     mode: RunMode;
     source: RunSource;
+    reason?: ShipReason;
     root: string;
     results: readonly StepResult[];
     failedTests: ReadonlyMap<string, string[]>;
@@ -195,6 +197,9 @@ function runRecord(input: {
         guards: tally?.failed ?? {},
         excepted: tally?.excepted ?? {},
         ci: input.ci,
+        ...headOf(input.root),
+        version: suwgateVersion(),
+        ...(input.reason === undefined ? {} : { reason: input.reason }),
     };
 }
 
@@ -208,7 +213,11 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
     if ("exitCode" in prepared) return prepared;
     return run(command, prepared, {
         ...options,
-        recorded: { mode: options.mode ?? (options.quick ? "quick" : "full"), source: options.source ?? "cli" },
+        recorded: {
+            mode: options.mode ?? (options.quick ? "quick" : "full"),
+            source: options.source ?? "cli",
+            ...(options.reason === undefined ? {} : { reason: options.reason }),
+        },
     });
 }
 

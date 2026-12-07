@@ -136,7 +136,7 @@ needs neither goes through without suwagent.
 7. **Review**, when the size says so: run `/suwagent:agent-review` on the branch. It starts suwagent's own
    read-only reviewer in a clean context and returns its findings as a short list, each with a severity,
    file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding:
-   fix it and go back to step 4. Keep every finding left unfixed, with its guard, for step 8 and the hand-back.
+   fix it and go back to step 4, where this round is `suwgate ship --reason review`, so the dashboard counts why ship ran again. Keep every finding left unfixed, with its guard, for step 8 and the hand-back.
    Then write the guards of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
    under the heading `## Guard candidates`, for every finding fixed or not: one line `- <guard> · <finding> (<file:line>)`
    per finding whose guard is not none, or the single line `none` when the review named no guard. `/suwgate:garden`

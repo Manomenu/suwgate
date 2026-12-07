@@ -1,174 +1,304 @@
 import { describe, expect, it } from "vitest";
 
-import { criterionIds } from "../profiles/criteriaRan.ts";
-import { summarize } from "./stats.ts";
-import { collected, history, NOW, run, wiredHooks } from "./dashboardTesting.ts";
-const demo = (number: number): string => ["AC", "demo", String(number)].join("-");
+import { hookRows, type MergedPull } from "./dashboard.ts";
+import { collected, history, many, run, shipped, withPulls } from "./dashboardTesting.ts";
+import type { RunRecord } from "./history.ts";
 
-function fakeFiles(files: Record<string, string>) {
-    return { files: Object.keys(files), read: (file: string) => files[file] ?? null };
-}
-
-const spec = `<section data-role="acceptance"><code>${demo(1)}</code><code>${demo(2)}</code><code>${demo(3)}</code></section>`;
-
-describe("collecting the dashboard", () => {
-    it("AC-dashboard-5: takes the numbers of the runs part and the quiet guards from the same summary as suwgate stats", () => {
-        const data = collected();
-
-        expect(data.stats).toEqual(summarize(history, 30, NOW));
-        expect(data.stats.quiet).toContain("quiet-guard");
+describe("the attention panel", () => {
+    it("AC-dashboard-12: lists nothing when nothing needs the owner", () => {
+        expect(collected().attention).toEqual([]);
     });
 
-    it("AC-dashboard-5: follows --days for the period of every number", () => {
-        expect(collected({ days: 1 }).stats).toEqual(summarize(history, 1, NOW));
-        expect(collected({ days: 1 }).stats.runs).toBe(1);
-    });
+    it("AC-dashboard-7: raises each wall check that does not hold with its fix, never one that holds, and says once that the wall was not checked", () => {
+        const wall = collected({
+            wall: [
+                { name: "pull request required before merging", state: "holds", detail: "" },
+                { name: "force pushes blocked", state: "broken", detail: 'enable "Block force pushes"' },
+                { name: "status checks required", state: "unchecked", detail: "gh cannot answer: no network" },
+                { name: "linear history", state: "unchecked", detail: "gh cannot answer: no network" },
+            ],
+        }).attention;
 
-    it("AC-dashboard-6: lists every step, every guard with its set and state, every exception with its covered findings and every hook", () => {
-        const data = collected({
-            ...fakeFiles({
-                ".claude/settings.json": '{"hooks":{"Stop":[{"hooks":[{"command":"node cli.ts hook stop"}]}]}}',
-                ".githooks/pre-commit": "node src/cli.ts hook pre-commit",
-            }),
-            hooksPath: ".githooks",
-        });
-
-        expect(data.steps.map((step) => step.id)).toEqual(["guards", "lint"]);
-        expect(data.guards).toEqual([
-            { id: "core-guard", set: "core", state: "active", skipReason: "" },
-            { id: "quiet-guard", set: "core", state: "active", skipReason: "" },
-            { id: "repository-layout", set: "stack", state: "set not taken", skipReason: "" },
-            { id: "skipped-guard", set: "core", state: "skipped", skipReason: "not needed here" },
-        ]);
-        expect(data.exceptions).toEqual([
-            { guard: "core-guard", target: "docs/a.md", reason: "the doc names files of another repository", covered: 0, sharedBy: 1 },
-        ]);
-        expect(data.hooks.map((hook) => [hook.id, hook.wired])).toEqual([
-            ["guard-edit", false],
-            ["guard-pr", false],
-            ["stop", true],
-            ["pre-commit", true],
-            ["pre-push", false],
+        expect(wall).toEqual([
+            { kind: "wall", text: "force pushes blocked is not in place", fix: 'enable "Block force pushes"' },
+            { kind: "wall", text: "the wall was not checked", fix: "gh cannot answer: no network" },
         ]);
     });
 
-    it("AC-dashboard-6: counts the findings an exception covered in the latest run of its guard, not summed over runs", () => {
+    it("AC-dashboard-32: raises every hook that is not wired, with the place it belongs in", () => {
+        const items = collected({ hooks: hookRows(() => null, "") }).attention;
+
+        expect(items.map((item) => [item.text, item.fix])).toEqual([
+            ["the guard-edit hook is not wired", "wire it in .claude/settings.json"],
+            ["the guard-pr hook is not wired", "wire it in .claude/settings.json"],
+            ["the stop hook is not wired", "wire it in .claude/settings.json"],
+            ["the pre-commit hook is not wired", "wire it in core.hooksPath"],
+            ["the pre-push hook is not wired", "wire it in core.hooksPath"],
+        ]);
+    });
+
+    it("AC-dashboard-33: raises a live branch whose newest run is red and older than 24 hours, with its cause", () => {
         const runs = [
-            run({ at: "2026-11-01T10:00:00.000Z", excepted: { "core-guard": 7 } }),
-            run({ at: "2026-12-01T10:00:00.000Z", excepted: { "core-guard": 3 } }),
-        ];
-
-        expect(collected({ runs }).exceptions[0]?.covered).toBe(3);
-    });
-
-    it("AC-dashboard-12: raises each broken wall check and each guard or step that stopped the gate", () => {
-        const data = collected(wiredHooks);
-
-        expect(data.attention.map((item) => [item.kind, item.text])).toEqual([
-            ["wall", "force pushes blocked"],
-            ["broken", "unit-tests stopped the gate 1 time"],
-            ["broken", "repository-layout stopped the gate 1 time"],
-        ]);
-    });
-
-    it("AC-dashboard-12: does not raise a step whose newest run on its branch is green again", () => {
-        const fixed = [
-            run({ at: "2026-11-30T10:00:00.000Z", verdict: "red", steps: [{ id: "e2e", verdict: "fail", seconds: 9 }] }),
-            run({ at: "2026-12-01T10:00:00.000Z", steps: [{ id: "e2e", verdict: "pass", seconds: 9 }] }),
-        ];
-
-        expect(collected({ ...wiredHooks, wall: [], runs: fixed }).attention).toEqual([]);
-        expect(collected({ ...wiredHooks, wall: [], runs: fixed.slice(0, 1) }).attention).toEqual([
-            { kind: "broken", text: "e2e stopped the gate 1 time", detail: "still red on feature/x" },
-        ]);
-    });
-
-    it("AC-dashboard-12: names the tests that failed instead of their step, five at most and the rest as a count", () => {
-        const failing = (failed: string[]) => [
-            run({ at: "2026-12-01T10:00:00.000Z", verdict: "red", steps: [{ id: "e2e", verdict: "fail", seconds: 9, failed }] }),
-        ];
-        const two = collected({ ...wiredHooks, wall: [], runs: failing(["account menu shows sign out", "saves a draft"]) });
-        const seven = collected({ ...wiredHooks, wall: [], runs: failing(["a", "b", "c", "d", "e", "f", "g"]) });
-
-        expect(two.attention).toEqual([
-            { kind: "broken", text: "account menu shows sign out", detail: "e2e · still red on feature/x" },
-            { kind: "broken", text: "saves a draft", detail: "e2e · still red on feature/x" },
-        ]);
-        expect(seven.attention.map((item) => item.text)).toEqual(["a", "b", "c", "d", "e", "2 more failed tests of e2e"]);
-        expect(two.stopped[0]?.tests).toEqual(["account menu shows sign out", "saves a draft"]);
-    });
-
-    it("AC-dashboard-12: raises every hook that is not wired, with the place it belongs in", () => {
-        const data = collected({ wall: [], runs: [] });
-
-        expect(data.attention.map((item) => [item.kind, item.text, item.detail])).toEqual([
-            ["have", "the guard-edit hook is not wired", "in .claude/settings.json"],
-            ["have", "the guard-pr hook is not wired", "in .claude/settings.json"],
-            ["have", "the stop hook is not wired", "in .claude/settings.json"],
-            ["have", "the pre-commit hook is not wired", "in core.hooksPath"],
-            ["have", "the pre-push hook is not wired", "in core.hooksPath"],
-        ]);
-    });
-
-    it("AC-dashboard-12: raises nothing when the wall holds and nothing stopped the gate", () => {
-        const data = collected({ ...wiredHooks, wall: [{ name: "x", state: "unchecked", detail: "gh is not installed" }], runs: [] });
-
-        expect(data.attention).toEqual([]);
-    });
-
-    it("AC-dashboard-16: lists every criterion of the specs with the test files that name it and their kind", () => {
-        const data = collected({
-            ...fakeFiles({
-                "docs/visual/spec/demo.html": spec,
-                "src/a.test.ts": `it("${demo(1)}: works", () => {})`,
-                "e2e/b.e2e.ts": `test('${demo(1)}: in the browser', () => {})`,
-                "Demo.Tests.cs": `[Trait("criterion", "${demo(2)}")]`,
-                "src/notATest.ts": `"${demo(3)}: only in a source file"`,
+            ...history,
+            run({
+                at: "2026-11-30T08:00:00.000Z",
+                branch: "feature/stuck",
+                verdict: "red",
+                steps: [{ id: "unit-tests", verdict: "fail", seconds: 9 }],
             }),
-            criterionIds,
-        });
+            run({ at: "2026-12-02T09:00:00.000Z", branch: "feature/fresh", verdict: "red" }),
+            run({ at: "2026-11-29T08:00:00.000Z", branch: "feature/fixed", verdict: "red" }),
+            run({ at: "2026-11-30T08:00:00.000Z", branch: "feature/fixed" }),
+        ];
 
-        expect(data.criteria).toEqual([
+        const items = collected({ runs, liveBranches: new Set(["feature/stuck", "feature/fresh", "feature/fixed"]) }).attention;
+
+        expect(items).toEqual([
             {
-                id: demo(1),
-                spec: "docs/visual/spec/demo.html",
-                tests: [
-                    { file: "src/a.test.ts", kind: "unit" },
-                    { file: "e2e/b.e2e.ts", kind: "e2e" },
-                ],
+                kind: "stuck",
+                text: "feature/stuck has been red for 2 days",
+                fix: "its last run failed on unit-tests: fix it or delete the branch",
             },
-            { id: demo(2), spec: "docs/visual/spec/demo.html", tests: [{ file: "Demo.Tests.cs", kind: ".NET" }] },
-            { id: demo(3), spec: "docs/visual/spec/demo.html", tests: [] },
         ]);
     });
 
-    it("AC-dashboard-16: counts a file of a kind criteria.json adds as a test when it names the criterion as a whole word", () => {
+    it("AC-dashboard-36: raises nothing for a red branch that was deleted or merged", () => {
+        const red = run({ at: "2026-11-30T08:00:00.000Z", branch: "feature/gone", verdict: "red" });
+        const merged = { number: 9, branch: "feature/gone", createdAt: "2026-11-30T09:00:00.000Z", mergedAt: "2026-11-30T10:00:00.000Z" };
+
+        expect(collected({ runs: [red], liveBranches: new Set() }).attention).toEqual([]);
+        expect(
+            collected({ runs: [red], liveBranches: new Set(["feature/gone"]), pulls: { state: "read", reason: "", pulls: [merged] } })
+                .attention,
+        ).toEqual([]);
+    });
+
+    it("AC-dashboard-34: raises a stopper of ship or the full gate on 3 branches in 7 days, merged ones too, and not one on 2", () => {
+        const red = (branch: string, mode: RunRecord["mode"], guard: string) =>
+            run({ at: "2026-11-30T08:00:00.000Z", branch, mode, verdict: "red", guards: { [guard]: 1 } });
+        const runs = [
+            red("feature/a", "ship", "no-comments"),
+            red("feature/b", "full", "no-comments"),
+            red("feature/merged", "ship", "no-comments"),
+            red("feature/a", "ship", "changeset"),
+            red("feature/b", "ship", "changeset"),
+            red("feature/c", "quick", "changeset"),
+            run({ at: "2026-11-20T08:00:00.000Z", branch: "feature/old", mode: "ship", verdict: "red", guards: { changeset: 1 } }),
+        ];
+
+        expect(collected({ runs }).attention).toEqual([
+            {
+                kind: "notorious",
+                text: "no-comments stopped ship or the full gate on 3 branches in 7 days",
+                fix: "the same mistake keeps coming back: make it impossible earlier, with a hook, a template or a step that fixes it",
+            },
+        ]);
+    });
+
+    it("AC-dashboard-35: says when the quick gate went over its budget 3 times in 7 days, with its slowest step", () => {
+        const over = (at: string) =>
+            run({
+                at,
+                overBudget: true,
+                steps: [
+                    { id: "lint", verdict: "pass", seconds: 30 },
+                    { id: "typecheck", verdict: "pass", seconds: 10 },
+                ],
+            });
+        const twice = [over("2026-12-01T08:00:00.000Z"), over("2026-12-01T09:00:00.000Z")];
+
+        expect(collected({ runs: twice }).attention).toEqual([]);
+        expect(collected({ runs: [...twice, over("2026-12-01T10:00:00.000Z")] }).attention).toEqual([
+            {
+                kind: "slow",
+                text: "the quick gate went over its budget 3 times in 7 days",
+                fix: "its slowest step is lint: move it to the full gate or speed it up",
+            },
+        ]);
+    });
+
+    it("AC-dashboard-9: says the cleaning is due once 50 pull requests merged into master since the last one, or since the start, and gives no date", () => {
+        const lastCleaning = { at: "2026-10-01T10:00:00.000Z", branch: "master", found: {} };
+
+        expect(collected({ garden: null, mainChanges: 50 }).attention).toEqual([
+            {
+                kind: "cleaning",
+                text: "50 pull requests merged into master and the cleaning has never run here",
+                fix: "run /suwgate:garden",
+            },
+        ]);
+        expect(collected({ garden: lastCleaning, mainChanges: 72 }).attention).toEqual([
+            { kind: "cleaning", text: "72 pull requests merged into master since the last cleaning", fix: "run /suwgate:garden" },
+        ]);
+        expect(collected({ garden: lastCleaning, mainChanges: 49 }).attention).toEqual([]);
+        expect(collected({ garden: null, mainChanges: 3 }).attention).toEqual([]);
+    });
+});
+
+describe("the time of a pull request", () => {
+    it("AC-dashboard-37: counts from the first run on its branch to the merge, split into building, shipping and review, with the median", () => {
+        const times = collected(withPulls(many(5, 0))).pullTimes;
+
+        expect(times.pulls).toHaveLength(5);
+        expect(times.medianSeconds).toBe(3 * 3600);
+        expect(times.stages).toEqual({ build: 3600, ship: 1800, review: 5400 });
+    });
+
+    it("AC-dashboard-37: counts a branch merged twice from the run after its first merge, and leaves out a pull request with no run here", () => {
+        const first = shipped(0, "feature/again", 1);
+        const second = shipped(5, "feature/again", 2);
+        const foreign: MergedPull = {
+            number: 3,
+            branch: "feature/elsewhere",
+            createdAt: "2026-11-20T09:00:00.000Z",
+            mergedAt: "2026-11-20T10:00:00.000Z",
+        };
         const data = collected({
-            ...fakeFiles({
-                "docs/visual/spec/demo.html": spec,
-                "criteria.json": JSON.stringify({ kinds: [{ kind: "smoke test (helm)", paths: ["deploy/**/smoke-test.yaml"], how: "x" }] }),
-                "deploy/chart/templates/smoke-test.yaml": `expect ${demo(1)} "the page answers"\nexpect ${demo(2)}0 "another id"`,
-                "deploy/chart/values.yaml": `# ${demo(3)}`,
-            }),
-            criterionIds,
+            runs: [...first.runs, ...second.runs],
+            pulls: { state: "read", reason: "", pulls: [first.pull, second.pull, foreign] },
         });
 
-        expect(data.criteria?.map((criterion) => criterion.tests)).toEqual([
-            [{ file: "deploy/chart/templates/smoke-test.yaml", kind: "smoke test (helm)" }],
-            [],
-            [],
+        expect(data.pullTimes.pulls.map((pull) => [pull.number, pull.totalSeconds])).toEqual([
+            [1, 3 * 3600],
+            [2, 3 * 3600],
+        ]);
+        expect(data.pullTimes.withoutRuns).toBe(1);
+    });
+
+    it("AC-dashboard-37: gives no median below five pull requests", () => {
+        expect(collected(withPulls(many(4, 0))).pullTimes.medianSeconds).toBeNull();
+    });
+
+    it("AC-dashboard-38: has a point per hour of today and per day of the period, each with its count, and none below five", () => {
+        const sameDay = Array.from({ length: 5 }, (_, index) => shipped(10, `feature/d${index}`, index));
+        const times = collected(withPulls([...sameDay, shipped(12, "feature/lone", 9)])).pullTimes;
+
+        expect(times.today).toHaveLength(24);
+        expect(times.byDay).toHaveLength(30);
+        expect(
+            times.byDay.filter((point) => point.count > 0).map((point) => [point.at.slice(0, 10), point.count, point.medianSeconds]),
+        ).toEqual([
+            ["2026-11-20", 5, 3 * 3600],
+            ["2026-11-22", 1, null],
         ]);
     });
 
-    it("AC-dashboard-16: has no criteria when the repository has no spec", () => {
-        expect(collected({ ...fakeFiles({ "src/a.test.ts": "x" }), criterionIds }).criteria).toBeNull();
+    it("AC-dashboard-39: marks every change of the suwgate version and gives the median before and after the last one, or none below five", () => {
+        const before = many(5, 0, "0.1.0");
+        const times = collected(withPulls([...before, ...many(5, 6, "0.2.0")])).pullTimes;
+
+        expect(times.changes).toEqual([{ at: "2026-11-16T09:00:00.000Z", version: "0.2.0" }]);
+        expect(times.beforeAfter).toMatchObject({
+            version: "0.2.0",
+            before: { count: 5, medianSeconds: 3 * 3600 },
+            after: { count: 5, medianSeconds: 3 * 3600 },
+        });
+        expect(collected(withPulls([...before, ...many(2, 6, "0.2.0")])).pullTimes.beforeAfter?.after).toMatchObject({
+            count: 2,
+            medianSeconds: null,
+        });
+    });
+    it("AC-dashboard-39: marks a version once, when it first runs, while worktrees on two versions take turns", () => {
+        const turns = [0, 1, 2, 3, 4].map((day) => shipped(day, `feature/t${day}`, day, { version: day % 2 === 0 ? "0.1.0" : "0.2.0" }));
+
+        expect(collected(withPulls(turns)).pullTimes.changes).toEqual([{ at: "2026-11-11T09:00:00.000Z", version: "0.2.0" }]);
+    });
+});
+
+describe("the rounds of ship", () => {
+    it("AC-dashboard-41: gives the median of rounds per merged pull request and the rounds of each reason, an unrecorded one as not recorded", () => {
+        const items = Array.from({ length: 5 }, (_, index) =>
+            shipped(index, `feature/r${index}`, index, { reasons: index === 0 ? ["first", "review", undefined] : ["first", "ci"] }),
+        );
+
+        const rounds = collected(withPulls(items)).rounds;
+
+        expect(rounds.medianPerPull).toBe(2);
+        expect(rounds.reasons).toEqual([
+            { reason: "first", rounds: 5 },
+            { reason: "ci", rounds: 4 },
+            { reason: "not recorded", rounds: 1 },
+            { reason: "review", rounds: 1 },
+        ]);
+    });
+});
+
+describe("runs at once", () => {
+    it("AC-dashboard-43: follows the slowest step by day with one line per number of runs at once, and no point below five runs", () => {
+        const e2e = (at: string, seconds: number) =>
+            run({
+                at,
+                seconds: 120,
+                mode: "ship",
+                steps: [
+                    { id: "e2e", verdict: "pass", seconds },
+                    { id: "lint", verdict: "pass", seconds: 3 },
+                ],
+            });
+        const alone = Array.from({ length: 5 }, (_, index) => e2e(`2026-12-01T0${index}:00:00.000Z`, 40));
+        const paired = Array.from({ length: 5 }, (_, index) => [
+            e2e(`2026-12-01T1${index}:00:00.000Z`, 60),
+            e2e(`2026-12-01T1${index}:00:30.000Z`, 70),
+        ]).flat();
+
+        const found = collected({ runs: [...alone, ...paired] }).parallel;
+
+        expect(found.step).toBe("e2e");
+        expect(found.lines.map((line) => [line.level, line.overall.count, line.overall.medianSeconds])).toEqual([
+            ["1", 5, 40],
+            ["2", 10, 65],
+            ["3", 0, null],
+            ["4 or more", 0, null],
+        ]);
+        expect(found.lines[0]?.points.find((point) => point.count > 0)).toMatchObject({
+            at: "2026-12-01T00:00:00.000Z",
+            count: 5,
+            medianSeconds: 40,
+        });
+    });
+});
+
+describe("flaky tests", () => {
+    const full = (verdict: "pass" | "fail", commit = "abc") =>
+        run({
+            mode: "full",
+            ci: true,
+            commit,
+            verdict: verdict === "pass" ? "green" : "red",
+            steps: [{ id: "unit-tests", verdict, seconds: 9, ...(verdict === "fail" ? { failed: ["adds two numbers"] } : {}) }],
+        });
+
+    it("AC-dashboard-44: lists a test that failed and passed in full runs of the same commit, and raises it in the panel", () => {
+        const data = collected({ runs: [full("fail"), full("pass")] });
+
+        expect(data.flaky).toEqual({ tests: [{ test: "adds two numbers", step: "unit-tests", commits: 1 }], pairs: 1 });
+        expect(data.attention).toEqual([
+            {
+                kind: "flaky",
+                text: "adds two numbers",
+                fix: "unit-tests failed and passed on the same commit: make the test deterministic",
+            },
+        ]);
     });
 
-    it("AC-dashboard-10: collects with no recorded runs", () => {
-        const data = collected({ runs: [] });
+    it("AC-dashboard-44: counts the pairs it looked at when no test is flaky", () => {
+        expect(collected({ runs: [full("fail"), full("fail"), full("pass", "def"), full("pass", "def")] }).flaky).toEqual({
+            tests: [],
+            pairs: 2,
+        });
+        expect(collected({ runs: [full("fail", "one"), full("pass", "two")] }).flaky).toEqual({ tests: [], pairs: 0 });
+    });
+});
 
-        expect(data.stats.runs).toBe(0);
-        expect(data.stopped).toEqual([]);
-        expect(data.branches).toEqual([]);
+describe("no data", () => {
+    it("AC-dashboard-10: collects with no recorded runs and no pull requests", () => {
+        const data = collected({ runs: [], pulls: { state: "read", reason: "", pulls: [] } });
+
+        expect([data.pullTimes.pulls, data.rounds.reasons, data.parallel.step, data.flaky]).toEqual([
+            [],
+            [],
+            null,
+            { tests: [], pairs: 0 },
+        ]);
     });
 });

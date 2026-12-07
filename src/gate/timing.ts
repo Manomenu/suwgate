@@ -30,12 +30,26 @@ export interface TimingEvent {
     step?: string;
     skill?: string;
     tool?: string;
+    asked?: string;
     durationMs?: number;
     background?: true;
 }
 
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\s|$)/g;
 const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
+
+const ASKED_WORDS = 2;
+const PLAIN_WORD = /^[A-Za-z0-9_][\w.-]{0,23}$/;
+
+export function askedOf(tool: string, command: string | undefined): string {
+    if (tool !== "Bash" || command === undefined) return tool;
+    const words = command
+        .trim()
+        .split(/\s+/)
+        .filter((word) => !/^\w+=/.test(word));
+    const plain = words.slice(0, ASKED_WORDS).filter((word) => PLAIN_WORD.test(word));
+    return plain.length === 0 ? "Bash" : plain.join(" ");
+}
 
 export function stepOf(command: string): string | null {
     const unquoted = command.replace(HEREDOC, "").replace(QUOTED, "''");
@@ -82,9 +96,9 @@ export function timingEvent(input: string, now: Date, file: string): TimingEvent
     if (event === "SubagentStart" || event === "SubagentStop") return { ...base, agentType: text(hook["agent_type"]) ?? "agent" };
     if (event === "Stop" || event === "UserPromptSubmit") return base;
     const tool = text(hook["tool_name"]) ?? "tool";
-    if (event === "PermissionRequest") return { ...base, tool };
-    if (event !== "PostToolUse" && event !== "PostToolUseFailure") return null;
     const input_ = (hook["tool_input"] ?? {}) as Record<string, unknown>;
+    if (event === "PermissionRequest") return { ...base, tool, asked: askedOf(tool, text(input_["command"])) };
+    if (event !== "PostToolUse" && event !== "PostToolUseFailure") return null;
     const durationMs = typeof hook["duration_ms"] === "number" ? hook["duration_ms"] : 0;
     const step = tool === "Bash" ? stepOf(text(input_["command"]) ?? "") : null;
     if (step !== null) return { ...base, step, durationMs, ...(input_["run_in_background"] === true ? { background: true as const } : {}) };
@@ -140,7 +154,7 @@ interface Span {
 }
 
 interface Wait {
-    kind: "permission" | "turn";
+    asked: string;
     session: string;
     context: string;
     start: number;
@@ -163,13 +177,8 @@ function waitsOf(events: readonly TimingEvent[]): Wait[] {
             const next = later.find((other) => contextOf(other) === contextOf(event));
             if (next === undefined) return [];
             const end = next.event.startsWith("PostToolUse") ? time(next) - (next.durationMs ?? 0) : time(next);
-            return [{ kind: "permission", session: event.session, context: contextOf(event), start: time(event), end }];
-        }
-        if (event.event === "Stop") {
-            const { stop, prompt } = turnEnd(events.slice(index));
-            return stop !== event || prompt === undefined
-                ? []
-                : [{ kind: "turn", session: event.session, context: MAIN, start: time(event), end: time(prompt) }];
+            const asked = event.asked ?? (event.tool === "Bash" ? "Bash (command not recorded)" : (event.tool ?? "tool"));
+            return [{ asked, session: event.session, context: contextOf(event), start: time(event), end }];
         }
         return [];
     });
@@ -224,24 +233,43 @@ function overlap(a: { start: number; end: number }, b: { start: number; end: num
     return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
 }
 
-interface TimingRow {
-    path: string[];
+export type WorkKind = "gate" | "ci" | "review" | "pull request and proof" | "commit and push" | "own work";
+
+interface KindRow {
+    kind: WorkKind;
     times: number;
     totalMs: number;
-    medianMs: number;
+    medianMs: number | null;
+}
+
+interface AskedRow {
+    asked: string;
+    times: number;
+    totalMs: number;
+    longestMs: number;
+}
+
+const REVIEWER = "suwagent:reviewer";
+
+function kindOf(name: string): WorkKind | null {
+    if (name.startsWith("gate: ")) return "gate";
+    if (name.startsWith("ci: ")) return "ci";
+    if (name === REVIEWER) return "review";
+    if (name.startsWith("pull request") || name.startsWith("proof: ") || name === "merge") return "pull request and proof";
+    if (name.startsWith("git: ")) return "commit and push";
+    return null;
 }
 
 export interface TimingSummary {
-    work: TimingRow[];
     workMs: number;
-    waiting: { permission: { times: number; totalMs: number }; turn: { times: number; totalMs: number } };
-    background: Record<string, number>;
+    kinds: KindRow[];
+    asked: AskedRow[];
+    permission: { times: number; totalMs: number };
 }
 
-function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; parents: Map<Span, Span | null>; waits: Wait[] } {
+function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; roots: Span[]; waits: Wait[] } {
     const waits = waitsOf(events);
     const spans = spansOf(events);
-    const parents = new Map(spans.map((span) => [span, parentOf(span, spans)]));
     const descendants = (span: Span): Set<string> =>
         new Set([
             span.inner ?? "",
@@ -249,66 +277,50 @@ function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; parents:
         ]);
     for (const span of spans.filter((candidate) => candidate.inner !== null)) {
         const contexts = descendants(span);
-        const waited = waits
-            .filter((wait) => wait.kind === "permission" && contexts.has(wait.context))
-            .reduce((sum, wait) => sum + overlap(wait, span), 0);
+        const waited = waits.filter((wait) => contexts.has(wait.context)).reduce((sum, wait) => sum + overlap(wait, span), 0);
         span.active = Math.max(0, length(span) - waited);
     }
-    return { spans, parents, waits };
-}
-
-function pathOf(span: Span, parents: Map<Span, Span | null>): string[] {
-    const parent = parents.get(span) ?? null;
-    return parent === null ? [span.name] : [...pathOf(parent, parents), span.name];
+    return { spans, roots: spans.filter((span) => parentOf(span, spans) === null), waits };
 }
 
 export function summarizeTiming(events: readonly TimingEvent[], days: number, now: Date): TimingSummary {
     const since = now.getTime() - days * DAY_MS;
     const recent = events.filter((event) => time(event) >= since);
-    const durations = new Map<string, number[]>();
-    const add = (path: readonly string[], ms: number): void => {
-        const key = JSON.stringify(path);
-        durations.set(key, [...(durations.get(key) ?? []), ms]);
-    };
     let workMs = 0;
-    const waiting = { permission: { times: 0, totalMs: 0 }, turn: { times: 0, totalMs: 0 } };
+    const permission = { times: 0, totalMs: 0 };
+    const kinds = new Map<WorkKind, number[]>();
+    const asked = new Map<string, number[]>();
     for (const session of new Set(recent.map((event) => event.session))) {
-        const { spans, parents, waits } = sessionSpans(recent.filter((event) => event.session === session));
+        const { spans, roots, waits } = sessionSpans(recent.filter((event) => event.session === session));
         for (const span of spans) {
-            const path = pathOf(span, parents);
-            add(path, span.active);
-            if (parents.get(span) === null) workMs += span.active;
-            const children = spans.filter((other) => parents.get(other) === span);
-            if (children.length > 0) {
-                const childMs = children.reduce((sum, child) => sum + child.active, 0);
-                add([...path, "own work"], Math.max(0, span.active - childMs));
-            }
+            const kind = kindOf(span.name);
+            if (kind !== null) kinds.set(kind, [...(kinds.get(kind) ?? []), span.active]);
         }
+        workMs += roots.reduce((sum, span) => sum + span.active, 0);
         for (const wait of waits) {
-            waiting[wait.kind].times += 1;
-            waiting[wait.kind].totalMs += Math.max(0, length(wait));
+            permission.times += 1;
+            permission.totalMs += Math.max(0, length(wait));
+            asked.set(wait.asked, [...(asked.get(wait.asked) ?? []), Math.max(0, length(wait))]);
         }
     }
-    const rows = [...durations.entries()].map(([key, values]) => ({
-        path: JSON.parse(key) as string[],
+    const measured = [...kinds.entries()].map(([kind, values]): KindRow => ({
+        kind,
         times: values.length,
         totalMs: values.reduce((sum, value) => sum + value, 0),
         medianMs: median(values),
     }));
-    const totals = new Map(rows.map((row) => [JSON.stringify(row.path), row.totalMs]));
-    const order = (row: TimingRow): number[] =>
-        row.path.map((_, depth) => -(totals.get(JSON.stringify(row.path.slice(0, depth + 1))) ?? 0));
-    const work = rows.sort((a, b) => {
-        const left = order(a);
-        const right = order(b);
-        for (let depth = 0; depth < Math.min(left.length, right.length); depth++) {
-            const difference = (left[depth] ?? 0) - (right[depth] ?? 0) || (a.path[depth] ?? "").localeCompare(b.path[depth] ?? "");
-            if (difference !== 0) return difference;
-        }
-        return left.length - right.length;
-    });
-    const background: Record<string, number> = {};
-    for (const event of recent)
-        if (event.step !== undefined && event.background === true) background[event.step] = (background[event.step] ?? 0) + 1;
-    return { work, workMs, waiting, background };
+    const ownMs = Math.max(0, workMs - measured.reduce((sum, row) => sum + row.totalMs, 0));
+    return {
+        workMs,
+        kinds: [...measured, { kind: "own work" as const, times: 0, totalMs: ownMs, medianMs: null }].sort((a, b) => b.totalMs - a.totalMs),
+        asked: [...asked.entries()]
+            .map(([name, values]) => ({
+                asked: name,
+                times: values.length,
+                totalMs: values.reduce((sum, value) => sum + value, 0),
+                longestMs: Math.max(...values),
+            }))
+            .sort((a, b) => b.totalMs - a.totalMs || a.asked.localeCompare(b.asked)),
+        permission,
+    };
 }

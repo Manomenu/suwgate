@@ -1,7 +1,7 @@
-import type { Catalog, Config } from "./config.ts";
-import type { DashboardInput } from "./dashboard.ts";
-import { collectDashboard } from "./dashboard.ts";
-import type { RunRecord } from "./history.ts";
+import type { Catalog } from "./config.ts";
+import { collectDashboard, hookRows, type DashboardInput, type MergedPull } from "./dashboard.ts";
+import type { RunRecord, ShipReason } from "./history.ts";
+import type { TimingSummary } from "./timing.ts";
 
 export const NOW = new Date("2026-12-02T10:40:00.000Z");
 
@@ -47,19 +47,6 @@ export const history: RunRecord[] = [
     }),
 ];
 
-const config: Config = {
-    profiles: ["library"],
-    directories: {},
-    guardSets: [],
-    add: [],
-    skip: [],
-    configure: {},
-    environment: {},
-    skippedGuards: [{ guard: "skipped-guard", reason: "not needed here" }],
-    exceptions: [{ guard: "core-guard", target: "docs/a.md", reason: "the doc names files of another repository" }],
-    settings: {},
-};
-
 const check = () => [];
 
 export const fakeCatalog: Catalog = {
@@ -67,11 +54,16 @@ export const fakeCatalog: Catalog = {
         { id: "core-guard", description: "d", profiles: "every", check },
         { id: "quiet-guard", description: "d", profiles: "every", check },
         { id: "repository-layout", description: "d", profiles: "every", set: "stack", check },
-        { id: "skipped-guard", description: "d", profiles: "every", check },
-        { id: "dotnet-only", description: "d", profiles: ["dotnet"], check },
     ],
     dotnetGuards: [],
     stepsFor: () => [{ id: "lint", title: "lint (eslint)", run: "true" }],
+};
+
+export const noTiming: TimingSummary = {
+    workMs: 0,
+    permission: { times: 0, totalMs: 0 },
+    kinds: [],
+    asked: [],
 };
 
 function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput {
@@ -81,21 +73,13 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         now: NOW,
         runs: history,
         ci: { state: "off", syncedTo: null, reason: "" },
-        config,
-        catalog: fakeCatalog,
-        wall: [
-            { name: "pull request required before merging", state: "holds", detail: "" },
-            { name: "force pushes blocked", state: "broken", detail: 'force pushes are not blocked: enable "Block force pushes"' },
-        ],
-        wallCheckedAt: NOW,
-        live: false,
-        files: [],
-        read: () => null,
-        hooksPath: "",
-        criterionIds: () => [],
-        plugin: null,
-        garden: null,
-        timing: { work: [], workMs: 0, waiting: { permission: { times: 0, totalMs: 0 }, turn: { times: 0, totalMs: 0 } }, background: {} },
+        pulls: { state: "read", reason: "", pulls: [] },
+        liveBranches: new Set(),
+        wall: [],
+        hooks: hookRows(wiredHooks.read, wiredHooks.hooksPath),
+        garden: { at: "2026-11-30T10:00:00.000Z", branch: "master", found: { docs: 1 } },
+        mainChanges: 3,
+        timing: noTiming,
         ...overrides,
     };
 }
@@ -110,4 +94,53 @@ const WIRED: Record<string, string> = {
     ".githooks/pre-push": "suwgate hook pre-push",
 };
 
-export const wiredHooks = { read: (file: string) => WIRED[file] ?? null, hooksPath: ".githooks" };
+const wiredHooks: { read: (file: string) => string | null; hooksPath: string } = {
+    read: (file: string) => WIRED[file] ?? null,
+    hooksPath: ".githooks",
+};
+
+const HOUR = 3_600_000;
+
+function iso(ms: number): string {
+    return new Date(ms).toISOString();
+}
+
+export function shipped(
+    day: number,
+    branch: string,
+    number: number,
+    options: { version?: string; reasons?: (ShipReason | undefined)[] } = {},
+) {
+    const start = Date.parse("2026-11-10T09:00:00.000Z") + day * 24 * HOUR;
+    const version = options.version ?? "0.1.0";
+    const reasons = options.reasons ?? ["first"];
+    const runs: RunRecord[] = [
+        run({ at: iso(start), seconds: 0, branch, version }),
+        ...reasons.map((reason, index) =>
+            run({
+                at: iso(start + HOUR + index * 60_000),
+                seconds: 0,
+                mode: "ship",
+                branch,
+                version,
+                steps: [{ id: "lint", verdict: "pass", seconds: 3 }],
+                ...(reason === undefined ? {} : { reason }),
+            }),
+        ),
+    ];
+    const pull: MergedPull = { number, branch, createdAt: iso(start + 1.5 * HOUR), mergedAt: iso(start + 3 * HOUR) };
+    return { runs, pull };
+}
+
+export function many(count: number, fromDay: number, version?: string) {
+    return Array.from({ length: count }, (_, index) =>
+        shipped(fromDay + index, `feature/p${fromDay + index}`, fromDay + index, version === undefined ? {} : { version }),
+    );
+}
+
+export function withPulls(items: readonly ReturnType<typeof shipped>[]) {
+    return {
+        runs: items.flatMap((item) => item.runs),
+        pulls: { state: "read" as const, reason: "", pulls: items.map((item) => item.pull) },
+    };
+}

@@ -17,6 +17,8 @@ function lines(output: string | null): string[] {
         .filter((line) => line.length > 0);
 }
 
+export const MAIN_BRANCHES = ["master", "origin/master"];
+
 export function repositoryRoot(cwd: string): string | null {
     return git(cwd, ["rev-parse", "--show-toplevel"])?.trim() ?? null;
 }
@@ -26,7 +28,7 @@ export function repositoryFiles(root: string): string[] {
 }
 
 function changeBase(root: string): string | null {
-    for (const branch of ["master", "origin/master"]) {
+    for (const branch of MAIN_BRANCHES) {
         const base = git(root, ["merge-base", "HEAD", branch])?.trim();
         if (base !== undefined && base.length > 0) return base;
     }
@@ -42,7 +44,7 @@ export function changedFiles(root: string): string[] {
 }
 
 export function fileOnMaster(root: string, file: string): string | null {
-    for (const branch of ["master", "origin/master"]) {
+    for (const branch of MAIN_BRANCHES) {
         const base = git(root, ["merge-base", "HEAD", branch])?.trim();
         if (base !== undefined && base.length > 0) return git(root, ["show", `${base}:${file}`]);
     }

@@ -6,7 +6,6 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { renderContext, readContext, type ContextData } from "./context.ts";
-import type { DashboardRequest } from "./dashboardFile.ts";
 import { fakeCatalog, NOW, run } from "./dashboardTesting.ts";
 
 const CLI = path.resolve(import.meta.dirname, "../cli.ts");
@@ -29,8 +28,7 @@ function data(overrides: Partial<ContextData> = {}): ContextData {
         unwiredHooks: [],
         branch: "feature/x",
         branchRuns: [],
-        stoppedIds: [],
-        attention: 0,
+        attention: [],
         ...overrides,
     };
 }
@@ -42,20 +40,8 @@ function repository(name: string, config: string | null = "profiles: [library]\n
     return root;
 }
 
-function requestFor(root: string, wall: DashboardRequest["wall"] = () => Promise.resolve([])): DashboardRequest {
-    return {
-        cwd: root,
-        days: 30,
-        out: undefined,
-        now: () => new Date(),
-        ci: () => Promise.resolve({ state: "off" as const, syncedTo: null, reason: "" }),
-        catalog: fakeCatalog,
-        extraFiles: [],
-        wall,
-        criterionIds: () => [],
-        plugin: () => null,
-        garden: () => null,
-    };
+function requestFor(root: string) {
+    return { cwd: root, now: () => new Date(), catalog: fakeCatalog, garden: () => null };
 }
 
 describe("suwgate context", () => {
@@ -90,12 +76,12 @@ describe("suwgate context", () => {
             run({ at: "2026-12-02T09:00:00.000Z", branch: "feature/x", verdict: "red", guards: { "repository-layout": 1 } }),
         ];
 
-        const text = renderContext(data({ branchRuns: runs, stoppedIds: ["repository-layout"], attention: 1 }));
+        const text = renderContext(data({ branchRuns: runs, attention: ["feature/x has been red for 1 day"] }));
 
         expect(text).toContain(
             "Branch feature/x: last run 2 Dec 09:00 UTC, red, stopped by repository-layout; red runs among the last 2 here: 1.",
         );
-        expect(text).toContain("1 thing from the runs and the hooks need the owner (stopped the gate: repository-layout)");
+        expect(text).toContain("1 thing from the runs and the hooks need the owner: feature/x has been red for 1 day");
         expect(renderContext(data())).toContain("no run recorded here yet");
     });
 
@@ -109,9 +95,8 @@ describe("suwgate context", () => {
             data({
                 branchRuns: runs,
                 branch: long,
-                stoppedIds: [long, long, long, long],
                 unwiredHooks: ["guard-edit", "guard-pr", "stop", "pre-commit", "pre-push"],
-                attention: 9,
+                attention: [long, long, long, long],
                 profiles: ["web", "library", "dotnet", "database"],
             }),
         );
@@ -120,13 +105,9 @@ describe("suwgate context", () => {
         expect(text).toContain("/suwgate:ship");
     });
 
-    it("context: reads local data only and never asks for the wall", () => {
-        const root = repository("no-wall");
-        const calls: string[] = [];
-        const request = requestFor(root, () => {
-            calls.push("wall");
-            throw new Error("the wall must not be asked");
-        });
+    it("context: reads local data only: it has no way to ask GitHub", () => {
+        const root = repository("local-only");
+        const request = requestFor(root);
         appendFileSync(
             path.join(root, ".git", "suwgate-runs.jsonl"),
             `${JSON.stringify(run({ at: new Date().toISOString(), branch: "feature/here", verdict: "red", guards: { hooks: 1 } }))}\n`,
@@ -134,7 +115,6 @@ describe("suwgate context", () => {
 
         const text = readContext(request, "0.17.0", path.join(root, "src", "cli.ts"));
 
-        expect(calls).toEqual([]);
         expect(text).toContain("Branch feature/here: last run");
         expect(text).toContain("stopped by hooks");
         expect(text).toContain("`node src/cli.ts`");

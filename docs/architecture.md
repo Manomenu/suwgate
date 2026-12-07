@@ -57,14 +57,16 @@ not record. The line holds the mode, the verdict, the times, the steps, the ids 
 failed the run or that an exception let through, which the guards step hands over as data next to its text. A write error is swallowed, so
 recording never changes a verdict, and a file above 5 MB loses its oldest half; `suwgate stats` reads it.
 
-`suwgate dashboard` (`src/gate/dashboardFile.ts`) reads the same history, the configuration and `suwgate doctor`'s checks and writes one
-read-only HTML page: `src/gate/breakdown.ts` aggregates the runs (what stopped the gate, branches, trends against the previous period),
-`src/gate/dashboard.ts` collects every figure from injected inputs, `src/gate/dashboardPage.ts` renders it (pure, no script, no
-resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes
-from the hooks' side (the checks of `suwgate doctor`, the installed suwagent in `src/session/suwagentInfo.ts`, the cleaning trace of
-`suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run.
+`suwgate dashboard` (`src/gate/dashboardFile.ts`) reads the same history, the merged pull requests (`gh pr list`), the branches not merged
+into `master`, the timing file and `suwgate doctor`'s checks, and writes one read-only HTML page: `src/gate/dashboard.ts` collects every
+answer from injected inputs, `src/gate/dashboardPage.ts` renders it with the line charts of `src/gate/dashboardChart.ts` (pure, no script,
+no resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes
+from the hooks' side (the checks of `suwgate doctor`, the cleaning trace of `suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives
+as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run. A run records its commit, whether the tree was
+clean and the version of suwgate; a ship run also the reason of its round, which `src/gate/shipReason.ts` works out from git and the
+history.
 
-`suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`stoppers`, `hookRows`, `attentionOf`) and local data only; the plugin's hook prints it at session start.
+`suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`hookRows`, `attentionOf`, `flakyTests`) and local data only; the plugin's hook prints it at session start.
 
 The runs of CI come through `src/gate/ciHistory.ts`. `gate.yml` uploads the run's `suwgate-runs.jsonl` as the artifact `gate-history-<attempt>`
 (the file is removed before the gate, so a runner that keeps its checkout sends only this run). `syncCi()` lists the artifacts through
@@ -76,12 +78,6 @@ first download that fails and marks as read only what it read, so the next call 
 `suwgate context` read it, and only the dashboard calls `syncCi()`. `gh` is injected, so the tests run without a network.
 
 `suwgate dashboard --json` prints `dashboardJson()` (`src/gate/dashboardJson.ts`), the collected data with a `schemaVersion`, instead of rendering it.
-
-`suwgate dashboard --serve` (`src/gate/dashboardServer.ts`, sources in `liveSources` of `dashboardFile.ts`) serves the same page with Node's
-`http`, bound to 127.0.0.1 only: `/` builds the page from the data of that moment, `/version` returns a fingerprint of the sizes and mtimes
-of the files the page reads (history, cleaning trace, `suwgate.yml`, the settings, the specs, the installed plugins), of the age of the
-cached wall result (the doctor is asked at most once per 5 minutes, with an injected clock in tests) and of the UTC date. The live page
-carries one inline script that polls `/version` and swaps the page's content in place, keeping the opened parts.
 
 Exit codes: 0 green, 1 red, 2 a usage problem or an invalid `suwgate.yml`, with every problem listed as `suwgate.yml:<line>:<column>`.
 
