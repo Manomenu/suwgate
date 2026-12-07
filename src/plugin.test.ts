@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -295,6 +295,50 @@ describe("the suwgate plugin", () => {
         const here = spawnSync("sh", ["-c", script], { env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT }, encoding: "utf8" });
         expect(here.status).toBe(0);
         expect(here.stdout).toContain("/suwgate:ship");
+    });
+
+    it("finds the repository from the hook's cwd only where the project Claude Code names has no suwgate.yml, the nearest one up", () => {
+        const hooks = json("claude-plugin", "context", "hooks.json") as { hooks: Record<string, { hooks: { args: string[] }[] }[]> };
+        const parent = mkdtempSync(path.join(tmpdir(), "suwgate-hook-cwd-"));
+        const record = path.join(parent, "record");
+        const repository = (dir: string): string => {
+            mkdirSync(path.join(dir, "node_modules", ".bin"), { recursive: true });
+            mkdirSync(path.join(dir, "sub"), { recursive: true });
+            writeFileSync(path.join(dir, "suwgate.yml"), "profiles: [library]\n");
+            const bin = path.join(dir, "node_modules", ".bin", "suwgate");
+            writeFileSync(bin, `#!/bin/sh\nprintf '%s|%s|%s\\n' "$PWD" "$CLAUDE_PROJECT_DIR" "$(cat)" >> "${record}"\necho context\n`);
+            chmodSync(bin, 0o755);
+            return dir;
+        };
+        const first = repository(path.join(parent, "first"));
+        const second = repository(path.join(parent, "second"));
+        const inner = repository(path.join(first, "inner"));
+        const run = (event: string, projectDir: string, input: string): string => {
+            rmSync(record, { force: true });
+            const result = spawnSync("sh", hooks.hooks[event]?.[0]?.hooks[0]?.args ?? [], {
+                cwd: parent,
+                env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
+                input,
+                encoding: "utf8",
+            });
+            expect(result.status, event).toBe(0);
+            return existsSync(record) ? readFileSync(record, "utf8") : "";
+        };
+        const compact = (cwd: string): string => JSON.stringify({ session_id: "s", cwd, hook_event_name: "Stop", tool_input: { cwd: "/" } });
+        const spaced = (cwd: string): string => JSON.stringify({ session_id: "s", cwd }, null, 1);
+
+        for (const event of Object.keys(hooks.hooks)) {
+            for (const input of [compact(path.join(first, "sub")), compact(second), compact(parent), "", "{}"])
+                expect(run(event, first, input), `${event} local`).toBe(`${first}|${first}|${input}\n`);
+
+            expect(run(event, parent, compact(path.join(first, "sub"))), `${event} cloud`).toBe(
+                `${first}|${first}|${compact(path.join(first, "sub"))}\n`,
+            );
+            expect(run(event, parent, spaced(second)), `${event} cloud`).toBe(`${second}|${second}|${spaced(second)}\n`);
+            expect(run(event, parent, compact(path.join(inner, "sub"))), `${event} nearest`).toContain(`${inner}|${inner}|`);
+            for (const input of [compact(parent), compact(tmpdir()), "", "{}"]) expect(run(event, parent, input), `${event} none`).toBe("");
+        }
+        rmSync(parent, { recursive: true, force: true });
     });
 
     it("records timing with every other hook, in the background, and records nothing where there is no suwgate", () => {

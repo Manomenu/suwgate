@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.27.1
+
+### Patch Changes
+
+- The plugin's hooks also work where Claude Code's project folder holds no `suwgate.yml`, such as a cloud session with several repositories cloned under it: they then take the `cwd` Claude Code hands every hook and use the nearest folder up from it that has a `suwgate.yml`, and still do nothing when there is none. Where the project folder has a `suwgate.yml`, as on a laptop, they behave exactly as before. Nothing for a repository to change.
+
 ## 0.27.0
 
 ### Minor Changes
