@@ -465,7 +465,7 @@ exec node_modules/.bin/suwgate hook pre-commit
 exec node_modules/.bin/suwgate hook pre-push
 ```
 
-- `hook stop` runs the quick gate after an agent's turn, unless nothing changed since it last passed. Red, it hands the agent the
+- `hook stop` runs the quick gate after an agent's turn, unless the files are the ones it last passed on. Red, it hands the agent the
   end of the report, and the agent keeps working.
 - `hook guard-edit` refuses an agent's edit of the gate (`suwgate.yml`, the criteria file, the hooks, the workflows,
   `.editorconfig`, and the lint, type and build configs of the repository's profiles) until the owner starts a session with
@@ -474,7 +474,9 @@ exec node_modules/.bin/suwgate hook pre-push
   files of its own project (`CLAUDE_PROJECT_DIR`, else the checkout it runs in), so a session never blocks another repository.
   `settings.hooks` adds the repository's own: `protected` (globs), `generated` (`path` and `command`), `recordings`, `migrations`.
 - `hook pre-commit` runs gitleaks on the staged changes, then the quick gate, and refuses the commit if either fails
-  ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)).
+  ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)). The quick gate is skipped when the files are the
+  ones it last passed on: the Stop hook and pre-commit share one mark of the working tree's content (tracked and untracked files,
+  not the commit), so committing what a turn already checked costs nothing. gitleaks always runs.
 - `suwgate ship` (on a clean tree) runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran), then records the
   tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
