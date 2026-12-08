@@ -1,5 +1,14 @@
 # @maniumek/suwgate
 
+## 0.30.0
+
+### Minor Changes
+
+- CI keeps no recordings for the PR proof: nothing could be seen in them. `gate.yml` no longer uploads the `proof-media` artifact,
+  the e2e preset records no video and keeps a screenshot only of a failed test, also in CI, and the ship skill hands the PR proof
+  to `/suwagent:pr-proof`, which records with the project's own recorder (`just record`). A repository that read `proof-media`
+  records with its own recorder instead; `AGENTS.shared.md` no longer says the boundary test is what the PR proof records.
+
 ## 0.29.1
 
 ### Patch Changes

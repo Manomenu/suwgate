@@ -33,10 +33,6 @@ function frontmatter(text: string): Record<string, string> {
     );
 }
 
-function shipArtifactName(): string {
-    return /gh run download <id> -n (\S+) -D <folder>\/after/.exec(skill("ship").replace(/\s+/g, " "))?.[1] ?? "none";
-}
-
 function hookScript(): string {
     const hooks = json("claude-plugin", "context", "hooks.json") as { hooks: { SessionStart: { hooks: { args: string[] }[] }[] } };
     return hooks.hooks.SessionStart[0]?.hooks[0]?.args[1] ?? "";
@@ -131,13 +127,8 @@ describe("the suwgate plugin", () => {
         expect(read("claude-plugin", "agents", "shipper.md")).toMatch(/never end your turn before/i);
     });
 
-    it("the gate workflow keeps the recordings from where Playwright writes by default and from where the applications send them", () => {
-        const workflow = read(".github", "workflows", "gate.yml");
-        const upload = /- name: Keep the recordings of the e2e tests[\s\S]*?(?=\n {2}\w|\n {6}- name:)/.exec(workflow)?.[0] ?? "";
-
-        expect(upload).toContain("name: proof-media");
-        expect(upload).toContain("${{ inputs.working-directory }}/e2e/test-results");
-        expect(upload).toMatch(/\n\s+\.artifacts\/e2e\/test-results\n/);
+    it("the gate workflow keeps no recordings of the e2e tests for a PR proof", () => {
+        expect(read(".github", "workflows", "gate.yml")).not.toContain("proof-media");
     });
 
     it("AC-dashboard-22: the gate workflow keeps the record of every run, green or red, as the artifact the dashboard reads, for 90 days", () => {
@@ -156,19 +147,11 @@ describe("the suwgate plugin", () => {
         expect(steps[steps.findIndex((step) => step.startsWith("actions/checkout")) + 1]).toContain("Start the record of this run empty");
     });
 
-    it("has a ship skill that names the artifact and the status context the gate workflow really uses", () => {
-        const workflow = read(".github", "workflows", "gate.yml");
-        const uploaded = [...workflow.matchAll(/actions\/upload-artifact[\s\S]*?\n\s+name:\s*(\S+)/g)].map((match) => match[1] ?? "");
-        const artifact = shipArtifactName();
-        const context = /-f context=(\S+)/.exec(workflow)?.[1];
+    it("has a ship skill that takes the PR proof's recordings from the project's own recorder, never from CI", () => {
         const text = skill("ship").replace(/\s+/g, " ");
 
-        expect(uploaded, `gate.yml uploads ${uploaded.join(", ")}`).toContain(artifact);
-        expect(context).toBeDefined();
-        expect(text).toContain(`gh run download <id> -n ${artifact} -D <folder>/after`);
-        expect(text).toContain(`gh run download <id> -n ${artifact} -D <folder>/before`);
-        expect(text).toContain(`the context ${context} and`);
-        expect(text).toContain("the recordings are in <folder>/after and <folder>/before");
+        expect(text).toContain("never with CI's test recordings");
+        expect(text).not.toContain("gh run download");
     });
 
     it("has a ship skill that uses the suwagent review and proof and stops before pushing when suwagent is missing", () => {

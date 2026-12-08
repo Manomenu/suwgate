@@ -15,7 +15,6 @@ const STEPS: readonly (readonly [RegExp, string])[] = [
     [/\bgh\s+pr\s+checks\b[^|;&]*--watch|\bgh\s+run\s+watch\b/, "ci: wait"],
     [/\bgh\s+pr\s+create\b/, "pull request: open"],
     [/\bgh\s+pr\s+merge\b/, "merge"],
-    [/\bgh\s+run\s+download\b/, "proof: download recordings"],
     [/\bjust\s+(?:record|screenshot)\b/, "proof: record"],
     [/\bgit\s+commit\b/, "git: commit"],
     [/\bgit\s+push\b/, "git: push"],

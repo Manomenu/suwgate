@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. When the size of the change calls for it, separate subagents simplify and review the diff before anything is pushed; then it runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, and writes the PR proof page with before/after recordings (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
+description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. When the size of the change calls for it, separate subagents simplify and review the diff before anything is pushed; then it runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, and writes the PR proof page with before/after recordings of the project's own recorder (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
 when_to_use: The change is built and committed on its feature branch; or a push or `gh pr create` was refused for a missing ship record; or the user says "ship", "shipuj", "wypchnij", "zrób PR".
 argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, bez upraszczania; empty: the current branch, the size rule decides]"
 context: fork
@@ -143,24 +143,11 @@ needs neither goes through without suwagent.
 7. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
    The same failure twice after a real fix: stop and report with the log lines.
-8. **PR proof.** The recordings are where this repository's CI puts them, which only this skill knows, so hand
-   them over before calling the proof skill:
-    1. The "after" recordings are the `proof-media` artifact of the green CI run of the pull request that step 7
-       just waited for (you know its run id).
-    2. The "before" recordings are the `proof-media` artifact of the run that stamped the tree of the head of
-       `master`: `gh api repos/{owner}/{repo}/commits/<sha>/statuses` lists the statuses of that commit, the one
-       with the context ci/tree and the state `success` whose description is the tree has the run in its
-       target URL (when the commit has none, the same on the head of the pull request that was merged into it).
-       A test that is new in this pull request has no "before"; for a bug fix, the "before" is the failing lines
-       step 2 kept, so put them in the request.
-    3. Download both into a scratch folder outside the repository:
-       `gh run download <id> -n proof-media -D <folder>/after` and `gh run download <id> -n proof-media -D <folder>/before`.
-       Then run `/suwagent:pr-proof` with the pull request number, the kind from step 2 and the folders in the request:
-       "the recordings are in <folder>/after and <folder>/before". When a run has no `proof-media` artifact (no
-       end-to-end test recorded anything), say so in the request instead of naming a folder; the proof skill then
-       follows its own rule for a screen without a recording. Name the review findings left unfixed (step 4) in the
-       request too, as what remains. A refactor gets no page: add "Behaviour unchanged: <kind>, CI green" and the
-       findings left unfixed to the pull request description instead.
+8. **PR proof.** Run `/suwagent:pr-proof` with the pull request number and the kind from step 2. It records
+   with the project's own recorder (the one its `AGENTS.md` names), never with CI's test recordings. For a bug fix,
+   put the failing lines step 2 kept in the request as the "before". Name the review findings left unfixed (step 4)
+   in the request too, as what remains. A refactor gets no page: add "Behaviour unchanged: <kind>, CI green" and the
+   findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
    change, what simplify removed, the review findings left unfixed (finding · guard, or "none"), and anything that
    waits on the user. Do not merge here: a pull request with a PR proof is merged only after the user agrees with it.
