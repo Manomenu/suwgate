@@ -1,6 +1,6 @@
 {
     "name": "@maniumek/suwgate",
-    "version": "0.29.1",
+    "version": "0.30.0",
     "description": "One quality gate for every repository: suwgate check runs the steps of the repository's profiles and its guards, configured in suwgate.yml",
     "license": "MIT",
     "author": "Manomenu",

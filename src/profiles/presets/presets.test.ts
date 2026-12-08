@@ -127,19 +127,13 @@ describe("the Playwright presets", () => {
         vi.unstubAllEnvs();
     });
 
-    it("record a video and a screenshot of every e2e test in CI only", () => {
-        const previous = process.env["CI"];
-        try {
-            process.env["CI"] = "1";
-            expect(e2eTests({}).use).toMatchObject({ video: "on", screenshot: "on" });
-            expect(e2eTests({ use: { video: "off" } }).use).toMatchObject({ video: "off", screenshot: "on" });
-            delete process.env["CI"];
-            expect(e2eTests({}).use).toMatchObject({ screenshot: "only-on-failure" });
-            expect(e2eTests({}).use).not.toHaveProperty("video");
-        } finally {
-            if (previous === undefined) delete process.env["CI"];
-            else process.env["CI"] = previous;
-        }
+    it("record no video and only the screenshot of a failed e2e test, in CI as locally", () => {
+        vi.stubEnv("CI", "1");
+        expect(e2eTests({}).use).toMatchObject({ screenshot: "only-on-failure" });
+        expect(e2eTests({}).use).not.toHaveProperty("video");
+        vi.unstubAllEnvs();
+        expect(e2eTests({}).use).toMatchObject({ screenshot: "only-on-failure" });
+        expect(e2eTests({}).use).not.toHaveProperty("video");
     });
 
     it("keep the app's reporters and add the JSON report the e2e step reads only when the step asks for it", () => {

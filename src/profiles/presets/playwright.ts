@@ -45,8 +45,7 @@ export function e2eTests<Config extends PlaywrightConfig>(appConfig: Config) {
         use: {
             locale: "en-US",
             trace: "retain-on-failure" as const,
-            screenshot: ci() ? ("on" as const) : ("only-on-failure" as const),
-            ...(ci() ? { video: "on" as const } : {}),
+            screenshot: "only-on-failure" as const,
             ...config.use,
         },
     };

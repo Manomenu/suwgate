@@ -5,7 +5,7 @@ They are `workflow_call` workflows in `.github/workflows/` of this repository.
 
 | Workflow            | Does                                                                                                                                                                                                                                                                                                                                               | Inputs                                                                                                                                                                                                                           |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gate.yml`          | `proof` (has this push's tree already passed?), then the gate: checkout, pnpm, Node, .NET when there is a `global.json`, the browser, gitleaks and shellcheck (and oasdiff when an `openapi.json` is tracked) with checksums, `suwgate check`; the stack smoke test when asked; `stamp`; on failure keeps `gate-failure`, on success `proof-media` | `runs-on`, `command`, `node-version`, `working-directory`, `browser`, `smoke`, `smoke-env`, `stack-e2e`, `consumer`, `consumer-ref`, `package`, `failure-artifacts`, `holdout-repository`, `holdout-ref`; secret `holdout-token` |
+| `gate.yml`          | `proof` (has this push's tree already passed?), then the gate: checkout, pnpm, Node, .NET when there is a `global.json`, the browser, gitleaks and shellcheck (and oasdiff when an `openapi.json` is tracked) with checksums, `suwgate check`; the stack smoke test when asked; `stamp`; on failure keeps `gate-failure` | `runs-on`, `command`, `node-version`, `working-directory`, `browser`, `smoke`, `smoke-env`, `stack-e2e`, `consumer`, `consumer-ref`, `package`, `failure-artifacts`, `holdout-repository`, `holdout-ref`; secret `holdout-token` |
 | `release-npm.yml`   | changesets: select the mode, build and pack the version a merge moved (or, for changesets left unversioned, open the "Version Packages" pull request); outputs `mode` and `pack-dir-artifact-id`                                                                                                                                                   | `runs-on`, `node-version`, `build-command`; secret `release-app-private-key`                                                                                                                                                     |
 | `release-nuget.yml` | checkout with the full history and tags, `dotnet pack` in Release with the SDK of `global.json`, keeps the packages as the artifact `nupkg`                                                                                                                                                                                                        | `runs-on`, `pack-target`                                                                                                                                                                                                         |
 
@@ -124,15 +124,6 @@ run, the merge commit has the same tree. Running the gate again on it proves not
 
 The caller's gate job must grant what these jobs use, or the workflow does not start: `contents: read`, `statuses: write` and
 `pull-requests: read`.
-
-## Proof media: recordings of the e2e tests
-
-In CI the e2e preset records a video and a screenshot of every test (locally only a screenshot of a failed one). When the gate
-passes, `gate.yml` keeps the Playwright output folder as the artifact `proof-media` for
-14 days. It looks in two places: `e2e/test-results` of `working-directory`, where Playwright writes beside its config, and
-`.artifacts/e2e/test-results` in the repository root, where the applications' own config sends it (`outputDir`). A repository
-without e2e tests keeps nothing, and the consumer test keeps none. A pull request's proof takes "before" from
-the run that stamped master's tree (the `ci/tree` status, see below) and "after" from the pull request's own run.
 
 ## Superseded pull request runs are cancelled
 

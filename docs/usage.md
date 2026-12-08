@@ -205,7 +205,7 @@ The goal is to know which part of the way from a written change to a merged pull
 run `suwgate hook timing` in the background, so they never slow a turn down, and append one line of JSON to `suwgate-timing.jsonl` in
 the git common directory for: a subagent's start and stop (the shipper, the simplifier, the reviewer), a Skill call that runs in the
 conversation (the PR proof; a forked skill is its subagent), a Bash command that is a step of shipping (`suwgate ship` and `step`,
-waiting for CI, opening and merging the pull request, downloading or making the recordings, `git commit` with its pre-commit gate,
+waiting for CI, opening and merging the pull request, making the recordings, `git commit` with its pre-commit gate,
 `git push`), a permission prompt and the tool call that ends it, the end of a turn and the next prompt. A permission prompt keeps the
 tool and, for a shell command, its first two plain words (`git push`, `gh pr`) and nothing more of it, so no path, message or secret
 lands in the file.
