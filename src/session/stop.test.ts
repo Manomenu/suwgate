@@ -44,6 +44,20 @@ describe("the stop hook", () => {
         expect(runs).toBe(2);
     });
 
+    it("runs no quick gate after a turn that left nothing uncommitted", async () => {
+        execFileSync("git", ["add", "--all"], { cwd: root });
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"], { cwd: root });
+        let runs = 0;
+
+        const verdict = await stop("{}", root, () => {
+            runs++;
+            return Promise.resolve({ exitCode: 1, text: "FAIL" });
+        });
+
+        expect(verdict.exitCode).toBe(0);
+        expect(runs).toBe(0);
+    });
+
     it("lets the agent stop when it is already continuing because of this hook", async () => {
         const verdict = await stop('{"stop_hook_active": true}', root, () => Promise.resolve({ exitCode: 1, text: "FAIL" }));
 

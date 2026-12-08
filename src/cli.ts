@@ -38,7 +38,7 @@ import { stop } from "./session/stop.ts";
 const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
-                           (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after every turn
+                           (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
   --verbose                list every step with its time, also when all pass, and the whole output of a failed step; suwgate step also of a passed one
   suwgate step             the steps of this repository, with their titles and the tool that takes -- arguments
   suwgate step <id>        one step and the steps it needs (after, transitively), with the same report; not a gate
@@ -51,7 +51,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate hook guard-pr    Claude Code PreToolUse hook for Bash: refuses gh pr create and the commands of
                            settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
                            only in a repository with suwgate.yml
-  suwgate hook stop        Claude Code Stop hook: runs the quick gate unless nothing changed since it last passed
+  suwgate hook stop        Claude Code Stop hook: runs the quick gate when the turn left uncommitted changes that did not pass it yet
   suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate unless the files are the ones it
                            last passed on (the Stop hook and pre-commit share that mark)
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record

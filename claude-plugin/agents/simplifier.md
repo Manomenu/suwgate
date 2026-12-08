@@ -1,6 +1,6 @@
 ---
 name: simplifier
-description: Makes a finished change simpler without changing its behaviour, in a clean context of its own: reads the diff and the code around it, edits only what the diff touches, removes what the change made unused, commits the result as its own commit when it changed something, and never pushes. Started by /suwgate:ship for a normal or careful change, not for a small one.
+description: Makes a finished change simpler without changing its behaviour, in a clean context of its own: reads the diff and the code around it, edits only what the diff touches, removes what the change made unused, commits the result as its own commit when it changed something, and never pushes. Started by /suwgate:ship when the owner asks for it.
 tools: Bash, Read, Edit, Write, Grep, Glob
 ---
 

@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.31.0
+
+### Minor Changes
+
+- The Stop hook runs the quick gate only after a turn that left uncommitted changes: a turn that changed nothing, or committed everything (pre-commit already ran the quick gate), ends without a run. `/suwgate:ship` runs the simplifier only when the owner asks for it ("with simplify", "z upraszczaniem"); the size of the change decides the review alone. The shipper names the three orders that are fixed and why, and follows the rest of the ship skill with its own judgment. A repository runs `suwgate agents-shared` after upgrading: the shared rules say both.
+
 ## 0.30.0
 
 ### Minor Changes

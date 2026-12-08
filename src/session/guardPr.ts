@@ -15,7 +15,7 @@ export interface GuardPrVerdict {
 }
 
 const NO_RECORD =
-    "No ship record for this commit: run /suwgate:ship first; it simplifies, checks the changed tests, then pushes and opens the pull request.";
+    "No ship record for this commit: run /suwgate:ship first; it reviews, checks the changed tests, then pushes and opens the pull request.";
 
 interface BashCall {
     command: string;

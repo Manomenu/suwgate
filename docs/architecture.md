@@ -49,7 +49,7 @@ and prints the whole output of each failed step; `suwgate step <id> --verbose` a
 `--quick` runs the guards (all but those marked `quick: false`) and only the steps with a `quick` run, which usually look at
 the files changed since the branch left `master` (committed or not, plus untracked files); a step with nothing to look at
 passes. The quick gate fails above its budget, `SUWGATE_QUICK_LIMIT` seconds (20 by default): the Stop hook runs it after
-every turn of an agent, and a gate that takes minutes gets switched off.
+an agent's turn that left uncommitted changes, and a gate that takes minutes gets switched off.
 
 Every run through `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to `suwgate-runs.jsonl` in the
 git common directory (`src/gate/history.ts`), so every worktree of a repository shares one history and nothing is committed; `suwgate step` does
