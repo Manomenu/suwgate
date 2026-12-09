@@ -19,7 +19,7 @@ pnpm exec suwgate step e2e -- --headed -g notes   # one step and the steps it ne
 - `--quick` runs the guards (all but the slow ones) and only the steps with a quick form, which look at the files changed since
   the branch left `master` (committed or not, plus untracked files). It fails above its budget, 20 seconds by default
   (`quick.limitSeconds`; a machine that is slow across the board sets `SUWGATE_QUICK_LIMIT=<seconds>`), because the Stop hook
-  runs it after every turn of an agent, and a gate that takes minutes gets switched off.
+  runs it after an agent's turn that left uncommitted changes, and a gate that takes minutes gets switched off.
 - Every step has a ceiling (300 seconds unless the step says otherwise; `SUWGATE_STEP_LIMIT` overrides them all). A step whose
   tool is missing is SKIP and the report ends with `NOT VERIFIED: <steps>`; when `CI` is set a SKIP fails the gate.
 - A green gate prints one line; a red one the last lines of each failed step and one line per failed or skipped step.
@@ -274,7 +274,7 @@ Every run of the gate records its commit, whether the tree was clean and the ver
 
 ### What an agent is told at session start: suwgate context
 
-`suwgate context` prints at most 1,800 characters of plain text for an agent: how work reaches a pull request here (the quick gate after every turn
+`suwgate context` prints at most 1,800 characters of plain text for an agent: how work reaches a pull request here (the quick gate after a turn with uncommitted changes
 and before a commit, never the full gate, never `--no-verify`, `/suwgate:ship` and its three sizes), this repository now (version, profiles, guard
 sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, how many things the runs and the hooks raise, and, when the cleaning is due, a request to offer the owner `/suwgate:garden` once)
 and where to look. It reads local data only, with no network and no gate run, and prints nothing without a valid `suwgate.yml`; the exit code is 0.
@@ -463,7 +463,7 @@ exec node_modules/.bin/suwgate hook pre-commit
 exec node_modules/.bin/suwgate hook pre-push
 ```
 
-- `hook stop` runs the quick gate after an agent's turn, unless the files are the ones it last passed on. Red, it hands the agent the
+- `hook stop` runs the quick gate after an agent's turn that left uncommitted changes, unless they are the files it last passed on. Red, it hands the agent the
   end of the report, and the agent keeps working.
 - `hook guard-edit` refuses an agent's edit of the gate (`suwgate.yml`, the criteria file, the hooks, the workflows,
   `.editorconfig`, and the lint, type and build configs of the repository's profiles) until the owner starts a session with

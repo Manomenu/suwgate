@@ -240,12 +240,12 @@ describe("the suwgate plugin", () => {
             "without review",
             "bez review",
             "z review",
-            "without simplify",
-            "bez upraszczania",
             "with simplify",
-            "can not remove the review from a careful change",
+            "z upraszczaniem",
+            "is the only thing that runs simplify",
+            "never from a careful one",
             "A skipped phase is never silent",
-            "small change (12 lines of code, no spec): no simplify, no review",
+            "small change (12 lines of code, no spec): no review, no simplify (not asked)",
         ]) {
             expect(text, phrase).toContain(phrase);
         }
@@ -318,7 +318,8 @@ describe("the suwgate plugin", () => {
     });
 
     it("says the ship rule and the three sizes in the same words in the context, the main skill and the shared rules", () => {
-        const sizes = "a small change gets the gate only, a normal one also simplify and review, a careful one cannot drop the review";
+        const sizes =
+            "a small change gets the gate only, a normal one also review (simplify on request), a careful one cannot drop the review";
         const context = spawnSync("sh", ["-c", hookScript()], {
             env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT },
             encoding: "utf8",

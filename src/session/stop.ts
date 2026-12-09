@@ -1,4 +1,5 @@
 import { quickGreen, type QuickCheck } from "./quickGreen.ts";
+import { isClean } from "./shipRecord.ts";
 
 const SHOWN_LINES = 60;
 
@@ -9,6 +10,7 @@ export interface StopVerdict {
 
 export async function stop(input: string, root: string, quickCheck: QuickCheck): Promise<StopVerdict> {
     if (/"stop_hook_active"\s*:\s*true/.test(input)) return { exitCode: 0, message: "" };
+    if (isClean(root)) return { exitCode: 0, message: "" };
     const result = await quickGreen(root, quickCheck);
     if (result.exitCode === 0) return { exitCode: 0, message: "" };
     const shown = result.text.split("\n").slice(-SHOWN_LINES).join("\n");

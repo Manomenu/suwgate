@@ -10,10 +10,10 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
   and a script answers `--help` with a usage text printed by the script, never with header comments.
 - A task ends in one of two: a pull request with its PR proof, or a page that clears up what is unclear (a spec, a plan, an
   explanation). The owner reads pages and approves pull requests; nobody watches CI.
-- While building, on a feature branch: `suwgate check --quick` runs after every turn, and `suwgate step <step> [-- <tool args>]` runs
+- While building, on a feature branch: `suwgate check --quick` runs after a turn that left uncommitted changes, and `suwgate step <step> [-- <tool args>]` runs
   one step (`suwgate step` lists them). The full gate runs only in CI: an agent never runs `suwgate check` itself. `AGENTS.md` says
   how this repository runs suwgate.
-- Done building? `/suwgate:ship`: a small change gets the gate only, a normal one also simplify and review, a careful one cannot drop the review.
+- Done building? `/suwgate:ship`: a small change gets the gate only, a normal one also review (simplify on request), a careful one cannot drop the review.
   It runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record), pushes, opens the pull request,
   waits for CI, fixes a red run and writes the PR proof. A push or a pull
   request without a ship record for its commit is refused; a person without the plugin runs `suwgate ship` before pushing.

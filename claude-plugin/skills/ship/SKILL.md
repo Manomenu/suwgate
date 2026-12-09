@@ -1,8 +1,8 @@
 ---
 name: ship
-description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. When the size of the change calls for it, separate subagents simplify and review the diff before anything is pushed; then it runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, and writes the PR proof page with before/after recordings of the project's own recorder (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
+description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. When the size of the change calls for it, a separate subagent reviews the diff before anything is pushed, and another simplifies it when the owner asks; then it runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, and writes the PR proof page with before/after recordings of the project's own recorder (both through the suwagent plugin, which is required for them). A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
 when_to_use: The change is built and committed on its feature branch; or a push or `gh pr create` was refused for a missing ship record; or the user says "ship", "shipuj", "wypchnij", "zrób PR".
-argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, bez upraszczania; empty: the current branch, the size rule decides]"
+argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, with simplify, z upraszczaniem; empty: the current branch, the size rule decides]"
 context: fork
 agent: suwgate:shipper
 ---
@@ -37,14 +37,15 @@ ship from a folder you did not check:
 ## Size of the change, computed first
 
 Before anything else, compute the size from the diff against the merge-base with `master`. It decides
-whether steps 3 (simplify) and 4 (review) run. The gate does not depend on it: `suwgate ship` and the
+whether step 4 (review) runs. Step 3 (simplify) runs only when the owner asks for it, whatever the size: it reads
+the same diff the review reads, and the review already names needless complexity. The gate does not depend on it: `suwgate ship` and the
 full gate in CI always run.
 
-| Size    | When                                                                                                                                                                                       | Simplify | Review                                                                      |
-| :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------- | :-------------------------------------------------------------------------- |
-| small   | only documentation or configuration files changed, or at most 50 changed lines of code, and no spec in `docs/visual/spec/` added or edited, and nothing on the always-careful list touched | skipped  | skipped                                                                     |
-| normal  | a spec added or edited (a new feature or a behaviour change), or more than 50 changed lines of code                                                                                        | runs     | runs                                                                        |
-| careful | the change touches the always-careful list: login and permissions, payments, data migrations, code without characterization tests, and what the project's `AGENTS.md` adds under Review    | runs     | runs, and the hand-back tells the owner to read the diff of the named files |
+| Size    | When                                                                                                                                                                                       | Review                                                                      |
+| :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
+| small   | only documentation or configuration files changed, or at most 50 changed lines of code, and no spec in `docs/visual/spec/` added or edited, and nothing on the always-careful list touched | skipped                                                                     |
+| normal  | a spec added or edited (a new feature or a behaviour change), or more than 50 changed lines of code                                                                                        | runs                                                                        |
+| careful | the change touches the always-careful list: login and permissions, payments, data migrations, code without characterization tests, and what the project's `AGENTS.md` adds under Review    | runs, and the hand-back tells the owner to read the diff of the named files |
 
 Careful wins over normal, and normal over small.
 
@@ -55,13 +56,12 @@ snapshots. Documentation is `*.md` and everything under `docs/`; configuration i
 of the repository's languages. 50 is a starting threshold: the owner changes it by saying so in the request;
 there is no setting for it in `suwgate.yml`.
 
-The owner overrides in the words of the request, which reach you only as the arguments of this skill (the conversation that starts ship passes the owner's words on unchanged): "without review" or "bez review", "with review" or "z review",
-"without simplify" or "bez upraszczania", "with simplify". An override can add a phase to any size and can
-remove one from a small or a normal change. It can not remove the review from a careful change: say so in one
-line and run it.
+The owner's words in the request, which reach you only as the arguments of this skill (the conversation that starts ship passes the owner's words on unchanged): "without review" or "bez review", "with review" or "z review"
+add or remove the review; "with simplify" or "z upraszczaniem" is the only thing that runs simplify. The review can be
+added to any size and removed from a small or a normal change, never from a careful one: say so in one line and run it.
 
 The hand-back always carries one line with the size, the numbers, and which phases ran or were skipped and why,
-for example `small change (12 lines of code, no spec): no simplify, no review`. A skipped phase is never silent.
+for example `small change (12 lines of code, no spec): no review, no simplify (not asked)`. A skipped phase is never silent.
 The PR proof follows the kind of change (step 2), whatever the size.
 
 ## The suwagent plugin is required for the review and the PR proof
@@ -107,7 +107,7 @@ needs neither goes through without suwagent.
     spec. A bug fix edits the spec only when the bug revealed a promise that matters and no criterion holds it; it
     then ships as a behaviour change.
 
-3. **Simplify**, when the size says so. Start the agent `suwgate:simplifier`, a subagent with a clean context. Give it
+3. **Simplify**, only when the owner asked for it. Start the agent `suwgate:simplifier`, a subagent with a clean context. Give it
    the repository, the branch and the diff range against the merge-base with `master`, and, when the
    suwagent plugin is installed, the path of the owner's engineering rules: the Markdown file named `engineering` in the
    plugin's `hooks` folder, subfolder `context`, under the `installPath` that `claude plugin list --json`
@@ -116,7 +116,7 @@ needs neither goes through without suwagent.
    (in its own file): make the change simpler without changing its behaviour; it may read any code
    around the change (callers, existing helpers that could replace new code) but edits only
    what the diff touches; remove what the change made unused; no new features, no unrelated
-   refactors. It commits its result as its own commit when it changed something, and never pushes.
+   refactors; it has 15 minutes. It commits its result as its own commit when it changed something, and never pushes.
    Also give it a result file, `<git dir>/suwgate-simplify-result` (`git rev-parse --absolute-git-dir` gives the
    folder; delete an old file first): the simplifier writes its lines there as its last act. When starting it
    returns those lines, go on. When it returns only that the agent runs in the background, do not end your turn:
@@ -149,7 +149,7 @@ needs neither goes through without suwagent.
    in the request too, as what remains. A refactor gets no page: add "Behaviour unchanged: <kind>, CI green" and the
    findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
-   change, what simplify removed, the review findings left unfixed (finding · guard, or "none"), and anything that
+   change, what simplify removed (when it ran), the review findings left unfixed (finding · guard, or "none"), and anything that
    waits on the user. Do not merge here: a pull request with a PR proof is merged only after the user agrees with it.
 
 ## Stop and report instead of guessing

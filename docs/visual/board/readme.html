@@ -401,7 +401,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
     </ul></div>
     <div class="after"><h4><span class="tag ok">With suwgate</span></h4><ul>
       <li>one package; the repository keeps <code>suwgate.yml</code> and its own code</li>
-      <li>the Stop hook runs the quick gate after every turn; red blocks the end of the turn</li>
+      <li>the Stop hook runs the quick gate after a turn that left uncommitted changes; red blocks the end of the turn</li>
       <li>guard-edit refuses an agent's edit of the gate and of generated files</li>
       <li>every exception is in <code>suwgate.yml</code>, with a reason; a stale one fails</li>
       <li>0 tests run fails, and every .NET guard must leave evidence it ran</li>
@@ -477,7 +477,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
   <h2>For agents</h2>
   <div class="cards" style="--cols:3">
     <div><span class="ico">🛑</span><h4><code>hook guard-edit</code></h4><p class="when">Claude Code PreToolUse</p><p>refuses an edit of the gate (suwgate.yml, hooks, workflows, lint and type configs) and of generated files</p><div class="foot"><span class="tag warn">ALLOW_GATE_EDIT=1 lifts the gate part</span></div></div>
-    <div><span class="ico">🔁</span><h4><code>hook stop</code></h4><p class="when">Claude Code Stop</p><p>runs the quick gate after every turn, unless nothing changed since it last passed</p><div class="foot"><span class="tag ok">red: the agent keeps working</span></div></div>
+    <div><span class="ico">🔁</span><h4><code>hook stop</code></h4><p class="when">Claude Code Stop</p><p>runs the quick gate after a turn that left uncommitted changes, unless they already passed it</p><div class="foot"><span class="tag ok">red: the agent keeps working</span></div></div>
     <div><span class="ico">🔐</span><h4><code>hook pre-commit</code></h4><p class="when">git</p><p>gitleaks on the staged changes, then the quick gate</p><div class="foot"><span class="tag accent">.githooks/pre-commit</span></div></div>
   </div>
   <div class="cols">
@@ -524,7 +524,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
 <section id="choose">
   <h2>Which command, when</h2>
   <div class="pick">
-    <div class="if">While an agent works: after every turn</div><div class="then ok">check --quick <small>Stop hook</small></div>
+    <div class="if">While an agent works: after a turn with uncommitted changes</div><div class="then ok">check --quick <small>Stop hook</small></div>
     <div class="if">Before calling a change done</div><div class="then">check <small>full gate</small></div>
     <div class="if">Which steps does this repository have?</div><div class="then muted">step <small>lists them</small></div>
     <div class="if">One step, with what it needs, and its tool's flags</div><div class="then">step e2e -- --headed</div>
