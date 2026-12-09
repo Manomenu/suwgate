@@ -1,6 +1,5 @@
-import { execFileSync } from "node:child_process";
-
 import { quickGreen, type QuickCheck } from "./quickGreen.ts";
+import { isClean } from "./shipRecord.ts";
 
 const SHOWN_LINES = 60;
 
@@ -9,20 +8,9 @@ export interface StopVerdict {
     message: string;
 }
 
-function leftUncommitted(root: string): boolean {
-    try {
-        return (
-            execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() !==
-            ""
-        );
-    } catch {
-        return true;
-    }
-}
-
 export async function stop(input: string, root: string, quickCheck: QuickCheck): Promise<StopVerdict> {
     if (/"stop_hook_active"\s*:\s*true/.test(input)) return { exitCode: 0, message: "" };
-    if (!leftUncommitted(root)) return { exitCode: 0, message: "" };
+    if (isClean(root)) return { exitCode: 0, message: "" };
     const result = await quickGreen(root, quickCheck);
     if (result.exitCode === 0) return { exitCode: 0, message: "" };
     const shown = result.text.split("\n").slice(-SHOWN_LINES).join("\n");
