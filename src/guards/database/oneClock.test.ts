@@ -12,9 +12,13 @@ describe("one-clock", () => {
         ['"SELECT NOW()"', true],
         ['"WHERE day = CURRENT_DATE"', true],
         ['"INSERT INTO t (at) VALUES (clock_timestamp())"', true],
+        ['"SELECT current_timestamp"', true],
         ['"UPDATE runs SET ended_at = @now WHERE id = @id"', false],
         ["var now = clock.GetUtcNow();", false],
         ["public DateTimeOffset Now() => clock.GetUtcNow();", false],
+        ["var span = at.TimeOfDay;", false],
+        ["var localTime = clock.GetLocalNow();", false],
+        ["LocalTime open = new(9, 30);", false],
     ])("judges the C# line %s", async (line, found) => {
         const findings = await findingsOf(oneClock, { "Store.cs": line }, { profiles: ["database"] });
         expect(findings.length > 0).toBe(found);
@@ -44,16 +48,24 @@ describe("one-clock", () => {
         ]);
     });
 
-    it("reads a script only when the branch adds it, because a migration on master never changes", async () => {
+    it("reads a script only when the branch adds it, staged or not, in any case of SQL, because a migration on master never changes", async () => {
         const root = gitRepository({ "Migrations/up/0001_journal.sql": "at timestamptz NOT NULL DEFAULT now()" });
         execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first"], { cwd: root });
         execFileSync("git", ["branch", "-M", "master"], { cwd: root });
         execFileSync("git", ["checkout", "-qb", "feature"], { cwd: root });
         writeFileSync(`${root}/Migrations/up/0002_runs.sql`, "ended_at timestamptz DEFAULT now()");
         execFileSync("git", ["add", "-A"], { cwd: root });
-        const files = { "Migrations/up/0001_journal.sql": "DEFAULT now()", "Migrations/up/0002_runs.sql": "DEFAULT now()" };
+        writeFileSync(`${root}/Migrations/up/0003_days.sql`, "SELECT Now()");
+        const files = {
+            "Migrations/up/0001_journal.sql": "DEFAULT now()",
+            "Migrations/up/0002_runs.sql": "DEFAULT now()",
+            "Migrations/up/0003_days.sql": "SELECT Now()",
+        };
 
-        expect(shown(await findingsOf(oneClock, files, { root, profiles: ["database"] }))).toEqual(["Migrations/up/0002_runs.sql:1"]);
+        expect(shown(await findingsOf(oneClock, files, { root, profiles: ["database"] }))).toEqual([
+            "Migrations/up/0002_runs.sql:1",
+            "Migrations/up/0003_days.sql:1",
+        ]);
     });
 
     it("says how to pass the clock", async () => {

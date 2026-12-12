@@ -1,10 +1,20 @@
 import type { Finding, Guard, GuardContext } from "../../gate/contract.ts";
-import { branchPoint, git } from "./migrationsUnchanged.ts";
+import { branchPoint, git } from "./branchDiff.ts";
 
-const SQL_NOW = /\b(?:now|NOW)\s*\(\s*\)/;
-const SQL_CLOCK_WORD =
-    /\b(?:current_timestamp|current_date|current_time|localtimestamp|localtime|transaction_timestamp|statement_timestamp|clock_timestamp|timeofday)\b/i;
-const SQL_CLOCK = { test: (text: string): boolean => SQL_NOW.test(text) || SQL_CLOCK_WORD.test(text) };
+const SQL_CLOCK_WORDS = [
+    "current_timestamp",
+    "current_date",
+    "current_time",
+    "localtimestamp",
+    "localtime",
+    "transaction_timestamp",
+    "statement_timestamp",
+    "clock_timestamp",
+    "timeofday",
+];
+const SQL_CLOCK_IN_SCRIPT = new RegExp(`\\bnow\\s*\\(\\s*\\)|\\b(?:${SQL_CLOCK_WORDS.join("|")})\\b`, "i");
+const SQL_CASED_WORDS = [...SQL_CLOCK_WORDS, ...SQL_CLOCK_WORDS.map((word) => word.toUpperCase())];
+const SQL_CLOCK_IN_CSHARP = new RegExp(`\\b(?:now|NOW)\\s*\\(\\s*\\)|\\b(?:${SQL_CASED_WORDS.join("|")})\\b`);
 const BROWSER_CLOCK = /\bnew\s+Date\s*\(\s*\)|\bDate\.now\s*\(|\bTemporal\.Now\b/;
 const WEB_CODE = /\.[cm]?[jt]sx?$/;
 const WEB_TEST = /\.(test|spec|e2e|visual|stories)\.[cm]?[jt]sx?$/;
@@ -22,16 +32,18 @@ function addedOnBranch(root: string): ReadonlySet<string> {
     const base = branchPoint(root);
     if (base === null) return new Set();
     const diff = git(root, ["diff", "--name-status", "--no-renames", base]) ?? "";
-    return new Set(
-        diff
+    const untracked = git(root, ["ls-files", "--others", "--exclude-standard"]) ?? "";
+    return new Set([
+        ...diff
             .split("\n")
             .map((line) => line.split("\t"))
             .filter(([status]) => status === "A")
             .map(([, file = ""]) => file),
-    );
+        ...untracked.split("\n").filter((file) => file.length > 0),
+    ]);
 }
 
-function findingsIn(context: GuardContext, files: readonly string[], pattern: Pick<RegExp, "test">, message: string): Finding[] {
+function findingsIn(context: GuardContext, files: readonly string[], pattern: RegExp, message: string): Finding[] {
     return files.flatMap((file) =>
         lines(context.read(file))
             .filter(({ text }) => pattern.test(text))
@@ -49,8 +61,10 @@ export const oneClock: Guard = {
         const findings: Finding[] = [];
         if (context.profiles.includes("database")) {
             const added = addedOnBranch(context.root);
-            const sql = context.files.filter((file) => file.endsWith(".cs") || (file.endsWith(".sql") && added.has(file)));
-            findings.push(...findingsIn(context, sql, SQL_CLOCK, SQL_FIX));
+            const csharp = context.files.filter((file) => file.endsWith(".cs"));
+            const scripts = context.files.filter((file) => file.endsWith(".sql") && added.has(file));
+            findings.push(...findingsIn(context, csharp, SQL_CLOCK_IN_CSHARP, SQL_FIX));
+            findings.push(...findingsIn(context, scripts, SQL_CLOCK_IN_SCRIPT, SQL_FIX));
         }
         if (context.profiles.includes("web")) {
             const web = context.directories.web;
