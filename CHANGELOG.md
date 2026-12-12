@@ -1,5 +1,15 @@
 # @maniumek/suwgate
 
+## 0.32.0
+
+### Minor Changes
+
+- New guard `one-clock` (set `stack`, profiles `web` and `database`): the app takes the time from one injected clock. It finds a SQL
+  clock function (`now()`, `current_timestamp`, `current_date` and the like) in a C# file or in a `.sql` script the branch adds,
+  and `new Date()`, `Date.now()` or `Temporal.Now` in the web app's `src/` outside the tests. A repository that takes the `stack`
+  set and has such a line passes the time of its `TimeProvider` as a parameter (`@now`), drops a `DEFAULT now()` in a new
+  migration, and lets the web app ask the server for the time; a line that must stay gets an exception in `suwgate.yml`.
+
 ## 0.31.0
 
 ### Minor Changes

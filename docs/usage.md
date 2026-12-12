@@ -377,6 +377,7 @@ source. Every guard of this table is listed, with its set:
 | `suwfrontkit-wiring`                 | stack | a web app that depends on suwfrontkit loads its theme                                                                                             |
 | `suwbackkit-wiring`                  | stack | a server that depends on suwbackkit wires it                                                                                                      |
 | `no-raw-colors`                      | stack | no raw colour in the web app's code: the tokens of the theme are used                                                                             |
+| `one-clock`                          | stack | the app takes the time from one injected clock: no SQL `now()` in C# or in a new script, no `new Date()` or `Date.now()` in the web app's `src/`  |
 | `banned-npm-packages`                | stack | no banned npm package                                                                                                                             |
 | `banned-nuget-packages`              | stack | no banned NuGet package                                                                                                                           |
 | `forbidden-names`                    | stack | no folder, project or file is named by a vague word (utils, helpers, common) or by the kind of thing it holds (services, components)              |
