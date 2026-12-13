@@ -1,6 +1,6 @@
 ---
 name: shipper
-description: Takes a finished change on its feature branch to a pull request with its PR proof, following /suwgate:ship. Runs the steps itself, simplifies the change itself when the owner asks for it, and starts the suwagent review and PR proof skills, so their contexts stay separate from its own.
+description: Takes a finished change on its feature branch to a pull request with its PR proof, following /suwgate:ship. Runs the steps itself, simplifies the change itself when its size calls for it, and starts the suwagent review and PR proof skills, so their contexts stay separate from its own.
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, Skill
 ---
 

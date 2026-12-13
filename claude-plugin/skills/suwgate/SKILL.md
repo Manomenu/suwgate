@@ -23,7 +23,7 @@ Use the repository's own binary: `pnpm exec suwgate`, or the line `AGENTS.md` na
 ## Rules for an agent
 
 - Never run the full gate (`suwgate check` without `--quick`): CI runs it.
-- A pull request goes through `/suwgate:ship`: a small change gets the gate only, a normal one also review (simplify on request), a careful one cannot drop the review.
+- A pull request goes through `/suwgate:ship`, which decides by the size of the change what runs besides the gate.
 - Never weaken a guard to make a change pass: fix the change. A guard's message states the fix. Exceptions live in `suwgate.yml`, each with a reason; the owner edits it, and the hooks refuse `--no-verify` and an edit of the gate.
 - Holdout scenarios run only in CI and you see only the names that failed: fix the behaviour, never ask to see a scenario or write a test that stands in for one.
 

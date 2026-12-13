@@ -20,7 +20,7 @@ const HOW_WORK_REACHES_A_PULL_REQUEST = [
     "suwgate, how work reaches a pull request here:",
     "- The gate runs quick after a turn that left uncommitted changes and before every commit: fix what it reports.",
     "- Never run the full gate (`suwgate check` without `--quick`): CI does. Never `--no-verify`, never edit the gate.",
-    "- A finished change goes to a pull request only through /suwgate:ship: a small change gets the gate only, a normal one also review (simplify on request), a careful one cannot drop the review.",
+    "- A finished change goes to a pull request only through /suwgate:ship, which decides by the size of the change what runs besides the gate.",
     "- The owner reads the PR proof and decides the merge.",
 ];
 
