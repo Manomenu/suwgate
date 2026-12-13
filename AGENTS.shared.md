@@ -13,7 +13,7 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
 - While building, on a feature branch: `suwgate check --quick` runs after a turn that left uncommitted changes, and `suwgate step <step> [-- <tool args>]` runs
   one step (`suwgate step` lists them). The full gate runs only in CI: an agent never runs `suwgate check` itself. `AGENTS.md` says
   how this repository runs suwgate.
-- Done building? `/suwgate:ship`: a small change gets the gate only, a normal one also review (simplify on request), a careful one cannot drop the review.
+- Done building? `/suwgate:ship`: the size of the change decides whether it is also simplified and reviewed (the sizes live in its skill only).
   It runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record), pushes, opens the pull request,
   waits for CI, fixes a red run and writes the PR proof. A push or a pull
   request without a ship record for its commit is refused; a person without the plugin runs `suwgate ship` before pushing.

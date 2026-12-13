@@ -1,10 +1,17 @@
 # @maniumek/suwgate
 
-## 0.34.0
+## 0.35.0
 
 ### Minor Changes
 
 - The pre-commit hook formats the fully staged files with Prettier, in the folder of the repository's `format` step, and stages the result before the quick gate runs, so a commit never fails `format` and nobody formats by hand. A partly staged file is left alone, so a commit never takes a change that was not staged. Nothing for a repository to change.
+
+## 0.34.0
+
+### Minor Changes
+
+- `/suwgate:ship` simplifies a normal and a careful change again, by the shipper itself and without being asked ("bez upraszczania" turns it off), and the sizes of a change live only in the ship skill: `AGENTS.shared.md`, the session context and the `suwgate` skill point to it. A repository runs `suwgate agents-shared` after the upgrade, for the new shared rule.
+- The quick gate over its time budget now warns and stays green instead of turning red: a slow but correct change is still correct, and `suwgate stats` and the dashboard still count the overruns. The Claude Code plugin loses the nested simplifier agent (the shipper simplifies itself, with no result file, wait loop or 15-minute limit), the shipper no longer pins `model: opus`, the `suwgate` skill lists only what an agent runs (the rest is `suwgate --help`), and the plugin's tests keep only its contracts. Nothing for a repository to change.
 
 ## 0.33.0
 
