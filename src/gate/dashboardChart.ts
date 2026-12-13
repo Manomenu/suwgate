@@ -105,7 +105,10 @@ export function lineChart(title: string, all: readonly Series[], labelOf: (at: s
         return all;
     }, []);
     const marks = `${placed
-        .map((marker) => `<line class="marker" x1="${marker.at.toFixed(1)}" x2="${marker.at.toFixed(1)}" y1="${TOP}" y2="${TOP + plotHeight}"/>`)
+        .map(
+            (marker) =>
+                `<line class="marker" x1="${marker.at.toFixed(1)}" x2="${marker.at.toFixed(1)}" y1="${TOP}" y2="${TOP + plotHeight}"/>`,
+        )
         .join("")}${named
         .map((marker) => {
             const nearEnd = marker.at + 4 + marker.label.length * TICK_CHARACTER > WIDTH - RIGHT;

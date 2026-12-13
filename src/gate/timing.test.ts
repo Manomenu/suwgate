@@ -112,7 +112,9 @@ describe("what a permission prompt asked for", () => {
         expect(askedOf("Bash", "  rm -rf /home/me")).toBe("rm");
         expect(askedOf("Bash", "'quoted thing' x")).toBe("Bash");
         expect(askedOf("Bash", '"$(cat secret)"')).toBe("Bash");
-        expect(askedOf("Bash", "cd ~/repos/other && gh pr merge 75 --merge 2>&1 | tail -1; gh pr view 75")).toBe("cd + gh pr merge + gh pr view");
+        expect(askedOf("Bash", "cd ~/repos/other && gh pr merge 75 --merge 2>&1 | tail -1; gh pr view 75")).toBe(
+            "cd + gh pr merge + gh pr view",
+        );
         expect(askedOf("Bash", 'git commit -q -m "a; b && c" && git push')).toBe("git commit + git push");
         expect(askedOf("mcp__artifacts__delete_artifact", "anything")).toBe("mcp__artifacts__delete_artifact");
     });

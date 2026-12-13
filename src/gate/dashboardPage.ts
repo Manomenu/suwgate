@@ -247,7 +247,9 @@ function roundsPart(data: DashboardData): string {
         `${rows(rounds.reasons.map((reason) => row(escapeHtml(REASON_LABEL[reason.reason]), [plural(reason.rounds, "round")])))}${
             rounds.since === null || rounds.leftOut === 0
                 ? ""
-                : empty(`Counted since ${day(rounds.since)}, when ship began recording why it runs; ${plural(rounds.leftOut, "earlier round")} left out.`)
+                : empty(
+                      `Counted since ${day(rounds.since)}, when ship began recording why it runs; ${plural(rounds.leftOut, "earlier round")} left out.`,
+                  )
         }`,
     );
 }

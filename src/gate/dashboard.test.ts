@@ -235,7 +235,9 @@ describe("the rounds of ship", () => {
     it("AC-dashboard-41: counts rounds from the first ship that recorded a reason and says how many earlier ones it left out", () => {
         const items = [
             shipped(0, "feature/old", 0, { reasons: [undefined, undefined] }),
-            ...Array.from({ length: 2 }, (_, index) => shipped(index + 1, `feature/r${index}`, index + 1, { reasons: ["first", undefined] })),
+            ...Array.from({ length: 2 }, (_, index) =>
+                shipped(index + 1, `feature/r${index}`, index + 1, { reasons: ["first", undefined] }),
+            ),
         ];
 
         const rounds = collected(withPulls(items)).rounds;
