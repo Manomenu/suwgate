@@ -1,5 +1,12 @@
 # @maniumek/suwgate
 
+## 0.32.1
+
+### Patch Changes
+
+- `one-clock` no longer reads a script that `master` or `origin/master` already has, so merging the main branch into a branch
+  (committed or not) does not flag the main branch's own migrations.
+
 ## 0.32.0
 
 ### Minor Changes
