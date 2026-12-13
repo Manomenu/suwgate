@@ -269,7 +269,7 @@ The plugin has one agent, the shipper, with its own clean context. `/suwgate:shi
 | :---------------- | :----------------------------- | :----------------------------------------------------------------------------------------------------- |
 | `suwgate:shipper` | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, simplify, and starts the suwagent skills |
 
-The plugin describes suwgate 0.29.1; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
+The plugin describes the suwgate version named at the top of its `suwgate` skill; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
 
 ## Configuration
 
