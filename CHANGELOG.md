@@ -1,5 +1,12 @@
 # @maniumek/suwgate
 
+## 0.35.1
+
+### Patch Changes
+
+- The suwgate plugin runs the gate's own hooks (`hook stop`, `hook guard-edit`, `hook guard-pr`) for the repository of the edited file or the call's folder, so a session started above several checkouts (a thread of a claude.ai project) is guarded too; a repository whose `.claude/settings.json` wires a hook keeps running it itself when the session starts in it.
+- `suwgate dev db up` starts the Docker daemon itself when docker does not answer, it runs as root and there is no systemd (a cloud container, where the daemon is not running after a start or a resume). Elsewhere it says that the daemon is not running and how to start it, instead of pointing at the logs of a database that never started.
+
 ## 0.35.0
 
 ### Minor Changes

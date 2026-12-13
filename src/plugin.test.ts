@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -43,6 +43,28 @@ function usage(): string {
 
 function commandsOf(help: string): string[] {
     return [...new Set([...help.matchAll(/suwgate ([a-z][a-z-]*)/g)].map((match) => match[1] ?? ""))];
+}
+
+interface HookCommand {
+    command: string;
+    args: string[];
+    timeout?: number;
+    async?: boolean;
+}
+type HookEntries = Record<string, { matcher?: string; hooks: HookCommand[] }[]>;
+const LAUNCHER = "${CLAUDE_PLUGIN_ROOT}/context/hook.ts";
+
+function pluginHooks(): HookEntries {
+    return (json("claude-plugin", "context", "hooks.json") as { hooks: HookEntries }).hooks;
+}
+
+function launch(hook: HookCommand, input: object, projectDir: string): { status: number | null; stdout: string; stderr: string } {
+    const args = hook.args.map((arg) => arg.replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN));
+    return spawnSync(hook.command, args, {
+        env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
+        input: JSON.stringify(input),
+        encoding: "utf8",
+    });
 }
 
 describe("the suwgate plugin", () => {
@@ -130,34 +152,31 @@ describe("the suwgate plugin", () => {
         expect(frontmatter(skill("insights"))["description"]).not.toMatch(/never on your own initiative/);
     });
 
-    it("has a SessionStart hook declared in the manifest that prints nothing where there is no suwgate", () => {
-        const hooks = json("claude-plugin", "context", "hooks.json") as {
-            hooks: Record<string, { matcher: string; hooks: { command: string; args: string[]; timeout: number }[] }[]>;
-        };
+    it("runs every hook through its launcher, which judges the repository of the call and does nothing where there is no suwgate", () => {
+        const hooks = pluginHooks();
 
-        expect(hooks.hooks["SessionStart"]?.[0]?.matcher).toBe("startup|clear|compact");
-        const hook = hooks.hooks["SessionStart"]?.[0]?.hooks[0];
-        expect(hook?.timeout).toBe(10);
         expect((json("claude-plugin", ".claude-plugin", "plugin.json") as { hooks: string }).hooks).toBe("./context/hooks.json");
-        const script = hook?.args[1] ?? "";
-        expect(hook?.args[0]).toBe("-c");
-        expect(script.length).toBeGreaterThan(50);
+        for (const [event, entries] of Object.entries(hooks)) {
+            for (const hook of entries.flatMap((entry) => entry.hooks))
+                expect([hook.command, hook.args[0]], event).toEqual(["node", LAUNCHER]);
+        }
+        expect(hooks["SessionStart"]?.[0]?.matcher).toBe("startup|clear|compact");
+        const start = hooks["SessionStart"]?.[0]?.hooks[0];
+        expect([start?.args.slice(1), start?.timeout]).toEqual([["context"], 10]);
         const outside = mkdtempSync(path.join(tmpdir(), "suwgate-hook-"));
         writeFileSync(path.join(outside, "suwgate.yml"), "profiles: [library]\n");
-        for (const project of [outside, tmpdir()]) {
-            const result = spawnSync("sh", ["-c", script], { env: { ...process.env, CLAUDE_PROJECT_DIR: project }, encoding: "utf8" });
-            expect([result.status, result.stdout]).toEqual([0, ""]);
+        for (const cwd of [outside, tmpdir()]) {
+            const result = launch(start ?? { command: "", args: [] }, { cwd }, tmpdir());
+            expect([result.status, result.stdout], cwd).toEqual([0, ""]);
         }
         rmSync(outside, { recursive: true, force: true });
-        const here = spawnSync("sh", ["-c", script], { env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT }, encoding: "utf8" });
+        const here = launch(start ?? { command: "", args: [] }, { cwd: path.join(ROOT, "src") }, tmpdir());
         expect(here.status).toBe(0);
         expect(here.stdout).toContain("/suwgate:ship");
     });
 
     it("records timing with every other hook, in the background, and records nothing where there is no suwgate", () => {
-        const hooks = json("claude-plugin", "context", "hooks.json") as {
-            hooks: Record<string, { matcher?: string; hooks: { command: string; args: string[]; async?: boolean }[] }[]>;
-        };
+        const hooks = pluginHooks();
         const timed = [
             "UserPromptSubmit",
             "PermissionRequest",
@@ -168,25 +187,70 @@ describe("the suwgate plugin", () => {
             "Stop",
         ];
 
-        expect(Object.keys(hooks.hooks).sort()).toEqual(["SessionStart", ...timed].sort());
+        expect(Object.keys(hooks).sort()).toEqual(["PreToolUse", "SessionStart", ...timed].sort());
         for (const event of timed) {
-            const [entry] = hooks.hooks[event] ?? [];
-            expect([entry?.matcher, entry?.hooks[0]?.command, entry?.hooks[0]?.args[0], entry?.hooks[0]?.async], event).toEqual([
+            const [entry] = hooks[event] ?? [];
+            expect([entry?.matcher, entry?.hooks[0]?.args.slice(1), entry?.hooks[0]?.async], event).toEqual([
                 undefined,
-                "sh",
-                "-c",
+                ["hook", "timing"],
                 true,
             ]);
-            expect(entry?.hooks[0]?.args[1], event).toContain("hook timing");
         }
-        expect(new Set(timed.map((event) => hooks.hooks[event]?.[0]?.hooks[0]?.args[1])).size).toBe(1);
-        const input = JSON.stringify({ hook_event_name: "Stop", session_id: "s" });
-        const result = spawnSync("sh", hooks.hooks["Stop"]?.[0]?.hooks[0]?.args ?? [], {
-            env: { ...process.env, CLAUDE_PROJECT_DIR: tmpdir() },
-            input,
-            encoding: "utf8",
-        });
+        const result = launch(
+            hooks["Stop"]?.[0]?.hooks[0] ?? { command: "", args: [] },
+            { hook_event_name: "Stop", session_id: "s", cwd: tmpdir() },
+            tmpdir(),
+        );
         expect([result.status, result.stdout, result.stderr]).toEqual([0, "", ""]);
+    });
+
+    it("runs the gate's own hooks for the repository a call works in, also in a session started above several checkouts", () => {
+        const hooks = pluginHooks();
+        const [editEntry, bashEntry] = hooks["PreToolUse"] ?? [];
+        const stopHook = hooks["Stop"]?.[0]?.hooks.find((hook) => hook.args.includes("stop"));
+
+        expect([editEntry?.matcher, editEntry?.hooks[0]?.args.slice(1)]).toEqual([
+            "Edit|Write|MultiEdit|NotebookEdit",
+            ["hook", "guard-edit"],
+        ]);
+        expect([bashEntry?.matcher, bashEntry?.hooks[0]?.args.slice(1)]).toEqual(["Bash", ["hook", "guard-pr"]]);
+        expect([stopHook?.args.slice(1), stopHook?.timeout, stopHook?.async]).toEqual([["hook", "stop"], 600, undefined]);
+        const edit = { tool_name: "Edit", tool_input: { file_path: path.join(ROOT, "suwgate.yml") }, cwd: path.dirname(ROOT) };
+        const above = launch(editEntry?.hooks[0] ?? { command: "", args: [] }, edit, path.dirname(ROOT));
+        expect(above.status).toBe(2);
+        expect(above.stderr).toContain("suwgate.yml is part of the gate");
+        const wired = launch(editEntry?.hooks[0] ?? { command: "", args: [] }, edit, ROOT);
+        expect([wired.status, wired.stderr]).toEqual([0, ""]);
+        const outside = launch(
+            editEntry?.hooks[0] ?? { command: "", args: [] },
+            { tool_input: { file_path: path.join(tmpdir(), "suwgate.yml") }, cwd: ROOT },
+            tmpdir(),
+        );
+        expect([outside.status, outside.stderr]).toEqual([0, ""]);
+    });
+
+    it("runs the gate's hooks of the checkout a command moves to, and the stop hook of every checkout under a folder above them", () => {
+        const hooks = pluginHooks();
+        const above = mkdtempSync(path.join(tmpdir(), "suwgate-above-"));
+        for (const name of ["one", "two"]) {
+            const checkout = path.join(above, name);
+            mkdirSync(path.join(checkout, "node_modules", ".bin"), { recursive: true });
+            spawnSync("git", ["init", "-q"], { cwd: checkout });
+            writeFileSync(path.join(checkout, "suwgate.yml"), "profiles: [library]\n");
+            writeFileSync(path.join(checkout, "node_modules", ".bin", "suwgate"), `#!/bin/sh\necho "${name} $*" >&2\nexit 2\n`, {
+                mode: 0o755,
+            });
+        }
+        const guardPr = hooks["PreToolUse"]?.[1]?.hooks[0] ?? { command: "", args: [] };
+        const stopHook = hooks["Stop"]?.[0]?.hooks.find((hook) => hook.args.includes("stop")) ?? { command: "", args: [] };
+
+        const moved = launch(guardPr, { tool_input: { command: "cd two && gh pr create --fill" }, cwd: above }, above);
+        expect([moved.status, moved.stderr]).toEqual([2, "two hook guard-pr\n"]);
+        const stayed = launch(guardPr, { tool_input: { command: "ls" }, cwd: above }, above);
+        expect([stayed.status, stayed.stderr]).toEqual([0, ""]);
+        const stopped = launch(stopHook, { hook_event_name: "Stop", cwd: above }, above);
+        expect([stopped.status, stopped.stderr.split("\n").sort().join(" ").trim()]).toEqual([2, "one hook stop two hook stop"]);
+        rmSync(above, { recursive: true, force: true });
     });
 
     it("stays out of the npm package", () => {

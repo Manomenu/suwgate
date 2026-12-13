@@ -1,5 +1,5 @@
 {
-    "description": "At session start, print the suwgate context of the repository: how work reaches a pull request here and where the gate stands. While Claude Code works, record in the background when subagents, skills, shipping steps, permission prompts and turns start and end, for the dashboard's part Shipping time. Both do nothing when the repository has no suwgate, or its suwgate lacks the command",
+    "description": "At session start, print the suwgate context of the repository. While Claude Code works, run the gate's own hooks (the quick gate when a turn ends, guard-edit before an edit, guard-pr before a command) and record in the background when subagents, skills, shipping steps, permission prompts and turns start and end, for the dashboard's part Shipping time. Each judges the repository of the file or the folder the call works in, so a session started above several checkouts is guarded too, and leaves a hook to the repository's own settings when the session runs in it and they wire it. All do nothing where there is no suwgate.",
     "hooks": {
         "SessionStart": [
             {
@@ -7,11 +7,8 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "sh",
-                        "args": [
-                            "-c",
-                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then out=\"$(\"$bin\" context 2>/dev/null)\" || exit 0; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then out=\"$(node src/cli.ts context 2>/dev/null)\" || exit 0; else exit 0; fi; [ -n \"$out\" ] && printf '%s\\n' \"$out\"; exit 0"
-                        ],
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "context"],
                         "timeout": 10
                     }
                 ]
@@ -22,11 +19,8 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "sh",
-                        "args": [
-                            "-c",
-                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
-                        ],
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "timing"],
                         "async": true,
                         "timeout": 10
                     }
@@ -38,11 +32,8 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "sh",
-                        "args": [
-                            "-c",
-                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
-                        ],
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "timing"],
                         "async": true,
                         "timeout": 10
                     }
@@ -54,11 +45,8 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "sh",
-                        "args": [
-                            "-c",
-                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
-                        ],
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "timing"],
                         "async": true,
                         "timeout": 10
                     }
@@ -70,11 +58,8 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "sh",
-                        "args": [
-                            "-c",
-                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
-                        ],
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "timing"],
                         "async": true,
                         "timeout": 10
                     }
@@ -86,11 +71,8 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "sh",
-                        "args": [
-                            "-c",
-                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
-                        ],
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "timing"],
                         "async": true,
                         "timeout": 10
                     }
@@ -102,11 +84,8 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "sh",
-                        "args": [
-                            "-c",
-                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
-                        ],
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "timing"],
                         "async": true,
                         "timeout": 10
                     }
@@ -118,13 +97,38 @@
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "sh",
-                        "args": [
-                            "-c",
-                            "root=\"${CLAUDE_PROJECT_DIR:-$(pwd)}\"; [ -f \"$root/suwgate.yml\" ] || exit 0; cd \"$root\" || exit 0; bin=\"\"; if [ -x node_modules/.bin/suwgate ]; then bin=\"node_modules/.bin/suwgate\"; else for c in */node_modules/.bin/suwgate; do [ -x \"$c\" ] && { bin=\"$c\"; break; }; done; fi; if [ -n \"$bin\" ]; then \"$bin\" hook timing >/dev/null 2>&1; elif [ -f src/cli.ts ] && grep -q '\"name\": \"@maniumek/suwgate\"' package.json 2>/dev/null; then node src/cli.ts hook timing >/dev/null 2>&1; fi; exit 0"
-                        ],
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "timing"],
                         "async": true,
                         "timeout": 10
+                    },
+                    {
+                        "type": "command",
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "stop"],
+                        "timeout": 600
+                    }
+                ]
+            }
+        ],
+        "PreToolUse": [
+            {
+                "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "guard-edit"]
+                    }
+                ]
+            },
+            {
+                "matcher": "Bash",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node",
+                        "args": ["${CLAUDE_PLUGIN_ROOT}/context/hook.ts", "hook", "guard-pr"]
                     }
                 ]
             }

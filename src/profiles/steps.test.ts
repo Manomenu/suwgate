@@ -472,7 +472,8 @@ describe("e2e", () => {
         const env = { ...process.env, PATH: bin, CALLS: calls, CI: "", E2E_DATABASE: "", E2E_SERVER_PORT: "" };
         execFileSync("bash", ["-c", command], { cwd: at.cwd, env, stdio: ["ignore", "ignore", "ignore"] });
 
-        const log = readFileSync(calls, "utf8").trim().split("\n");
+        const [info, ...log] = readFileSync(calls, "utf8").trim().split("\n");
+        expect(info).toBe("docker info");
         expect(log[0]).toMatch(/^docker compose .* up -d --wait db$/);
         expect(log[1]).toMatch(/exec -T db psql .* -At -d postgres -c SELECT datname FROM pg_database$/);
         expect(log[2]).toMatch(
