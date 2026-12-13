@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.35.1
+
+### Patch Changes
+
+- The suwgate plugin runs the gate's own hooks (`hook stop`, `hook guard-edit`, `hook guard-pr`) for the repository of the edited file or the call's folder, so a session started above several checkouts (a thread of a claude.ai project) is guarded too; a repository whose `.claude/settings.json` wires a hook keeps running it itself when the session starts in it. Nothing changes in the CLI.
+
 ## 0.35.0
 
 ### Minor Changes
