@@ -46,7 +46,7 @@ function requestFor(root: string) {
 }
 
 describe("suwgate context", () => {
-    it("context: names the ship skill, the never-full-gate rule and the three sizes", () => {
+    it("context: names the ship skill, the never-full-gate rule and leaves the sizes to the ship skill", () => {
         const text = renderContext(data());
 
         for (const phrase of [
@@ -54,9 +54,7 @@ describe("suwgate context", () => {
             "Never run the full gate",
             "`suwgate check` without `--quick`",
             "--no-verify",
-            "small change",
-            "normal one",
-            "careful one",
+            "size of the change",
             "decides the merge",
             "/suwgate:doctor",
             "suwgate dashboard --json",
@@ -64,6 +62,7 @@ describe("suwgate context", () => {
         ]) {
             expect(text, phrase).toContain(phrase);
         }
+        expect(text).not.toContain("small change");
     });
 
     it("context: lists the hooks that are not wired, or says all five are wired", () => {

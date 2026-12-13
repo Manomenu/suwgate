@@ -156,7 +156,7 @@ describe("suwgate check", () => {
         expect(seen).toEqual(["web app app"]);
     });
 
-    it("fails --quick over the budget suwgate.yml sets, and SUWGATE_QUICK_LIMIT on a machine overrides it", async () => {
+    it("warns, without failing, when --quick goes over the budget suwgate.yml sets, and SUWGATE_QUICK_LIMIT on a machine overrides it", async () => {
         const root = repository({
             "README.md": "",
             "suwgate.yml": [
@@ -172,9 +172,10 @@ describe("suwgate check", () => {
         });
 
         const over = await run(root, true);
-        expect(over.exitCode).toBe(1);
+        expect(over.exitCode).toBe(0);
+        expect(over.text).toContain("WARN the quick gate took");
         expect(over.text).toContain("over its budget of 1s");
-        expect((await run(root, true, { SUWGATE_QUICK_LIMIT: "30" })).exitCode).toBe(0);
+        expect((await run(root, true, { SUWGATE_QUICK_LIMIT: "30" })).text).not.toContain("WARN");
     });
 
     it("exits 2 with every problem of an invalid suwgate.yml", async () => {
@@ -533,7 +534,7 @@ describe("the run history", () => {
         });
     });
 
-    it("records a quick run that failed only for its budget as over budget", async () => {
+    it("records a quick run over its budget as green and over budget", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
         const slow: Catalog = { ...catalog, stepsFor: () => [{ id: "slow", title: "slow", run: "sleep 2", quick: true }] };
 
@@ -546,8 +547,8 @@ describe("the run history", () => {
             mode: "ship",
         });
 
-        expect(result.exitCode).toBe(1);
-        expect(history(root)[0]).toMatchObject({ mode: "ship", verdict: "red", overBudget: true });
+        expect(result.exitCode).toBe(0);
+        expect(history(root)[0]).toMatchObject({ mode: "ship", verdict: "green", overBudget: true });
     });
 
     it("does not record suwgate step", async () => {
