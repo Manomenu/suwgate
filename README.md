@@ -265,8 +265,8 @@ Follow these steps in order; each has the form a person types in a session and t
 
 The plugin has one agent, the shipper, with its own clean context. `/suwgate:ship` decides by the size of the change whether the shipper simplifies it and the review runs; the sizes are in the ship skill. The review and the PR proof are the suwagent skills `/suwagent:agent-review` and `/suwagent:pr-proof`; `/suwgate:ship` stops before pushing, with one message, when they are needed and suwagent is not installed.
 
-| Agent             | Tools                          | What it does                                                                                                      |
-| :---------------- | :----------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| Agent             | Tools                          | What it does                                                                                           |
+| :---------------- | :----------------------------- | :----------------------------------------------------------------------------------------------------- |
 | `suwgate:shipper` | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, simplify, and starts the suwagent skills |
 
 The plugin describes suwgate 0.29.1; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
