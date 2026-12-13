@@ -83,7 +83,7 @@ describe("one-clock", () => {
         execFileSync("git", ["add", "-A"], { cwd: root });
         commit("master moves on");
         execFileSync("git", ["checkout", "-q", "feature"], { cwd: root });
-        execFileSync("git", ["merge", "--no-commit", "-q", "master"], { cwd: root });
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "merge", "--no-commit", "-q", "master"], { cwd: root });
         const files = { "Migrations/up/0002_runs.sql": "ended_at timestamptz", "Migrations/up/0003_days.sql": "DEFAULT now()" };
 
         expect(await findingsOf(oneClock, files, { root, profiles: ["database"] })).toEqual([]);
