@@ -68,6 +68,27 @@ describe("one-clock", () => {
         ]);
     });
 
+    it("leaves out a script that master has, also while master is being merged into the branch", async () => {
+        const root = gitRepository({ "Migrations/up/0001_journal.sql": "at timestamptz NOT NULL" });
+        const commit = (message: string) =>
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message], { cwd: root });
+        commit("first");
+        execFileSync("git", ["branch", "-M", "master"], { cwd: root });
+        execFileSync("git", ["checkout", "-qb", "feature"], { cwd: root });
+        writeFileSync(`${root}/Migrations/up/0002_runs.sql`, "ended_at timestamptz");
+        execFileSync("git", ["add", "-A"], { cwd: root });
+        commit("feature");
+        execFileSync("git", ["checkout", "-q", "master"], { cwd: root });
+        writeFileSync(`${root}/Migrations/up/0003_days.sql`, "DEFAULT now()");
+        execFileSync("git", ["add", "-A"], { cwd: root });
+        commit("master moves on");
+        execFileSync("git", ["checkout", "-q", "feature"], { cwd: root });
+        execFileSync("git", ["merge", "--no-commit", "-q", "master"], { cwd: root });
+        const files = { "Migrations/up/0002_runs.sql": "ended_at timestamptz", "Migrations/up/0003_days.sql": "DEFAULT now()" };
+
+        expect(await findingsOf(oneClock, files, { root, profiles: ["database"] })).toEqual([]);
+    });
+
     it("says how to pass the clock", async () => {
         const [sql] = await findingsOf(oneClock, { "Store.cs": '"now()"' }, { profiles: ["database"] });
         const [web] = await findingsOf(oneClock, { "src/a.ts": "new Date()" }, { profiles: ["web"] });

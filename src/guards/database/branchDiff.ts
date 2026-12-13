@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 
-const MAIN_BRANCHES = ["master", "origin/master"];
+export const MAIN_BRANCHES = ["master", "origin/master"];
 
 export function git(root: string, args: readonly string[]): string | null {
     try {

@@ -1,5 +1,5 @@
 import type { Finding, Guard, GuardContext } from "../../gate/contract.ts";
-import { branchPoint, git } from "./branchDiff.ts";
+import { branchPoint, git, MAIN_BRANCHES } from "./branchDiff.ts";
 
 const SQL_CLOCK_WORDS = [
     "current_timestamp",
@@ -33,14 +33,17 @@ function addedOnBranch(root: string): ReadonlySet<string> {
     if (base === null) return new Set();
     const diff = git(root, ["diff", "--name-status", "--no-renames", base]) ?? "";
     const untracked = git(root, ["ls-files", "--others", "--exclude-standard"]) ?? "";
-    return new Set([
-        ...diff
-            .split("\n")
-            .map((line) => line.split("\t"))
-            .filter(([status]) => status === "A")
-            .map(([, file = ""]) => file),
-        ...untracked.split("\n").filter((file) => file.length > 0),
-    ]);
+    const onMain = new Set(MAIN_BRANCHES.flatMap((branch) => (git(root, ["ls-tree", "-r", "--name-only", branch]) ?? "").split("\n")));
+    return new Set(
+        [
+            ...diff
+                .split("\n")
+                .map((line) => line.split("\t"))
+                .filter(([status]) => status === "A")
+                .map(([, file = ""]) => file),
+            ...untracked.split("\n").filter((file) => file.length > 0),
+        ].filter((file) => !onMain.has(file)),
+    );
 }
 
 function findingsIn(context: GuardContext, files: readonly string[], pattern: RegExp, message: string): Finding[] {
