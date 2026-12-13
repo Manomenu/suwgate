@@ -67,8 +67,8 @@ function suwgateOf(root: string): string[] | null {
     return isSuwgate ? [process.execPath, cli] : null;
 }
 
-function hasSuwgate(root: string | null): root is string {
-    return root !== null && existsSync(path.join(root, "suwgate.yml"));
+function hasSuwgate(root: string): boolean {
+    return existsSync(path.join(root, "suwgate.yml"));
 }
 
 function checkoutsUnder(directory: string): string[] {
@@ -76,14 +76,14 @@ function checkoutsUnder(directory: string): string[] {
     return readdirSync(directory, { withFileTypes: true })
         .filter((entry) => entry.isDirectory() && existsSync(path.join(directory, entry.name, ".git")))
         .map((entry) => path.join(directory, entry.name))
-        .filter((root) => hasSuwgate(root));
+        .filter(hasSuwgate);
 }
 
 function rootsOf(args: readonly string[], input: HookInput): string[] {
     const start = startOf(input);
     const root = repositoryRoot(start);
-    if (hasSuwgate(root)) return [root];
-    return root === null && args[1] === "stop" ? checkoutsUnder(start) : [];
+    if (root !== null) return hasSuwgate(root) ? [root] : [];
+    return args[1] === "stop" ? checkoutsUnder(start) : [];
 }
 
 function isGateHook(args: readonly string[]): boolean {
