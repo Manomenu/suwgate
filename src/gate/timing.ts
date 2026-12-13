@@ -37,17 +37,29 @@ export interface TimingEvent {
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\s|$)/g;
 const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
 
-const ASKED_WORDS = 2;
+const ASKED_WORDS = 3;
+const ASKED_PARTS = 4;
 const PLAIN_WORD = /^[A-Za-z0-9_][\w.-]{0,23}$/;
+const CHAIN = /&&|\|\||;|\n/;
+
+function headOf(part: string): string {
+    const words = part
+        .trim()
+        .split(/\s+/)
+        .filter((word) => word !== "" && !/^\w+=/.test(word));
+    const stop = words.findIndex((word) => !PLAIN_WORD.test(word));
+    return words.slice(0, Math.min(ASKED_WORDS, stop === -1 ? words.length : stop)).join(" ");
+}
 
 export function askedOf(tool: string, command: string | undefined): string {
     if (tool !== "Bash" || command === undefined) return tool;
-    const words = command
-        .trim()
-        .split(/\s+/)
-        .filter((word) => !/^\w+=/.test(word));
-    const plain = words.slice(0, ASKED_WORDS).filter((word) => PLAIN_WORD.test(word));
-    return plain.length === 0 ? "Bash" : plain.join(" ");
+    const unquoted = command.replace(HEREDOC, "").replace(QUOTED, "''");
+    const heads = unquoted
+        .split(CHAIN)
+        .map((chain) => headOf(chain.split("|")[0] ?? ""))
+        .filter((head) => head !== "");
+    const distinct = [...new Set(heads)].slice(0, ASKED_PARTS);
+    return distinct.length === 0 ? "Bash" : distinct.join(" + ");
 }
 
 export function stepOf(command: string): string | null {

@@ -89,7 +89,7 @@ describe("the attention panel", () => {
         expect(collected({ runs }).attention).toEqual([
             {
                 kind: "notorious",
-                text: "no-comments stopped ship or the full gate on 3 branches in 7 days",
+                text: "1 step stopped ship or the full gate again and again in 7 days: no-comments on 3 branches",
                 fix: "the same mistake keeps coming back: make it impossible earlier, with a hook, a template or a step that fixes it",
             },
         ]);
@@ -190,8 +190,8 @@ describe("the time of a pull request", () => {
         expect(times.changes).toEqual([{ at: "2026-11-16T09:00:00.000Z", version: "0.2.0" }]);
         expect(times.beforeAfter).toMatchObject({
             version: "0.2.0",
-            before: { count: 5, medianSeconds: 3 * 3600 },
-            after: { count: 5, medianSeconds: 3 * 3600 },
+            before: { count: 5, medianSeconds: 1.5 * 3600 },
+            after: { count: 5, medianSeconds: 1.5 * 3600 },
         });
         expect(collected(withPulls([...before, ...many(2, 6, "0.2.0")])).pullTimes.beforeAfter?.after).toMatchObject({
             count: 2,
@@ -219,6 +219,21 @@ describe("the rounds of ship", () => {
             { reason: "ci", rounds: 4 },
             { reason: "not recorded", rounds: 1 },
             { reason: "review", rounds: 1 },
+        ]);
+    });
+
+    it("AC-dashboard-41: counts rounds from the first ship that recorded a reason and says how many earlier ones it left out", () => {
+        const items = [
+            shipped(0, "feature/old", 0, { reasons: [undefined, undefined] }),
+            ...Array.from({ length: 2 }, (_, index) => shipped(index + 1, `feature/r${index}`, index + 1, { reasons: ["first", undefined] })),
+        ];
+
+        const rounds = collected(withPulls(items)).rounds;
+
+        expect(rounds).toMatchObject({ since: "2026-11-11T10:00:00.000Z", leftOut: 2 });
+        expect(rounds.reasons).toEqual([
+            { reason: "first", rounds: 2 },
+            { reason: "not recorded", rounds: 2 },
         ]);
     });
 });
@@ -275,8 +290,8 @@ describe("flaky tests", () => {
         expect(data.attention).toEqual([
             {
                 kind: "flaky",
-                text: "adds two numbers",
-                fix: "unit-tests failed and passed on the same commit: make the test deterministic",
+                text: "1 test of unit-tests failed and passed on the same commit",
+                fix: "make them deterministic: each is named under Flaky tests",
             },
         ]);
     });

@@ -478,7 +478,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><code>AC-dashboard-11</code> <b>Nagłówek mówi, skąd są liczby.</b> Nagłówek podaje repozytorium, okres, czas wygenerowania i źródła: tę maszynę, CI z czasem, do którego je odczytano, i pull requesty z GitHuba. Domyślny okres to 90 dni, a <code>--days n</code> skraca go dla wszystkich liczb.</li>
     <li><code>AC-dashboard-21</code> <b>Te same dane dla programu.</b> <code>suwgate dashboard --json</code> wypisuje dane strony jako jeden obiekt z wersją schematu i nie zapisuje pliku. Liczby są takie same jak na stronie.</li>
     <li><code>AC-dashboard-10</code> <b>Bez danych strona mówi „brak danych”.</b> Bez zapisanych przebiegów strona powstaje, a każde pytanie mówi, że nie ma danych, i wymienia, co je zapisuje.</li>
-    <li><code>AC-dashboard-28</code> <b>Bez trybu na żywo.</b> <code>suwgate dashboard --serve</code> i <code>--port</code> kończą się błędem, który mówi, że strona jest plikiem, i podaje komendę, która go zapisze.</li>
+    <li><code>AC-dashboard-28</code> <b>Jedna komenda pokazuje stronę.</b> <code>suwgate dashboard --open</code> zapisuje stronę, wypisuje jej ścieżkę i otwiera ją w domyślnej przeglądarce. <code>--serve</code> i <code>--port</code> kończą się błędem, który mówi, że strona jest plikiem, i podaje <code>suwgate dashboard --open</code>.</li>
   </ul>
   <h3>Co zapisuje historia</h3>
   <ul class="checks">
@@ -489,7 +489,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><code>AC-dashboard-26</code> <b>Każdy przebieg jest zapisany.</b> Historia zapisuje każdy przebieg <code>suwgate check</code>, <code>suwgate ship</code> i <code>suwgate step</code>. Testy e2e zmiany w <code>suwgate ship</code> są przebiegiem ship.</li>
     <li><code>AC-dashboard-29</code> <b>Przebieg zna swój kod.</b> Każdy przebieg zapisuje commit, to, czy drzewo było czyste, i wersję suwgate.</li>
     <li><code>AC-dashboard-30</code> <b>Ship zapisuje, dlaczego biegnie.</b> Przebieg ship zapisuje powód rundy: pierwsza runda gałęzi, po scaleniu gałęzi głównej, po czerwonym CI tej gałęzi, po review (<code>suwgate ship --reason review</code>) albo zwykła zmiana.</li>
-    <li><code>AC-dashboard-31</code> <b>Pytanie o zgodę zapisuje, o co pytano.</b> Hak czasu zapisuje przy pytaniu o zgodę narzędzie, a dla komendy powłoki jej pierwsze dwa słowa, i nic więcej z komendy.</li>
+    <li><code>AC-dashboard-31</code> <b>Pytanie o zgodę zapisuje, o co pytano.</b> Hak czasu zapisuje przy pytaniu o zgodę narzędzie, a dla komendy powłoki początek każdej jej części (najwyżej trzy zwykłe słowa, np. <code>cd + gh pr merge</code>), i nic więcej z komendy.</li>
   </ul>
   <h3>Gdy coś czeka na Ciebie</h3>
   <ul class="checks">
@@ -497,7 +497,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><code>AC-dashboard-7</code> <b>Mur tylko wtedy, gdy nie trzyma.</b> Każde sprawdzenie <code>suwgate doctor</code>, które nie trzyma, jest pozycją panelu z tym samym zdaniem naprawy. Sprawdzenie, które trzyma, nie pojawia się nigdzie. Gdy GitHub nie odpowiada, panel mówi raz, że muru nie sprawdzono, a komenda kończy się powodzeniem.</li>
     <li><code>AC-dashboard-32</code> <b>Niepodpięty hak.</b> Każdy niepodpięty hak suwgate jest pozycją panelu z miejscem, w którym ma być.</li>
     <li><code>AC-dashboard-33</code> <b>Co utknęło.</b> Żywa gałąź (istnieje w repozytorium i nie jest scalona z gałęzią główną), której najnowszy przebieg jest czerwony i starszy niż 24 godziny, jest pozycją panelu z przyczyną.</li>
-    <li><code>AC-dashboard-34</code> <b>Co łamie się notorycznie.</b> Strażnik albo krok, który w ostatnich 7 dniach zatrzymał ship albo pełną bramkę na co najmniej 3 gałęziach (także już scalonych), jest pozycją panelu z liczbą gałęzi i wskazówką, żeby błąd stał się niemożliwy wcześniej.</li>
+    <li><code>AC-dashboard-34</code> <b>Co łamie się notorycznie.</b> Strażniki i kroki, które w ostatnich 7 dniach zatrzymały ship albo pełną bramkę na co najmniej 3 gałęziach (także już scalonych), są jedną pozycją panelu: każdy z liczbą gałęzi, pod nimi jedna wskazówka, żeby błąd stał się niemożliwy wcześniej.</li>
     <li><code>AC-dashboard-35</code> <b>Za wolna szybka bramka.</b> Gdy szybka bramka przekroczyła budżet co najmniej 3 razy w ostatnich 7 dniach, panel to mówi i podaje najwolniejszy krok.</li>
     <li><code>AC-dashboard-9</code> <b>Sprzątanie tylko wtedy, gdy zalega.</b> Gdy od ostatniego sprzątania (albo od początku, gdy nie biegło nigdy) na master scalono 50 pull requestów lub więcej, panel to mówi i podaje ich liczbę. Przerwa w pracy niczego nie zmienia, więc o nic nie prosi. Strona nie podaje następnego terminu.</li>
     <li><code>AC-dashboard-36</code> <b>Czerwone na martwej gałęzi to nie sprawa.</b> Gałąź usunięta albo scalona nie daje żadnej pozycji panelu.</li>
@@ -506,12 +506,12 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <ul class="checks">
     <li><code>AC-dashboard-37</code> <b>Czas PR od pierwszego przebiegu do scalenia.</b> Dla każdego PR scalonego w okresie strona liczy czas od pierwszego przebiegu bramki na jego gałęzi do scalenia, w podziale na budowanie (do pierwszego ship), wysyłkę (do otwarcia PR) i review ze scaleniem. Pokazuje medianę z liczbą PR.</li>
     <li><code>AC-dashboard-38</code> <b>Trend w dwóch zakresach.</b> Czas PR jest na dwóch wykresach: dziś w podziale na godziny i cały okres w podziale na dni. Każdy punkt podaje liczbę PR, a punktu z mniej niż 5 PR nie ma.</li>
-    <li><code>AC-dashboard-39</code> <b>Przed i po zmianie.</b> Każda zmiana wersji suwgate w okresie jest pionową kreską na wykresie, a obok stoi mediana czasu PR przed i po ostatniej zmianie. Gdy po którejś stronie jest mniej niż 5 PR, zamiast liczby stoi „za mało PR”.</li>
+    <li><code>AC-dashboard-39</code> <b>Przed i po zmianie.</b> Każda zmiana wersji suwgate w okresie jest pionową kreską na wykresie, także ta z ostatniego dnia, z etykietą w całości na wykresie; bliskie wersje dzielą jedną etykietę. Obok stoi mediana czasu do otwarcia PR (bez czekania na review, na które suwgate nie wpływa) przed i po ostatniej zmianie, z najkrótszym i najdłuższym czasem po każdej stronie. Gdy po którejś stronie jest mniej niż 5 PR, zamiast liczby stoi „za mało PR”. Wykres mówi, że przerwa to mniej niż 5 próbek.</li>
     <li><code>AC-dashboard-40</code> <b>Gdzie idzie czas.</b> Każdy rodzaj pracy zapisany przez hak czasu (bramka, czekanie na CI, review, pull request i proof, commit i push, własna praca agenta) i czekanie na zgodę mają sumę, udział i medianę.</li>
-    <li><code>AC-dashboard-41</code> <b>Rundy i ich powody.</b> Strona podaje medianę rund ship na scalony PR i liczbę rund każdego powodu. Rundy bez zapisanego powodu liczą się jako „powód niezapisany”.</li>
+    <li><code>AC-dashboard-41</code> <b>Rundy i ich powody.</b> Strona podaje medianę rund ship na scalony PR i liczbę rund każdego powodu, licząc od pierwszego ship, który zapisał powód. Wcześniejsze rundy są pominięte, a strona mówi, od kiedy liczy i ile pominęła. Późniejsze rundy bez powodu liczą się jako „powód niezapisany”.</li>
     <li><code>AC-dashboard-42</code> <b>O co agent pyta.</b> Każdy rodzaj pytania o zgodę ma liczbę, sumę i najdłuższe czekanie. Starsze zapisy bez komendy stoją jako „komenda niezapisana”.</li>
     <li><code>AC-dashboard-43</code> <b>Równoległość.</b> Dla najwolniejszego kroku bramki wykres pokazuje medianę jego czasu dzień po dniu, osobną linią dla 1, 2, 3 oraz 4 i więcej przebiegów naraz. Punktu z mniej niż 5 przebiegów nie ma.</li>
-    <li><code>AC-dashboard-44</code> <b>Losowe testy.</b> Test, który na tym samym commicie padł w jednym pełnym przebiegu i przeszedł w innym, jest losowy. Strona wymienia takie testy, a panel uwagi każdy z nich. Gdy nie ma żadnego, strona mówi, z ilu par przebiegów to wynika.</li>
+    <li><code>AC-dashboard-44</code> <b>Losowe testy.</b> Test, który na tym samym commicie padł w jednym pełnym przebiegu i przeszedł w innym, jest losowy. Strona wymienia takie testy, a panel uwagi ma jedną pozycję z ich liczbą i krokami, która odsyła do tej listy. Gdy nie ma żadnego, strona mówi, z ilu par przebiegów to wynika.</li>
   </ul>
   <h3>Jak strona wygląda</h3>
   <ul class="checks">

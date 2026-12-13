@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.33.0
+
+### Minor Changes
+
+- `suwgate dashboard --open` writes the page and opens it in the default browser (`xdg-open`, `open` or `start`); `--serve` now points to it, and `/suwgate:dashboard-open` uses it. The dashboard says more with less: the steps that keep breaking are one item of the panel and the flaky tests another, which points to their list; a permission prompt records the start of each part of its command (`cd + gh pr merge`), so a rule can be written from it; rounds are counted from the first ship that recorded its reason, and the page says from when; the comparison before and after a version of suwgate measures the time up to the pull request, without the review it does not change, with the shortest and longest time beside each median; the last version change stays on the chart with its whole label, close versions share one, and a chart says what its gaps mean. Nothing to change in a repository.
+
 ## 0.32.1
 
 ### Patch Changes

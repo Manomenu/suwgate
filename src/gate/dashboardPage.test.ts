@@ -128,8 +128,8 @@ describe("the dashboard page", () => {
         const part = section(html, "pull-time");
 
         expect(part).toContain('class="marker"');
-        expect(text(part)).toContain("before suwgate 0.2.0 (16 Nov) 3 h (n=5)");
-        expect(text(part)).toContain("since then 3 h (n=5)");
+        expect(text(part)).toContain("up to the pull request, before suwgate 0.2.0 (16 Nov) 1 h 30 min (n=5), from 1 h 30 min to 1 h 30 min");
+        expect(text(part)).toContain("since then 1 h 30 min (n=5), from 1 h 30 min to 1 h 30 min");
         expect(text(section(page({ ...withPulls([...many(5, 0, "0.1.0"), ...many(2, 6, "0.2.0")]) }), "pull-time"))).toContain(
             "since then too few (n=2)",
         );

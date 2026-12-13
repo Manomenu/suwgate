@@ -76,6 +76,11 @@ export interface Point {
     count: number;
 }
 
+export interface Compared extends Point {
+    lowSeconds: number | null;
+    highSeconds: number | null;
+}
+
 interface PullTime {
     number: number;
     branch: string;
@@ -84,6 +89,7 @@ interface PullTime {
     buildSeconds: number | null;
     shipSeconds: number | null;
     reviewSeconds: number;
+    toPullSeconds: number | null;
     rounds: number;
 }
 
@@ -100,12 +106,14 @@ interface PullTimes {
     today: Point[];
     byDay: Point[];
     changes: VersionChange[];
-    beforeAfter: { version: string; at: string; before: Point; after: Point } | null;
+    beforeAfter: { version: string; at: string; before: Compared; after: Compared } | null;
 }
 
 export interface Rounds {
     medianPerPull: number | null;
     pullsCounted: number;
+    since: string | null;
+    leftOut: number;
     reasons: { reason: ShipReason | "not recorded"; rounds: number }[];
 }
 
@@ -175,6 +183,15 @@ function point(at: number, values: readonly number[]): Point {
     };
 }
 
+function compared(at: number, values: readonly number[]): Compared {
+    const own = point(at, values);
+    return {
+        ...own,
+        lowSeconds: own.medianSeconds === null ? null : Math.min(...values),
+        highSeconds: own.medianSeconds === null ? null : Math.max(...values),
+    };
+}
+
 function buckets(from: number, size: number, count: number, samples: readonly Sample[]): Point[] {
     return Array.from({ length: count }, (_, index) => {
         const start = from + index * size;
@@ -233,6 +250,7 @@ function timeOf(pull: MergedPull, all: readonly MergedPull[], local: readonly Ru
         buildSeconds: firstShip === undefined ? null : (startOf(firstShip) - startOf(first)) / 1000,
         shipSeconds: firstShip === undefined || startOf(firstShip) > opened ? null : (opened - startOf(firstShip)) / 1000,
         reviewSeconds: (time(pull.mergedAt) - opened) / 1000,
+        toPullSeconds: opened < startOf(first) ? null : (opened - startOf(first)) / 1000,
         rounds: ships.filter((run) => run.reason !== undefined).length,
     };
 }
@@ -260,32 +278,39 @@ function pullTimes(input: DashboardInput, local: readonly RunRecord[]): PullTime
         today: buckets(dayStart(input.now.getTime()), HOUR_MS, 24, samples),
         byDay: byDay(input.days, input.now, samples),
         changes,
-        beforeAfter:
-            last === undefined
-                ? null
-                : {
-                      version: last.version,
-                      at: last.at,
-                      before: point(
-                          since,
-                          samples.filter((sample) => sample.at < time(last.at)).map((sample) => sample.value),
-                      ),
-                      after: point(
-                          time(last.at),
-                          samples.filter((sample) => sample.at >= time(last.at)).map((sample) => sample.value),
-                      ),
-                  },
+        beforeAfter: last === undefined ? null : beforeAfter(last, since, timed),
+    };
+}
+
+function beforeAfter(last: VersionChange, since: number, timed: readonly PullTime[]): PullTimes["beforeAfter"] {
+    const toPull = timed.flatMap((pull) => (pull.toPullSeconds === null ? [] : [{ at: time(pull.mergedAt), value: pull.toPullSeconds }]));
+    const changed = time(last.at);
+    return {
+        version: last.version,
+        at: last.at,
+        before: compared(
+            since,
+            toPull.filter((sample) => sample.at < changed).map((sample) => sample.value),
+        ),
+        after: compared(
+            changed,
+            toPull.filter((sample) => sample.at >= changed).map((sample) => sample.value),
+        ),
     };
 }
 
 function rounds(local: readonly RunRecord[], times: PullTimes, days: number, now: Date): Rounds {
     const gates = runsInPeriod(local, days, now).filter(isShipGate);
+    const firstReason = gates.find((run) => run.reason !== undefined);
+    const recorded = firstReason === undefined ? [] : gates.filter((run) => time(run.at) >= time(firstReason.at));
     const counted = times.pulls.filter((pull) => pull.rounds > 0);
     const reasons = new Map<ShipReason | "not recorded", number>();
-    for (const run of gates) reasons.set(run.reason ?? "not recorded", (reasons.get(run.reason ?? "not recorded") ?? 0) + 1);
+    for (const run of recorded) reasons.set(run.reason ?? "not recorded", (reasons.get(run.reason ?? "not recorded") ?? 0) + 1);
     return {
         medianPerPull: counted.length < SMALLEST_SAMPLE ? null : median(counted.map((pull) => pull.rounds)),
         pullsCounted: counted.length,
+        since: firstReason?.at ?? null,
+        leftOut: gates.length - recorded.length,
         reasons: [...reasons.entries()]
             .map(([reason, count]) => ({ reason, rounds: count }))
             .sort((a, b) => b.rounds - a.rounds || a.reason.localeCompare(b.reason)),
@@ -382,13 +407,30 @@ function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, now: Date)
 
 function notorious(runs: readonly RunRecord[], now: Date): AttentionItem[] {
     const finished = runs.filter((run) => run.mode === "ship" || run.mode === "full");
-    return stoppers(finished, RECENT_DAYS, now)
+    const breaking = stoppers(finished, RECENT_DAYS, now)
         .filter((stopper) => stopper.branches.length >= NOTORIOUS_BRANCHES)
-        .map((stopper) => ({
-            kind: "notorious" as const,
-            text: `${stopper.id} stopped ship or the full gate on ${plural(stopper.branches.length, "branch", "branches")} in ${RECENT_DAYS} days`,
+        .sort((a, b) => b.branches.length - a.branches.length || a.id.localeCompare(b.id));
+    if (breaking.length === 0) return [];
+    const each = breaking.map((stopper) => `${stopper.id} on ${plural(stopper.branches.length, "branch", "branches")}`).join(", ");
+    return [
+        {
+            kind: "notorious",
+            text: `${plural(breaking.length, "step")} stopped ship or the full gate again and again in ${RECENT_DAYS} days: ${each}`,
             fix: "the same mistake keeps coming back: make it impossible earlier, with a hook, a template or a step that fixes it",
-        }));
+        },
+    ];
+}
+
+function flakyItem(flaky: readonly FlakyTest[]): AttentionItem[] {
+    if (flaky.length === 0) return [];
+    const steps = [...new Set(flaky.map((test) => test.step))].join(", ");
+    return [
+        {
+            kind: "flaky",
+            text: `${plural(flaky.length, "test")} of ${steps} failed and passed on the same commit`,
+            fix: "make them deterministic: each is named under Flaky tests",
+        },
+    ];
 }
 
 function slow(local: readonly RunRecord[], now: Date): AttentionItem[] {
@@ -439,11 +481,7 @@ export function attentionOf(input: AttentionInput): AttentionItem[] {
             input.runs.filter((run) => !run.ci),
             input.now,
         ),
-        ...input.flaky.map((test): AttentionItem => ({
-            kind: "flaky",
-            text: test.test,
-            fix: `${test.step} failed and passed on the same commit: make the test deterministic`,
-        })),
+        ...flakyItem(input.flaky),
         ...cleaning(input.garden, input.mainChanges),
     ];
 }

@@ -106,12 +106,14 @@ describe("recording", () => {
 });
 
 describe("what a permission prompt asked for", () => {
-    it("AC-dashboard-31: keeps the tool and the first two words of a shell command, and nothing more of it", () => {
+    it("AC-dashboard-31: keeps the tool and the first three plain words of each part of a shell command, and nothing more of it", () => {
         expect(askedOf("Bash", "git push -u origin feature/secret-name")).toBe("git push");
-        expect(askedOf("Bash", "TOKEN=abc123 gh pr merge 12")).toBe("gh pr");
+        expect(askedOf("Bash", "TOKEN=abc123 gh pr merge 12")).toBe("gh pr merge");
         expect(askedOf("Bash", "  rm -rf /home/me")).toBe("rm");
         expect(askedOf("Bash", "'quoted thing' x")).toBe("Bash");
         expect(askedOf("Bash", '"$(cat secret)"')).toBe("Bash");
+        expect(askedOf("Bash", "cd ~/repos/other && gh pr merge 75 --merge 2>&1 | tail -1; gh pr view 75")).toBe("cd + gh pr merge + gh pr view");
+        expect(askedOf("Bash", 'git commit -q -m "a; b && c" && git push')).toBe("git commit + git push");
         expect(askedOf("mcp__artifacts__delete_artifact", "anything")).toBe("mcp__artifacts__delete_artifact");
     });
 
@@ -119,7 +121,7 @@ describe("what a permission prompt asked for", () => {
         const folder = mkdtempSync(path.join(tmpdir(), "suwgate-asked-"));
         const file = path.join(folder, TIMING_FILE);
         const event = timingEvent(
-            hook({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push origin feature/x" } }),
+            hook({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push -q origin feature/x" } }),
             new Date(START),
             file,
         );
