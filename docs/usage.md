@@ -207,8 +207,9 @@ the git common directory for: a subagent's start and stop (the shipper, the simp
 conversation (the PR proof; a forked skill is its subagent), a Bash command that is a step of shipping (`suwgate ship` and `step`,
 waiting for CI, opening and merging the pull request, making the recordings, `git commit` with its pre-commit gate,
 `git push`), a permission prompt and the tool call that ends it, the end of a turn and the next prompt. A permission prompt keeps the
-tool and, for a shell command, its first two plain words (`git push`, `gh pr`) and nothing more of it, so no path, message or secret
-lands in the file.
+tool and, for a shell command, the first three plain words of each of its parts (`cd + gh pr merge`) and nothing more of it, so no
+path, message or secret lands in the file. A prompt recorded before that, with two words or none, stays out of the list of what was
+asked, because it would name the wrong part; its wait still counts in the total.
 
 The dashboard's answer Where the time goes groups the steps into kinds: the gate, waiting for CI, the review, the pull request and its
 proof, commit and push, and the agent's own work for the rest. A permission prompt waits from the prompt until the tool it asked for

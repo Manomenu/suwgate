@@ -106,12 +106,16 @@ describe("recording", () => {
 });
 
 describe("what a permission prompt asked for", () => {
-    it("AC-dashboard-31: keeps the tool and the first two words of a shell command, and nothing more of it", () => {
+    it("AC-dashboard-31: keeps the tool and the first three plain words of each part of a shell command, and nothing more of it", () => {
         expect(askedOf("Bash", "git push -u origin feature/secret-name")).toBe("git push");
-        expect(askedOf("Bash", "TOKEN=abc123 gh pr merge 12")).toBe("gh pr");
+        expect(askedOf("Bash", "TOKEN=abc123 gh pr merge 12")).toBe("gh pr merge");
         expect(askedOf("Bash", "  rm -rf /home/me")).toBe("rm");
         expect(askedOf("Bash", "'quoted thing' x")).toBe("Bash");
         expect(askedOf("Bash", '"$(cat secret)"')).toBe("Bash");
+        expect(askedOf("Bash", "cd ~/repos/other && gh pr merge 75 --merge 2>&1 | tail -1; gh pr view 75")).toBe(
+            "cd + gh pr merge + gh pr view",
+        );
+        expect(askedOf("Bash", 'git commit -q -m "a; b && c" && git push')).toBe("git commit + git push");
         expect(askedOf("mcp__artifacts__delete_artifact", "anything")).toBe("mcp__artifacts__delete_artifact");
     });
 
@@ -119,13 +123,13 @@ describe("what a permission prompt asked for", () => {
         const folder = mkdtempSync(path.join(tmpdir(), "suwgate-asked-"));
         const file = path.join(folder, TIMING_FILE);
         const event = timingEvent(
-            hook({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push origin feature/x" } }),
+            hook({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push -q origin feature/x" } }),
             new Date(START),
             file,
         );
         rmSync(folder, { recursive: true, force: true });
 
-        expect(event).toMatchObject({ event: "PermissionRequest", tool: "Bash", asked: "git push" });
+        expect(event).toMatchObject({ event: "PermissionRequest", tool: "Bash", command: "git push" });
         expect(JSON.stringify(event)).not.toContain("feature/x");
     });
 });
@@ -152,7 +156,7 @@ describe("summary", () => {
     it("counts the steps nested in the agent they ran in once, and keeps the waiting for a person out of the work", () => {
         const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
 
-        expect(summary.permission).toEqual({ times: 1, totalMs: 9 * MINUTE });
+        expect(summary.permission).toEqual({ times: 1, totalMs: 9 * MINUTE, withoutCommand: 1 });
         expect(summary.workMs).toBe(31 * MINUTE + 5000);
     });
 
@@ -197,7 +201,11 @@ describe("summary", () => {
             { at: at(5), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
         ];
 
-        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({ times: 2, totalMs: 5 * MINUTE });
+        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({
+            times: 2,
+            totalMs: 5 * MINUTE,
+            withoutCommand: 2,
+        });
     });
 
     it("AC-dashboard-40: sums each kind of work with its share and median, the agent's own work as the rest", () => {
@@ -213,11 +221,11 @@ describe("summary", () => {
         expect(summary.kinds.find((row) => row.kind === "gate")?.medianMs).toBe(4 * MINUTE);
     });
 
-    it("AC-dashboard-42: gives each kind of permission prompt its count, total and longest wait, and an old record without its command as not recorded", () => {
+    it("AC-dashboard-42: gives each kind of permission prompt its count, total and longest wait, and leaves an old record without its command out of the list but in the total", () => {
         const prompts: TimingEvent[] = [
-            { at: at(0), event: "PermissionRequest", session: "s", tool: "Bash", asked: "git push" },
+            { at: at(0), event: "PermissionRequest", session: "s", tool: "Bash", command: "git push" },
             { at: at(3), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
-            { at: at(10), event: "PermissionRequest", session: "s", tool: "Bash", asked: "git push" },
+            { at: at(10), event: "PermissionRequest", session: "s", tool: "Bash", command: "git push" },
             { at: at(11), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
             { at: at(20), event: "PermissionRequest", session: "s", tool: "Bash" },
             { at: at(22), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
@@ -230,10 +238,12 @@ describe("summary", () => {
                 minutes(row.totalMs),
                 minutes(row.longestMs),
             ]),
-        ).toEqual([
-            ["git push", 2, 4, 3],
-            ["Bash (command not recorded)", 1, 2, 2],
-        ]);
+        ).toEqual([["git push", 2, 4, 3]]);
+        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({
+            times: 3,
+            totalMs: 6 * MINUTE,
+            withoutCommand: 1,
+        });
     });
 
     it("leaves out what is older than the period", () => {
