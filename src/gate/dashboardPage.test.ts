@@ -17,9 +17,7 @@ const timing: TimingSummary = {
         { kind: "ci", times: 3, totalMs: 20 * MINUTE, medianMs: 6 * MINUTE },
         { kind: "gate", times: 2, totalMs: 10 * MINUTE, medianMs: 5 * MINUTE },
     ],
-    asked: [
-        { asked: "git push", times: 2, totalMs: 30 * MINUTE, longestMs: 20 * MINUTE },
-    ],
+    asked: [{ asked: "git push", times: 2, totalMs: 30 * MINUTE, longestMs: 20 * MINUTE }],
 };
 
 function page(overrides: Partial<DashboardInput> = {}): string {

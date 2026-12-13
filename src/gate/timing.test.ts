@@ -201,7 +201,11 @@ describe("summary", () => {
             { at: at(5), event: "PostToolUse", session: "s", tool: "Bash", durationMs: 0 },
         ];
 
-        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({ times: 2, totalMs: 5 * MINUTE, withoutCommand: 2 });
+        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({
+            times: 2,
+            totalMs: 5 * MINUTE,
+            withoutCommand: 2,
+        });
     });
 
     it("AC-dashboard-40: sums each kind of work with its share and median, the agent's own work as the rest", () => {
@@ -234,10 +238,12 @@ describe("summary", () => {
                 minutes(row.totalMs),
                 minutes(row.longestMs),
             ]),
-        ).toEqual([
-            ["git push", 2, 4, 3],
-        ]);
-        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({ times: 3, totalMs: 6 * MINUTE, withoutCommand: 1 });
+        ).toEqual([["git push", 2, 4, 3]]);
+        expect(summarizeTiming(prompts, 7, new Date(START + 60 * MINUTE)).permission).toEqual({
+            times: 3,
+            totalMs: 6 * MINUTE,
+            withoutCommand: 1,
+        });
     });
 
     it("leaves out what is older than the period", () => {
