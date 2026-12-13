@@ -16,6 +16,7 @@ import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.t
 import { branchOf, inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipReason } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson, GARDEN_FILE, mergedPulls } from "./gate/dashboardFile.ts";
+import { openInBrowser } from "./gate/openInBrowser.ts";
 import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
@@ -35,7 +36,7 @@ import { LEFT_TO_CI, ship } from "./session/ship.ts";
 import { parseShipReason, shipReason } from "./gate/shipReason.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -85,7 +86,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            default and at most); never runs the gate and never records a run; exit 2 on a bad suwgate.yml; asks
                            GitHub (gh) for the merged pull requests and only for the gate-history artifacts newer than the last one
                            it read, kept 90 days in the git common directory; the header says what was read and why not;
-                           --no-ci asks GitHub for nothing but the wall
+                           --no-ci asks GitHub for nothing but the wall; --open also opens the page in the default browser
+                           (xdg-open, open or start), and says so when none can
   suwgate dashboard --json
                            the data of the page as one JSON object on stdout (schemaVersion, repository, days, generated, sources,
                            attention, pullTimes, work, rounds, asked, parallel, flaky), no file
@@ -241,6 +243,7 @@ async function main(argv: readonly string[]): Promise<number> {
             "no-ci": { type: "boolean" },
             out: { type: "string" },
             serve: { type: "boolean" },
+            open: { type: "boolean" },
             port: { type: "string" },
             reason: { type: "string" },
         },
@@ -277,7 +280,7 @@ async function main(argv: readonly string[]): Promise<number> {
     if (command === "dashboard" && hook === undefined) {
         if (values.serve === true || values.port !== undefined) {
             console.error(
-                "suwgate dashboard: the page is a file now, with no live mode: run suwgate dashboard, which writes it and prints its path, and open that file",
+                "suwgate dashboard: the page is a file now, with no live mode: run suwgate dashboard --open, which writes it and opens it in the browser",
             );
             return 2;
         }
@@ -286,6 +289,10 @@ async function main(argv: readonly string[]): Promise<number> {
             console.error(
                 `suwgate dashboard: --days takes a whole number of days from 1 to ${RETENTION_DAYS}, not '${values.days}': pass e.g. --days 30`,
             );
+            return 2;
+        }
+        if (values.json === true && values.open === true) {
+            console.error("suwgate dashboard: --json prints the data and writes no page, so there is nothing to --open");
             return 2;
         }
         if (values.json === true && values.out !== undefined) {
@@ -308,7 +315,10 @@ async function main(argv: readonly string[]): Promise<number> {
         };
         const result = await (values.json === true ? dashboardAsJson : dashboard)(request);
         (result.exitCode === 0 ? console.log : console.error)(result.text);
-        return result.exitCode;
+        if (result.exitCode !== 0 || values.open !== true) return result.exitCode;
+        if (await openInBrowser(result.text)) return 0;
+        console.error("suwgate dashboard: no browser could be opened here: open the path above yourself");
+        return 1;
     }
     if (command === "garden-ran") {
         const parsed = parseFound(positionals.slice(1));

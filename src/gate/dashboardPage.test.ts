@@ -11,16 +11,13 @@ const MINUTE = 60_000;
 const timing: TimingSummary = {
     ...noTiming,
     workMs: 60 * MINUTE,
-    permission: { times: 3, totalMs: 40 * MINUTE },
+    permission: { times: 3, totalMs: 40 * MINUTE, withoutCommand: 1 },
     kinds: [
         { kind: "own work", times: 0, totalMs: 30 * MINUTE, medianMs: null },
         { kind: "ci", times: 3, totalMs: 20 * MINUTE, medianMs: 6 * MINUTE },
         { kind: "gate", times: 2, totalMs: 10 * MINUTE, medianMs: 5 * MINUTE },
     ],
-    asked: [
-        { asked: "git push", times: 2, totalMs: 30 * MINUTE, longestMs: 20 * MINUTE },
-        { asked: "Bash (command not recorded)", times: 1, totalMs: 10 * MINUTE, longestMs: 10 * MINUTE },
-    ],
+    asked: [{ asked: "git push", times: 2, totalMs: 30 * MINUTE, longestMs: 20 * MINUTE }],
 };
 
 function page(overrides: Partial<DashboardInput> = {}): string {
@@ -123,13 +120,15 @@ describe("the dashboard page", () => {
 
     it("AC-dashboard-39: draws a line at each version change and gives the median before and after, or too few", () => {
         const onDay = (day: number, version: string) =>
-            Array.from({ length: 5 }, (_, index) => shipped(day, `feature/v${day}-${index}`, day * 10 + index, { version }));
+            Array.from({ length: 5 }, (_, index) =>
+                shipped(day, `feature/v${day}-${index}`, day * 10 + index, { version, openedHours: 0.5 + index * 0.5 }),
+            );
         const html = page(withPulls([...onDay(0, "0.1.0"), ...onDay(6, "0.2.0")]));
         const part = section(html, "pull-time");
 
         expect(part).toContain('class="marker"');
-        expect(text(part)).toContain("before suwgate 0.2.0 (16 Nov) 3 h (n=5)");
-        expect(text(part)).toContain("since then 3 h (n=5)");
+        expect(text(part)).toContain("up to the pull request, before suwgate 0.2.0 (16 Nov) 1 h 30 min (n=5), from 30 min to 2 h 30 min");
+        expect(text(part)).toContain("since then 1 h 30 min (n=5), from 30 min to 2 h 30 min");
         expect(text(section(page({ ...withPulls([...many(5, 0, "0.1.0"), ...many(2, 6, "0.2.0")]) }), "pull-time"))).toContain(
             "since then too few (n=2)",
         );
@@ -151,11 +150,22 @@ describe("the dashboard page", () => {
         expect(part).toContain("first round of the branch 10 rounds");
     });
 
+    it("AC-dashboard-41: says from when it counts the rounds and how many earlier ones it left out", () => {
+        const items = [
+            shipped(0, "feature/old", 0, { reasons: [undefined, undefined] }),
+            shipped(1, "feature/new", 1, { reasons: ["first"] }),
+        ];
+
+        expect(text(section(page(withPulls(items)), "rounds"))).toContain(
+            "Counted since 11 Nov, when ship began recording why it runs; 2 earlier rounds left out.",
+        );
+    });
+
     it("AC-dashboard-42: shows what agents asked for with the count, total and longest wait", () => {
         const part = text(section(page(full), "asked"));
 
         expect(part).toContain("git push 2 times 30 min longest 20 min");
-        expect(part).toContain("Bash (command not recorded) 1 time 10 min longest 10 min");
+        expect(part).toContain("1 earlier prompt recorded without the whole command is left out of this list; its wait is in the total.");
     });
 
     it("AC-dashboard-43: draws one line per number of runs at once for the slowest step", () => {

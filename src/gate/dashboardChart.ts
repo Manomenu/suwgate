@@ -7,6 +7,8 @@ const RIGHT = 12;
 const TOP = 12;
 const BOTTOM = 28;
 const LABELS = 6;
+const MARKER_LABEL = 60;
+const TICK_CHARACTER = 6.5;
 
 export interface Series {
     label: string;
@@ -91,14 +93,28 @@ export function lineChart(title: string, all: readonly Series[], labelOf: (at: s
                 : "",
         )
         .join("");
-    const marks = markers
+    const placed = markers.flatMap((marker) => {
+        const index = Math.min((Date.parse(marker.at) - start) / step, count - 1);
+        if (index < 0 || Date.parse(marker.at) >= start + count * step) return [];
+        return [{ at: LEFT + (count === 1 ? plotWidth / 2 : (index / (count - 1)) * plotWidth), label: marker.label }];
+    });
+    const named = placed.reduce<{ at: number; label: string }[]>((all, marker) => {
+        const previous = all.at(-1);
+        if (previous !== undefined && marker.at - previous.at < MARKER_LABEL) previous.label = `${previous.label}, ${marker.label}`;
+        else all.push({ ...marker });
+        return all;
+    }, []);
+    const marks = `${placed
+        .map(
+            (marker) =>
+                `<line class="marker" x1="${marker.at.toFixed(1)}" x2="${marker.at.toFixed(1)}" y1="${TOP}" y2="${TOP + plotHeight}"/>`,
+        )
+        .join("")}${named
         .map((marker) => {
-            const index = (Date.parse(marker.at) - start) / step;
-            if (index < 0 || index > count - 1) return "";
-            const at = LEFT + (count === 1 ? plotWidth / 2 : (index / (count - 1)) * plotWidth);
-            return `<line class="marker" x1="${at.toFixed(1)}" x2="${at.toFixed(1)}" y1="${TOP}" y2="${TOP + plotHeight}"/><text class="tick" x="${(at + 4).toFixed(1)}" y="${TOP + 10}">${escapeHtml(marker.label)}</text>`;
+            const nearEnd = marker.at + 4 + marker.label.length * TICK_CHARACTER > WIDTH - RIGHT;
+            return `<text class="tick" x="${(nearEnd ? marker.at - 4 : marker.at + 4).toFixed(1)}" y="${TOP + 10}" text-anchor="${nearEnd ? "end" : "start"}">${escapeHtml(marker.label)}</text>`;
         })
-        .join("");
+        .join("")}`;
     const lines = series
         .map((one, index) => {
             const placed = one.points.map((point, at) => ({ x: x(at), y: point.medianSeconds === null ? null : y(point.medianSeconds) }));
@@ -118,5 +134,8 @@ export function lineChart(title: string, all: readonly Series[], labelOf: (at: s
         series.length < 2
             ? ""
             : `<p class="legend">${series.map((one, index) => `<span class="key s${index}">${escapeHtml(one.label)}</span>`).join("")}</p>`;
-    return `<figure class="chart"><figcaption>${escapeHtml(title)}</figcaption><svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeHtml(title)}">${grid}${marks}${lines}${labels}</svg>${legend}</figure>`;
+    const gap = series.some((one) => one.points.some((point) => point.medianSeconds === null))
+        ? " · a gap has fewer than five samples"
+        : "";
+    return `<figure class="chart"><figcaption>${escapeHtml(title + gap)}</figcaption><svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeHtml(title)}">${grid}${marks}${lines}${labels}</svg>${legend}</figure>`;
 }

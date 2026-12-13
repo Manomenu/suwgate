@@ -61,7 +61,7 @@ export const fakeCatalog: Catalog = {
 
 export const noTiming: TimingSummary = {
     workMs: 0,
-    permission: { times: 0, totalMs: 0 },
+    permission: { times: 0, totalMs: 0, withoutCommand: 0 },
     kinds: [],
     asked: [],
 };
@@ -109,7 +109,7 @@ export function shipped(
     day: number,
     branch: string,
     number: number,
-    options: { version?: string; reasons?: (ShipReason | undefined)[] } = {},
+    options: { version?: string; reasons?: (ShipReason | undefined)[]; openedHours?: number; mergedDays?: number } = {},
 ) {
     const start = Date.parse("2026-11-10T09:00:00.000Z") + day * 24 * HOUR;
     const version = options.version ?? "0.1.0";
@@ -128,7 +128,12 @@ export function shipped(
             }),
         ),
     ];
-    const pull: MergedPull = { number, branch, createdAt: iso(start + 1.5 * HOUR), mergedAt: iso(start + 3 * HOUR) };
+    const pull: MergedPull = {
+        number,
+        branch,
+        createdAt: iso(start + (options.openedHours ?? 1.5) * HOUR),
+        mergedAt: iso(start + 3 * HOUR + (options.mergedDays ?? 0) * 24 * HOUR),
+    };
     return { runs, pull };
 }
 

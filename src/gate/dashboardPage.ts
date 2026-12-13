@@ -1,5 +1,5 @@
 import { duration, escapeHtml, lineChart } from "./dashboardChart.ts";
-import type { AttentionKind, DashboardData, Point, Rounds } from "./dashboard.ts";
+import type { AttentionKind, Compared, DashboardData, Point, Rounds } from "./dashboard.ts";
 import type { WorkKind } from "./timing.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -84,6 +84,12 @@ function median(point: Point): string {
     return point.medianSeconds === null ? `too few (n=${point.count})` : `${duration(point.medianSeconds)} (n=${point.count})`;
 }
 
+function spread(point: Compared): string {
+    return point.lowSeconds === null || point.highSeconds === null
+        ? median(point)
+        : `${median(point)}, from ${duration(point.lowSeconds)} to ${duration(point.highSeconds)}`;
+}
+
 const KIND_LABEL: Record<AttentionKind, string> = {
     wall: "wall",
     hook: "hook",
@@ -158,10 +164,10 @@ function pullTimePart(data: DashboardData): string {
     const beforeAfter =
         ba === null
             ? empty("No version change of suwgate in the period.")
-            : rows([
-                  row(`before suwgate ${escapeHtml(ba.version)} (${escapeHtml(day(ba.at))})`, [median(ba.before)]),
-                  row("since then", [median(ba.after)]),
-              ]);
+            : `${rows([
+                  row(`up to the pull request, before suwgate ${escapeHtml(ba.version)} (${escapeHtml(day(ba.at))})`, [spread(ba.before)]),
+                  row("since then", [spread(ba.after)]),
+              ])}${empty("suwgate changes the time up to the pull request, so the review is left out; where the ranges overlap, the medians say little.")}`;
     const skipped =
         times.withoutRuns === 0 ? "" : empty(`${plural(times.withoutRuns, "merged pull request")} without a run on this machine left out.`);
     const today = lineChart("Today, by hour", [{ label: "pull request", points: times.today }], hour, markers);
@@ -219,7 +225,14 @@ const REASON_LABEL: Record<Rounds["reasons"][number]["reason"], string> = {
 function roundsPart(data: DashboardData): string {
     const { rounds } = data;
     const total = rounds.reasons.reduce((sum, reason) => sum + reason.rounds, 0);
-    if (total === 0) return question("rounds", 3, "Rounds", "No data: no ship was recorded.", empty("Recorded by suwgate ship."));
+    if (total === 0)
+        return question(
+            "rounds",
+            3,
+            "Rounds",
+            rounds.leftOut === 0 ? "No data: no ship was recorded." : "No data: no ship in the period recorded why it runs.",
+            empty("Recorded by suwgate ship."),
+        );
     const again = rounds.reasons.filter((reason) => reason.reason !== "first" && reason.reason !== "not recorded");
     const most = again[0];
     const middle =
@@ -231,13 +244,19 @@ function roundsPart(data: DashboardData): string {
         3,
         "Rounds",
         `${middle}${most === undefined ? "" : ` It comes back most often ${REASON_LABEL[most.reason]}.`}`,
-        rows(rounds.reasons.map((reason) => row(escapeHtml(REASON_LABEL[reason.reason]), [plural(reason.rounds, "round")]))),
+        `${rows(rounds.reasons.map((reason) => row(escapeHtml(REASON_LABEL[reason.reason]), [plural(reason.rounds, "round")])))}${
+            rounds.since === null || rounds.leftOut === 0
+                ? ""
+                : empty(
+                      `Counted since ${day(rounds.since)}, when ship began recording why it runs; ${plural(rounds.leftOut, "earlier round")} left out.`,
+                  )
+        }`,
     );
 }
 
 function askedPart(data: DashboardData): string {
     const { asked, work } = data;
-    if (asked.length === 0) {
+    if (work.permission.times === 0) {
         return work.workMs === 0
             ? question("asked", 4, "Waiting for you", "No data: no shipping was recorded.", empty(`Recorded by ${TIMING_RECORDER}.`))
             : question("asked", 4, "Waiting for you", "No agent waited for your permission.", "");
@@ -248,7 +267,7 @@ function askedPart(data: DashboardData): string {
         4,
         "Waiting for you",
         `Agents waited ${duration(work.permission.totalMs / 1000)} for ${plural(work.permission.times, "permission")}${top === undefined ? "" : `; the longest in total: ${top.asked}`}.`,
-        rows(
+        `${rows(
             asked.map((item) =>
                 row(`<code>${escapeHtml(item.asked)}</code>`, [
                     plural(item.times, "time"),
@@ -256,7 +275,13 @@ function askedPart(data: DashboardData): string {
                     `longest ${duration(item.longestMs / 1000)}`,
                 ]),
             ),
-        ),
+        )}${
+            work.permission.withoutCommand === 0
+                ? ""
+                : empty(
+                      `${plural(work.permission.withoutCommand, "earlier prompt")} recorded without the whole command ${work.permission.withoutCommand === 1 ? "is" : "are"} left out of this list; ${work.permission.withoutCommand === 1 ? "its wait is" : "their wait is"} in the total.`,
+                  )
+        }`,
     );
 }
 

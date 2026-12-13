@@ -80,6 +80,9 @@ describe("the attention panel", () => {
             red("feature/a", "ship", "no-comments"),
             red("feature/b", "full", "no-comments"),
             red("feature/merged", "ship", "no-comments"),
+            red("feature/a", "ship", "unit-tests"),
+            red("feature/b", "ship", "unit-tests"),
+            red("feature/c", "full", "unit-tests"),
             red("feature/a", "ship", "changeset"),
             red("feature/b", "ship", "changeset"),
             red("feature/c", "quick", "changeset"),
@@ -89,7 +92,7 @@ describe("the attention panel", () => {
         expect(collected({ runs }).attention).toEqual([
             {
                 kind: "notorious",
-                text: "no-comments stopped ship or the full gate on 3 branches in 7 days",
+                text: "2 guards or steps stopped ship or the full gate again and again in 7 days: no-comments on 3 branches, unit-tests on 3 branches",
                 fix: "the same mistake keeps coming back: make it impossible earlier, with a hook, a template or a step that fixes it",
             },
         ]);
@@ -190,14 +193,21 @@ describe("the time of a pull request", () => {
         expect(times.changes).toEqual([{ at: "2026-11-16T09:00:00.000Z", version: "0.2.0" }]);
         expect(times.beforeAfter).toMatchObject({
             version: "0.2.0",
-            before: { count: 5, medianSeconds: 3 * 3600 },
-            after: { count: 5, medianSeconds: 3 * 3600 },
+            before: { count: 5, medianSeconds: 1.5 * 3600 },
+            after: { count: 5, medianSeconds: 1.5 * 3600 },
         });
         expect(collected(withPulls([...before, ...many(2, 6, "0.2.0")])).pullTimes.beforeAfter?.after).toMatchObject({
             count: 2,
             medianSeconds: null,
         });
     });
+    it("AC-dashboard-39: places a pull request before or after a version by when it was opened, not when it was merged", () => {
+        const openedBefore = shipped(5, "feature/late", 50, { version: "0.1.0", mergedDays: 2 });
+        const times = collected(withPulls([...many(5, 0, "0.1.0"), openedBefore, ...many(5, 6, "0.2.0")])).pullTimes;
+
+        expect(times.beforeAfter).toMatchObject({ before: { count: 6 }, after: { count: 5 } });
+    });
+
     it("AC-dashboard-39: marks a version once, when it first runs, while worktrees on two versions take turns", () => {
         const turns = [0, 1, 2, 3, 4].map((day) => shipped(day, `feature/t${day}`, day, { version: day % 2 === 0 ? "0.1.0" : "0.2.0" }));
 
@@ -219,6 +229,23 @@ describe("the rounds of ship", () => {
             { reason: "ci", rounds: 4 },
             { reason: "not recorded", rounds: 1 },
             { reason: "review", rounds: 1 },
+        ]);
+    });
+
+    it("AC-dashboard-41: counts rounds from the first ship that recorded a reason and says how many earlier ones it left out", () => {
+        const items = [
+            shipped(0, "feature/old", 0, { reasons: [undefined, undefined] }),
+            ...Array.from({ length: 2 }, (_, index) =>
+                shipped(index + 1, `feature/r${index}`, index + 1, { reasons: ["first", undefined] }),
+            ),
+        ];
+
+        const rounds = collected(withPulls(items)).rounds;
+
+        expect(rounds).toMatchObject({ since: "2026-11-11T10:00:00.000Z", leftOut: 2 });
+        expect(rounds.reasons).toEqual([
+            { reason: "first", rounds: 2 },
+            { reason: "not recorded", rounds: 2 },
         ]);
     });
 });
@@ -265,18 +292,26 @@ describe("flaky tests", () => {
             ci: true,
             commit,
             verdict: verdict === "pass" ? "green" : "red",
-            steps: [{ id: "unit-tests", verdict, seconds: 9, ...(verdict === "fail" ? { failed: ["adds two numbers"] } : {}) }],
+            steps: [
+                { id: "unit-tests", verdict, seconds: 9, ...(verdict === "fail" ? { failed: ["adds two numbers", "splits a line"] } : {}) },
+            ],
         });
 
-    it("AC-dashboard-44: lists a test that failed and passed in full runs of the same commit, and raises it in the panel", () => {
+    it("AC-dashboard-44: lists each test that failed and passed in full runs of the same commit, and raises them as one item of the panel", () => {
         const data = collected({ runs: [full("fail"), full("pass")] });
 
-        expect(data.flaky).toEqual({ tests: [{ test: "adds two numbers", step: "unit-tests", commits: 1 }], pairs: 1 });
+        expect(data.flaky).toEqual({
+            tests: [
+                { test: "adds two numbers", step: "unit-tests", commits: 1 },
+                { test: "splits a line", step: "unit-tests", commits: 1 },
+            ],
+            pairs: 1,
+        });
         expect(data.attention).toEqual([
             {
                 kind: "flaky",
-                text: "adds two numbers",
-                fix: "unit-tests failed and passed on the same commit: make the test deterministic",
+                text: "2 tests of unit-tests failed and passed on the same commit",
+                fix: "make them deterministic: each is named under Flaky tests",
             },
         ]);
     });

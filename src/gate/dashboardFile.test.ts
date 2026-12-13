@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -120,9 +120,28 @@ describe("suwgate dashboard", () => {
         for (const args of [["--serve"], ["--port", "4780"], ["--serve", "--port", "4780"]]) {
             const result = suwgate(root, "dashboard", ...args);
             expect(result.exitCode).toBe(2);
-            expect(result.err).toContain("the page is a file now, with no live mode: run suwgate dashboard");
+            expect(result.err).toContain("the page is a file now, with no live mode: run suwgate dashboard --open");
         }
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
+    });
+
+    it("AC-dashboard-28: --open writes the page and opens it with the platform's opener", () => {
+        const root = repository("open");
+        const bin = path.join(parent, "open-bin");
+        const opened = path.join(parent, "opened.txt");
+        mkdirSync(bin, { recursive: true });
+        for (const opener of ["xdg-open", "open"])
+            writeFileSync(path.join(bin, opener), `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, { mode: 0o755 });
+        const page = path.join(root, ".git", "suwgate-dashboard.html");
+
+        const result = spawnSync(process.execPath, [CLI, "dashboard", "--no-ci", "--open"], {
+            cwd: root,
+            encoding: "utf8",
+            env: { ...process.env, CI: "", PATH: `${bin}:${process.env["PATH"] ?? ""}` },
+        });
+
+        expect([result.status, result.stdout.trim()]).toEqual([0, page]);
+        expect(readFileSync(opened, "utf8")).toBe(page);
     });
 
     it("exits 2 with the configuration problems and writes no file when suwgate.yml is not valid", () => {
@@ -168,7 +187,7 @@ describe("suwgate dashboard", () => {
             work: { kinds: { kind: string }[]; permission: { times: number } };
         };
 
-        expect(json.asked.map((row) => [row.asked, row.times])).toEqual([["gh pr", 1]]);
+        expect(json.asked.map((row) => [row.asked, row.times])).toEqual([["gh pr merge", 1]]);
         expect(json.work.kinds.map((row) => row.kind).sort()).toEqual(["commit and push", "own work", "pull request and proof"]);
         expect(json.work.permission.times).toBe(1);
     });
