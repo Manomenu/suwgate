@@ -18,6 +18,9 @@ up and psql run them, the other commands are its own.
   prune    drop the test and e2e databases of this repository's linked worktrees that are gone (suwgate dev checkout-env
            names and records them); the e2e step runs it first, so a removed worktree leaves no databases behind`;
 
+const NO_DAEMON =
+    "suwgate dev db: docker answers nothing, so its daemon is not running: start it (sudo systemctl start docker; in a container without systemd, such as a cloud session: sudo dockerd > /tmp/dockerd.log 2>&1 &), then run this again";
+
 export type DbCommand =
     | { kind: "up" | "down" | "logs" | "status" }
     | { kind: "prune" }
@@ -180,6 +183,7 @@ export async function runDb(command: DbCommand, environment: DbEnvironment): Pro
     const argv = dbArgv(settings, command, environment.interactive);
     if (command.kind === "up") {
         const { status } = await exec(argv, { quiet: true });
+        if (status !== 0 && (await exec(["docker", "info"], { quiet: true })).status !== 0) throw new Failure(NO_DAEMON);
         if (status !== 0) {
             throw new Failure(
                 `suwgate dev db: postgres did not start; see: ${composeBase(settings).join(" ")} logs ${settings.compose.databaseService}`,

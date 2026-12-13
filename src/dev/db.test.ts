@@ -62,12 +62,21 @@ describe("dev db: running", () => {
         expect(calls[0]?.options).toEqual({ quiet: true });
     });
 
-    it("says what to look at when up fails", async () => {
-        const { exec } = fakeExec(() => ({ status: 1 }));
+    it("says what to look at when up fails while docker answers", async () => {
+        const { exec } = fakeExec((argv) => ({ status: argv.includes("info") ? 0 : 1 }));
         const { io } = recordingIo();
         await expect(runDb({ kind: "up" }, { settings, exec, io, interactive: true, ask: () => Promise.resolve("") })).rejects.toThrow(
             "postgres did not start; see: docker compose -f /repo/compose.yaml --profile db logs db",
         );
+    });
+
+    it("says to start docker when its daemon does not answer", async () => {
+        const { exec, calls } = fakeExec(() => ({ status: 1 }));
+        const { io } = recordingIo();
+        await expect(runDb({ kind: "up" }, { settings, exec, io, interactive: true, ask: () => Promise.resolve("") })).rejects.toThrow(
+            "docker answers nothing, so its daemon is not running: start it",
+        );
+        expect(calls[1]?.argv).toEqual(["docker", "info"]);
     });
 
     it("deletes nothing unless the answer is y", async () => {
