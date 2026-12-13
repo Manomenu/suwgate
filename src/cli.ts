@@ -28,6 +28,7 @@ import { doctor, type DoctorVerdict } from "./session/doctor.ts";
 import { lastGarden, parseFound, recordGarden } from "./session/gardenRecord.ts";
 import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
+import { formatStaged } from "./session/formatStaged.ts";
 import { preCommit, runTool } from "./session/preCommit.ts";
 import { quickGreen } from "./session/quickGreen.ts";
 import { prePush } from "./session/prePush.ts";
@@ -53,7 +54,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
                            only in a repository with suwgate.yml
   suwgate hook stop        Claude Code Stop hook: runs the quick gate when the turn left uncommitted changes that did not pass it yet
-  suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, then the quick gate unless the files are the ones it
+  suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, Prettier on them, then the quick gate unless the files are the ones it
                            last passed on (the Stop hook and pre-commit share that mark)
   suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
   suwgate hook timing      Claude Code hook, wired by the plugin to run in the background: appends one line to suwgate-timing.jsonl in
@@ -113,6 +114,17 @@ function editHookProject(root: string): EditHookProject {
     if (!("config" in loaded)) return { root, profiles: PROFILES, settings: {} };
     const settings = loaded.config.settings["hooks"] as EditHookSettings | undefined;
     return { root, profiles: loaded.config.profiles, settings: settings ?? {} };
+}
+
+function formatFolders(root: string): string[] {
+    const loaded = loadConfig(root, catalog);
+    if (!("config" in loaded)) return [];
+    const { config } = loaded;
+    if (config.skip.some((entry) => entry.step === "format")) return [];
+    const folders = allSteps(config, catalog)
+        .filter((found) => found.id === "format")
+        .map((found) => (found.profile === undefined ? undefined : config.directories[found.profile]) ?? "");
+    return [...new Set(folders)];
 }
 
 function discoverApi(cwd: string): ApiDiscovery {
@@ -371,7 +383,12 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "pre-commit") {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
-        const verdict = await preCommit(root, runTool, () => quickGreen(root, () => runCheck(root, true, false, { source: "pre-commit" })));
+        const verdict = await preCommit(
+            root,
+            runTool,
+            () => quickGreen(root, () => runCheck(root, true, false, { source: "pre-commit" })),
+            () => formatStaged(root, formatFolders(root), runTool),
+        );
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
     }

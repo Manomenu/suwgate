@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.35.0
+
+### Minor Changes
+
+- The pre-commit hook formats the fully staged files with Prettier, in the folder of the repository's `format` step, and stages the result before the quick gate runs, so a commit never fails `format` and nobody formats by hand. A partly staged file is left alone, so a commit never takes a change that was not staged. Nothing for a repository to change.
+
 ## 0.34.0
 
 ### Minor Changes
