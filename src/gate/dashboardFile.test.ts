@@ -130,7 +130,8 @@ describe("suwgate dashboard", () => {
         const bin = path.join(parent, "open-bin");
         const opened = path.join(parent, "opened.txt");
         mkdirSync(bin, { recursive: true });
-        writeFileSync(path.join(bin, "xdg-open"), `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, { mode: 0o755 });
+        for (const opener of ["xdg-open", "open"])
+            writeFileSync(path.join(bin, opener), `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, { mode: 0o755 });
         const page = path.join(root, ".git", "suwgate-dashboard.html");
 
         const result = spawnSync(process.execPath, [CLI, "dashboard", "--no-ci", "--open"], {

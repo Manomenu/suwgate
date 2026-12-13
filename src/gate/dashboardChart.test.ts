@@ -20,6 +20,21 @@ describe("the line chart", () => {
         expect(svg).toMatch(/text-anchor="end">0\.32\.0, 0\.32\.1</);
     });
 
+    it("AC-dashboard-39: keeps a long joined label inside the chart when its first version is not at the edge", () => {
+        const month = Array.from({ length: 30 }, (_, index) => ({
+            at: new Date(Date.UTC(2026, 10, 14 + index)).toISOString(),
+            medianSeconds: 600,
+            count: 5,
+        }));
+        const svg = lineChart("days", [{ label: "pull request", points: month }], (at) => at, [
+            { at: "2026-12-10T12:00:00.000Z", label: "0.31.0" },
+            { at: "2026-12-11T12:00:00.000Z", label: "0.32.0" },
+            { at: "2026-12-12T12:00:00.000Z", label: "0.32.1" },
+        ]);
+
+        expect(svg).toMatch(/text-anchor="end">0\.31\.0, 0\.32\.0, 0\.32\.1</);
+    });
+
     it("AC-dashboard-39: says a gap has fewer than five samples", () => {
         expect(lineChart("days", [{ label: "pull request", points }], (at) => at)).toContain("days · a gap has fewer than five samples");
     });

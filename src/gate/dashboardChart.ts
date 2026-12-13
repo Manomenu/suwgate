@@ -8,6 +8,7 @@ const TOP = 12;
 const BOTTOM = 28;
 const LABELS = 6;
 const MARKER_LABEL = 60;
+const TICK_CHARACTER = 6.5;
 
 export interface Series {
     label: string;
@@ -107,7 +108,7 @@ export function lineChart(title: string, all: readonly Series[], labelOf: (at: s
         .map((marker) => `<line class="marker" x1="${marker.at.toFixed(1)}" x2="${marker.at.toFixed(1)}" y1="${TOP}" y2="${TOP + plotHeight}"/>`)
         .join("")}${named
         .map((marker) => {
-            const nearEnd = marker.at > WIDTH - RIGHT - MARKER_LABEL;
+            const nearEnd = marker.at + 4 + marker.label.length * TICK_CHARACTER > WIDTH - RIGHT;
             return `<text class="tick" x="${(nearEnd ? marker.at - 4 : marker.at + 4).toFixed(1)}" y="${TOP + 10}" text-anchor="${nearEnd ? "end" : "start"}">${escapeHtml(marker.label)}</text>`;
         })
         .join("")}`;

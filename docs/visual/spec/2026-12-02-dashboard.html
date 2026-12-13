@@ -489,7 +489,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><code>AC-dashboard-26</code> <b>Każdy przebieg jest zapisany.</b> Historia zapisuje każdy przebieg <code>suwgate check</code>, <code>suwgate ship</code> i <code>suwgate step</code>. Testy e2e zmiany w <code>suwgate ship</code> są przebiegiem ship.</li>
     <li><code>AC-dashboard-29</code> <b>Przebieg zna swój kod.</b> Każdy przebieg zapisuje commit, to, czy drzewo było czyste, i wersję suwgate.</li>
     <li><code>AC-dashboard-30</code> <b>Ship zapisuje, dlaczego biegnie.</b> Przebieg ship zapisuje powód rundy: pierwsza runda gałęzi, po scaleniu gałęzi głównej, po czerwonym CI tej gałęzi, po review (<code>suwgate ship --reason review</code>) albo zwykła zmiana.</li>
-    <li><code>AC-dashboard-31</code> <b>Pytanie o zgodę zapisuje, o co pytano.</b> Hak czasu zapisuje przy pytaniu o zgodę narzędzie, a dla komendy powłoki początek każdej jej części (najwyżej trzy zwykłe słowa, np. <code>cd + gh pr merge</code>), i nic więcej z komendy.</li>
+    <li><code>AC-dashboard-31</code> <b>Pytanie o zgodę zapisuje, o co pytano.</b> Hak czasu zapisuje przy pytaniu o zgodę narzędzie, a dla komendy powłoki początek każdej z jej najwyżej czterech różnych części (najwyżej trzy zwykłe słowa, np. <code>cd + gh pr merge</code>), i nic więcej z komendy. Cztery części wystarczą, żeby z zapisu dało się napisać regułę zgody, a dłuższy łańcuch i tak trzeba rozbić.</li>
   </ul>
   <h3>Gdy coś czeka na Ciebie</h3>
   <ul class="checks">

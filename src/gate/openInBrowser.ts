@@ -13,11 +13,8 @@ export function openerOf(platform: NodeJS.Platform, file: string): Opener {
 
 export function openInBrowser(file: string, opener: Opener = openerOf(process.platform, file)): Promise<boolean> {
     return new Promise((resolve) => {
-        const child = spawn(opener.command, opener.args, { detached: true, stdio: "ignore" });
+        const child = spawn(opener.command, opener.args, { stdio: "ignore" });
         child.once("error", () => resolve(false));
-        child.once("spawn", () => {
-            child.unref();
-            resolve(true);
-        });
+        child.once("exit", (code) => resolve(code === 0));
     });
 }

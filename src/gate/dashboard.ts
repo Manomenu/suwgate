@@ -84,6 +84,7 @@ export interface Compared extends Point {
 interface PullTime {
     number: number;
     branch: string;
+    createdAt: string;
     mergedAt: string;
     totalSeconds: number;
     buildSeconds: number | null;
@@ -245,6 +246,7 @@ function timeOf(pull: MergedPull, all: readonly MergedPull[], local: readonly Ru
     return {
         number: pull.number,
         branch: pull.branch,
+        createdAt: pull.createdAt,
         mergedAt: pull.mergedAt,
         totalSeconds: (time(pull.mergedAt) - startOf(first)) / 1000,
         buildSeconds: firstShip === undefined ? null : (startOf(firstShip) - startOf(first)) / 1000,
@@ -283,7 +285,7 @@ function pullTimes(input: DashboardInput, local: readonly RunRecord[]): PullTime
 }
 
 function beforeAfter(last: VersionChange, since: number, timed: readonly PullTime[]): PullTimes["beforeAfter"] {
-    const toPull = timed.flatMap((pull) => (pull.toPullSeconds === null ? [] : [{ at: time(pull.mergedAt), value: pull.toPullSeconds }]));
+    const toPull = timed.flatMap((pull) => (pull.toPullSeconds === null ? [] : [{ at: time(pull.createdAt), value: pull.toPullSeconds }]));
     const changed = time(last.at);
     return {
         version: last.version,
@@ -301,7 +303,7 @@ function beforeAfter(last: VersionChange, since: number, timed: readonly PullTim
 
 function rounds(local: readonly RunRecord[], times: PullTimes, days: number, now: Date): Rounds {
     const gates = runsInPeriod(local, days, now).filter(isShipGate);
-    const firstReason = gates.find((run) => run.reason !== undefined);
+    const firstReason = gates.filter((run) => run.reason !== undefined).toSorted((a, b) => time(a.at) - time(b.at))[0];
     const recorded = firstReason === undefined ? [] : gates.filter((run) => time(run.at) >= time(firstReason.at));
     const counted = times.pulls.filter((pull) => pull.rounds > 0);
     const reasons = new Map<ShipReason | "not recorded", number>();
@@ -415,7 +417,7 @@ function notorious(runs: readonly RunRecord[], now: Date): AttentionItem[] {
     return [
         {
             kind: "notorious",
-            text: `${plural(breaking.length, "step")} stopped ship or the full gate again and again in ${RECENT_DAYS} days: ${each}`,
+            text: `${plural(breaking.length, "guard or step", "guards or steps")} stopped ship or the full gate again and again in ${RECENT_DAYS} days: ${each}`,
             fix: "the same mistake keeps coming back: make it impossible earlier, with a hook, a template or a step that fixes it",
         },
     ];

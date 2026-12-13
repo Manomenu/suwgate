@@ -11,4 +11,9 @@ describe("opening a page in the browser", () => {
     it("says it could not open the page when the opener does not exist", async () => {
         expect(await openInBrowser("/a.html", { command: "suwgate-no-such-opener", args: [] })).toBe(false);
     });
+
+    it("says it could not open the page when the opener fails, and that it did when the opener succeeds", async () => {
+        expect(await openInBrowser("/a.html", { command: "sh", args: ["-c", "exit 3"] })).toBe(false);
+        expect(await openInBrowser("/a.html", { command: "sh", args: ["-c", "exit 0"] })).toBe(true);
+    });
 });
