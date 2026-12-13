@@ -65,16 +65,6 @@ export function report(input: ReportInput): Report {
             }
         }
     }
-    if (input.quickLimit !== null && input.totalSeconds > input.quickLimit) {
-        failed = true;
-        rows.push(
-            row(
-                "FAIL",
-                input.totalSeconds,
-                `the quick gate is over its budget of ${input.quickLimit}s: move the slow step to the full gate or speed it up; a repository whose quick gate is rightly longer sets quick.limitSeconds in suwgate.yml, and a machine that is slow across the board runs with SUWGATE_QUICK_LIMIT=<seconds>`,
-            ),
-        );
-    }
     const extras = [
         `${input.exceptions} exception${input.exceptions === 1 ? "" : "s"} in suwgate.yml`,
         ...((input.mergedOnce ?? 0) > 0
@@ -97,5 +87,10 @@ export function report(input: ReportInput): Report {
         );
     }
     if (notVerified.length > 0) lines.push(`NOT VERIFIED: ${notVerified.join(" ")}`);
+    if (input.quickLimit !== null && input.totalSeconds > input.quickLimit) {
+        lines.push(
+            `WARN the quick gate took ${input.totalSeconds}s, over its budget of ${input.quickLimit}s: move the slow step to the full gate or speed it up; a repository whose quick gate is rightly longer sets quick.limitSeconds in suwgate.yml, and a machine that is slow across the board runs with SUWGATE_QUICK_LIMIT=<seconds>`,
+        );
+    }
     return { text: lines.join("\n").replace(/^\n/, ""), passed: !failed };
 }

@@ -13,7 +13,7 @@ import { HISTORY_FILE } from "./gate/history.ts";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PLUGIN = path.join(ROOT, "claude-plugin");
 const SKILLS = ["dashboard", "dashboard-open", "doctor", "garden", "insights", "ship", "suwgate", "update"];
-const AGENTS = ["shipper", "simplifier"];
+const AGENTS = ["shipper"];
 
 function read(...parts: string[]): string {
     return readFileSync(path.join(ROOT, ...parts), "utf8");
@@ -33,11 +33,6 @@ function frontmatter(text: string): Record<string, string> {
     );
 }
 
-function hookScript(): string {
-    const hooks = json("claude-plugin", "context", "hooks.json") as { hooks: { SessionStart: { hooks: { args: string[] }[] }[] } };
-    return hooks.hooks.SessionStart[0]?.hooks[0]?.args[1] ?? "";
-}
-
 function skill(name: string): string {
     return read("claude-plugin", "skills", name, "SKILL.md");
 }
@@ -46,31 +41,8 @@ function usage(): string {
     return spawnSync(process.execPath, [path.join(ROOT, "src", "cli.ts"), "--help"], { encoding: "utf8" }).stdout;
 }
 
-function commandsOf(help: string): { commands: string[]; subcommands: string[]; flags: string[] } {
-    const commands = new Set<string>();
-    const subcommands = new Set<string>();
-    for (const match of help.matchAll(/suwgate ([a-z][a-z-]*)(?: <([a-z|-]+)>)?/g)) {
-        commands.add(match[1] ?? "");
-        if (["hook", "dev", "verdict"].includes(match[1] ?? ""))
-            (match[2] ?? "")
-                .split("|")
-                .filter((word) => word !== "")
-                .forEach((word) => subcommands.add(word));
-    }
-    for (const match of help.matchAll(/suwgate dev <([a-z|-]+)>/g)) (match[1] ?? "").split("|").forEach((word) => subcommands.add(word));
-    return {
-        commands: [...commands],
-        subcommands: [...subcommands],
-        flags: [
-            ...new Set(
-                help
-                    .split("\n")
-                    .filter((line) => /^(usage:| {2}suwgate| {2}--)/.test(line))
-                    .join("\n")
-                    .match(/--[a-z][a-z-]*/g) ?? [],
-            ),
-        ],
-    };
+function commandsOf(help: string): string[] {
+    return [...new Set([...help.matchAll(/suwgate ([a-z][a-z-]*)/g)].map((match) => match[1] ?? ""))];
 }
 
 describe("the suwgate plugin", () => {
@@ -103,30 +75,12 @@ describe("the suwgate plugin", () => {
         }
     });
 
-    it("has exactly two agents, shipper and simplifier, with a name, a description and tools, and no reviewer", () => {
-        expect(readdirSync(path.join(PLUGIN, "agents")).toSorted()).toEqual(["shipper.md", "simplifier.md"]);
-        const tools = (name: string) => (frontmatter(read("claude-plugin", "agents", `${name}.md`))["tools"] ?? "").split(", ");
-        for (const name of AGENTS) {
-            const fields = frontmatter(read("claude-plugin", "agents", `${name}.md`));
-            expect([fields["name"], tools(name).length > 0, (fields["description"] ?? "") !== ""], name).toEqual([name, true, true]);
-        }
-        expect(tools("simplifier")).not.toEqual(expect.arrayContaining(["Agent"]));
-        expect(tools("simplifier")).not.toEqual(expect.arrayContaining(["Skill"]));
-        expect(tools("shipper")).toContain("Agent");
+    it("has exactly one agent, the shipper the ship skill runs in, with a name, a description and tools", () => {
+        expect(readdirSync(path.join(PLUGIN, "agents")).toSorted()).toEqual(AGENTS.map((name) => `${name}.md`));
+        const fields = frontmatter(read("claude-plugin", "agents", "shipper.md"));
+        expect([fields["name"], (fields["tools"] ?? "") !== "", (fields["description"] ?? "") !== ""]).toEqual(["shipper", true, true]);
         expect(frontmatter(skill("ship"))["agent"]).toBe("suwgate:shipper");
-        expect(skill("ship")).toContain("suwgate:simplifier");
-        expect(skill("ship")).not.toContain("suwgate:reviewer");
     });
-
-    it("a ship never ends its turn to wait for the simplifier: the simplifier leaves its lines in a result file the shipper waits for", () => {
-        const step = skill("ship").split("3. **Simplify**")[1]?.split("4. **`suwgate ship`.**")[0] ?? "";
-        expect(step).toContain("suwgate-simplify-result");
-        expect(step).toMatch(/do not end your turn/i);
-        expect(step).toContain("until [ -f");
-        expect(read("claude-plugin", "agents", "simplifier.md")).toContain("result file");
-        expect(read("claude-plugin", "agents", "shipper.md")).toMatch(/never end your turn before/i);
-    });
-
     it("the gate workflow keeps no recordings of the e2e tests for a PR proof", () => {
         expect(read(".github", "workflows", "gate.yml")).not.toContain("proof-media");
     });
@@ -145,65 +99,6 @@ describe("the suwgate plugin", () => {
         const gateJob = workflow.slice(workflow.indexOf("\n  gate:"));
         const steps = [...gateJob.matchAll(/\n {6}- name: (.*)/g)].map((match) => match[1] ?? "");
         expect(steps[steps.findIndex((step) => step.startsWith("actions/checkout")) + 1]).toContain("Start the record of this run empty");
-    });
-
-    it("has a ship skill that takes the PR proof's recordings from the project's own recorder, never from CI", () => {
-        const text = skill("ship").replace(/\s+/g, " ");
-
-        expect(text).toContain("never with CI's test recordings");
-        expect(text).not.toContain("gh run download");
-    });
-
-    it("has a ship skill that uses the suwagent review and proof and stops before pushing when suwagent is missing", () => {
-        const text = skill("ship").replace(/\s+/g, " ");
-
-        for (const phrase of [
-            "/suwagent:agent-review",
-            "/suwagent:pr-proof",
-            "suwagent is required for the review and the PR proof",
-            "/plugin marketplace add Manomenu/suwalski-agent-plugin",
-            "/plugin install suwagent@suwalski-agent-plugin",
-            "ship without review",
-            "before pushing",
-        ]) {
-            expect(text, phrase).toContain(phrase);
-        }
-    });
-
-    it("has a ship skill that knows a bug fix: a test red on the merge-base, proven by one scenario whose before is the bug", () => {
-        const kind = skill("ship").split("2. **Kind of change**")[1]?.split("3. **Simplify**")[0]?.replace(/\s+/g, " ") ?? "";
-        const proof = skill("ship").split("8. **PR proof.**")[1]?.replace(/\s+/g, " ") ?? "";
-
-        expect(kind).toMatch(/\| bug fix +\| one scenario, before and after, where before is the bug/);
-        expect(kind).toContain("Red on the merge-base is proven by running only that test");
-        expect(proof).toContain("bug fix");
-        expect(read("AGENTS.shared.md").replace(/\s+/g, " ")).toContain(
-            "a bug fix one scenario, before and after, where before is the bug",
-        );
-    });
-
-    it("has a ship skill whose contradiction stop names the two ways out: the failing test or the promise in the spec", () => {
-        const step = skill("ship").split("2. **Kind of change**")[1]?.split("3. **Simplify**")[0] ?? "";
-        const stop =
-            step
-                .split("\n\n")
-                .find((paragraph) => paragraph.includes("contradiction"))
-                ?.replace(/\s+/g, " ") ?? "";
-
-        expect(stop).toContain("failing test");
-        expect(stop).toContain("put the missing promise into the spec");
-    });
-
-    it("has no ship text that mentions a review page: the review returns its findings as a list", () => {
-        const texts = [
-            "claude-plugin/skills/ship/SKILL.md",
-            "claude-plugin/skills/garden/SKILL.md",
-            "claude-plugin/agents/shipper.md",
-            "README.md",
-            "AGENTS.shared.md",
-        ];
-
-        expect(texts.filter((file) => /review page/i.test(read(file).replace(/\s+/g, " ")))).toEqual([]);
     });
 
     it("has a ship skill that writes the guards of every review, fixed or not, in a fixed section of the pull request description", () => {
@@ -226,29 +121,6 @@ describe("the suwgate plugin", () => {
         expect(step).toContain("gh pr list --state merged");
         expect(step).toContain("`garden.at`");
         expect(step).not.toMatch(/PR proof|docs\/visual|page/);
-    });
-
-    it("has a ship skill that computes the size, names the overrides in both languages and never skips a phase silently", () => {
-        const text = skill("ship").replace(/\s+/g, " ");
-
-        for (const phrase of [
-            "small",
-            "normal",
-            "careful",
-            "50 changed lines",
-            "git diff --numstat",
-            "without review",
-            "bez review",
-            "z review",
-            "with simplify",
-            "z upraszczaniem",
-            "is the only thing that runs simplify",
-            "never from a careful one",
-            "A skipped phase is never silent",
-            "small change (12 lines of code, no spec): no review, no simplify (not asked)",
-        ]) {
-            expect(text, phrase).toContain(phrase);
-        }
     });
 
     it("starts on request only the skills that say so", () => {
@@ -317,66 +189,25 @@ describe("the suwgate plugin", () => {
         expect([result.status, result.stdout, result.stderr]).toEqual([0, "", ""]);
     });
 
-    it("says the ship rule and the three sizes in the same words in the context, the main skill and the shared rules", () => {
-        const sizes =
-            "a small change gets the gate only, a normal one also review (simplify on request), a careful one cannot drop the review";
-        const context = spawnSync("sh", ["-c", hookScript()], {
-            env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT },
-            encoding: "utf8",
-        }).stdout;
-
-        for (const text of [context, skill("suwgate").replace(/\s+/g, " "), read("AGENTS.shared.md").replace(/\s+/g, " ")])
-            expect(text).toContain(sizes);
-    });
-
     it("stays out of the npm package", () => {
         expect((json("package.json") as { files: string[] }).files).not.toContain("claude-plugin");
     });
 
-    it("keeps the main skill equal to the CLI: names every command, subcommand and flag of the usage, and no command that does not exist", () => {
-        const { commands, subcommands, flags } = commandsOf(usage());
-        const main = skill("suwgate");
+    it("has skills that name no suwgate command the CLI does not have", () => {
+        const commands = commandsOf(usage());
 
-        expect(commands).toEqual(
-            expect.arrayContaining([
-                "check",
-                "step",
-                "hook",
-                "ship",
-                "stats",
-                "doctor",
-                "dashboard",
-                "garden-ran",
-                "dev",
-                "agents-shared",
-                "verdict",
-            ]),
-        );
-        const missing = [
-            ...commands.filter((command) => !main.includes(`suwgate ${command}`)),
-            ...subcommands.filter((word) => !new RegExp(`(?<![\\w-])${word}(?![\\w-])`).test(main)),
-            ...flags.filter((flag) => !main.includes(flag)),
-        ];
-        expect(missing, `the suwgate skill is missing: ${missing.join(", ")}`).toEqual([]);
-
+        expect(commands).toEqual(expect.arrayContaining(["check", "step", "ship", "stats", "doctor", "dashboard"]));
         const named = SKILLS.flatMap((name) =>
             [...skill(name).matchAll(/`suwgate ([a-z][a-z-]*)/g)].map((match) => `${name}: ${match[1]}`),
         );
         const unknown = named.filter((entry) => !commands.includes(entry.split(": ")[1] ?? ""));
         expect(unknown, `skills name commands the CLI does not have: ${unknown.join(", ")}`).toEqual([]);
     });
-
     it("keeps the main skill on the version of the package, and the update skill with it", () => {
         const version = (json("package.json") as { version: string }).version;
 
         expect(skill("suwgate")).toContain(`Describes suwgate ${version}.`);
         expect(skill("update")).toContain(`suwgate ${version}`);
-    });
-
-    it("covers guardSets, stats, doctor and holdout scenarios in the main skill", () => {
-        const main = skill("suwgate");
-
-        for (const word of ["guardSets", "suwgate stats", "suwgate doctor", "Holdout scenarios"]) expect(main).toContain(word);
     });
 
     it("has an insights skill that names every top-level field of the --json output and no field that does not exist", () => {

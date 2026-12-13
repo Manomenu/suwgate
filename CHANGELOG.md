@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.33.0
+
+### Minor Changes
+
+- The quick gate over its time budget now warns and stays green instead of turning red: a slow but correct change is still correct, and `suwgate stats` and the dashboard still count the overruns. The Claude Code plugin loses the nested simplifier agent (the shipper simplifies on request itself, with no result file, wait loop or 15-minute limit), the shipper no longer pins `model: opus`, the `suwgate` skill lists only what an agent runs (the rest is `suwgate --help`), and the plugin's tests keep only its contracts. Nothing for a repository to change.
+
 ## 0.32.1
 
 ### Patch Changes

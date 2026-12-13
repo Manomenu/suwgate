@@ -17,9 +17,10 @@ pnpm exec suwgate step e2e -- --headed -g notes   # one step and the steps it ne
   `database`, then those every repository gets), then the steps `steps.add` adds. Every step whose `after` steps are done
   starts at once, so independent steps run in parallel.
 - `--quick` runs the guards (all but the slow ones) and only the steps with a quick form, which look at the files changed since
-  the branch left `master` (committed or not, plus untracked files). It fails above its budget, 20 seconds by default
+  the branch left `master` (committed or not, plus untracked files). It warns above its budget, 20 seconds by default
   (`quick.limitSeconds`; a machine that is slow across the board sets `SUWGATE_QUICK_LIMIT=<seconds>`), because the Stop hook
-  runs it after an agent's turn that left uncommitted changes, and a gate that takes minutes gets switched off.
+  runs it after an agent's turn that left uncommitted changes, and a gate that takes minutes gets switched off. The warning
+  does not turn the gate red: a slow but correct change is still a correct change, and `suwgate stats` and the dashboard count the overruns.
 - Every step has a ceiling (300 seconds unless the step says otherwise; `SUWGATE_STEP_LIMIT` overrides them all). A step whose
   tool is missing is SKIP and the report ends with `NOT VERIFIED: <steps>`; when `CI` is set a SKIP fails the gate.
 - A green gate prints one line; a red one the last lines of each failed step and one line per failed or skipped step.
@@ -203,7 +204,7 @@ that ran. `--json` prints the same numbers as one JSON object. With no history i
 
 The goal is to know which part of the way from a written change to a merged pull request to make faster. The suwgate plugin's hooks
 run `suwgate hook timing` in the background, so they never slow a turn down, and append one line of JSON to `suwgate-timing.jsonl` in
-the git common directory for: a subagent's start and stop (the shipper, the simplifier, the reviewer), a Skill call that runs in the
+the git common directory for: a subagent's start and stop (the shipper, the reviewer), a Skill call that runs in the
 conversation (the PR proof; a forked skill is its subagent), a Bash command that is a step of shipping (`suwgate ship` and `step`,
 waiting for CI, opening and merging the pull request, making the recordings, `git commit` with its pre-commit gate,
 `git push`), a permission prompt and the tool call that ends it, the end of a turn and the next prompt. A permission prompt keeps the
