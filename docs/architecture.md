@@ -15,7 +15,7 @@ One line per top-level folder (at most 300 characters each).
 - `.github/` — `workflows/ci.yml`: the gate on every push and pull request (suwgate checks itself from the sources), then on `master` the release of the CLI with changesets and npm trusted publishing.
 - `renovate/` — `default.json`, the Renovate preset every repository of the stack gets from `.github/renovate-global.json`, which `workflows/renovate.yml` runs ([ci.md](ci.md)); a folder of its own because presets are referenced by path; `holds.json`, what each version hold of the preset follows.
 - `.claude/` — the committed Claude Code settings: the Stop hook runs the quick gate, the PreToolUse hooks refuse an agent's edit of the gate and of generated files, and a pull request without a ship record; all are `suwgate hook` commands run from the sources.
-- `.githooks/` — `pre-commit`: `suwgate hook pre-commit` from the sources (gitleaks on what is staged, then the quick gate); `pre-push`: `suwgate hook pre-push` (a ship record for the pushed tree); `just sync` enables them.
+- `.githooks/` — `pre-commit`: `suwgate hook pre-commit` from the sources (gitleaks on what is staged, Prettier on it, then the quick gate); `pre-push`: `suwgate hook pre-push` (a ship record for the pushed tree); `just sync` enables them.
 - `.config/` — `dotnet-tools.json`: CSharpier at a pinned version, for the `dotnet-format` step.
 - `.vscode/` — the editor's glue: recommended extensions, formatter per language, `yaml.schemas` for `suwgate.yml`, tasks that run the gate. No style rules.
 

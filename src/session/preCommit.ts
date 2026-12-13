@@ -31,6 +31,7 @@ export async function preCommit(
     root: string,
     run: RunTool,
     quickCheck: () => Promise<{ exitCode: number; text: string }>,
+    format: () => Promise<unknown>,
 ): Promise<PreCommitVerdict> {
     const leaks = await run("gitleaks", GITLEAKS_ARGS, root);
     if (leaks.missing) {
@@ -46,6 +47,7 @@ export async function preCommit(
             message: `${leaks.text.trimEnd()}\npre-commit: possible secret in the staged changes (above): remove it, and rotate it if it is real; commit refused`,
         };
     }
+    await format();
     const quick = await quickCheck();
     if (quick.exitCode !== 0) {
         return {
