@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dbArgv, databaseUrl, orphanDatabases, parseDb, pruneDatabases, runDb } from "./db.ts";
+import { dbArgv, databaseUrl, orphanDatabases, parseDb, pruneDatabases, runDb, START_DAEMON } from "./db.ts";
 import { UsageError } from "./process.ts";
 import { fakeExec, recordingIo, settingsOf } from "./testing.ts";
 
@@ -59,7 +59,7 @@ describe("dev db: running", () => {
         const status = await runDb({ kind: "up" }, { settings, exec, io, interactive: true, ask: () => Promise.resolve("") });
         expect(status).toBe(0);
         expect(out).toEqual(["postgresql://myapp:myapp@localhost:5533/myapp"]);
-        expect(calls[0]?.options).toEqual({ quiet: true });
+        expect(calls.map((call) => call.options)).toEqual([{ quiet: true }, { quiet: true }]);
     });
 
     it("says what to look at when up fails while docker answers", async () => {
@@ -70,13 +70,18 @@ describe("dev db: running", () => {
         );
     });
 
-    it("says to start docker when its daemon does not answer", async () => {
-        const { exec, calls } = fakeExec(() => ({ status: 1 }));
+    it("starts the docker daemon itself where it can, and says how to start it where it cannot", async () => {
+        const started = fakeExec((argv) => ({ status: argv[1] === "info" ? 1 : 0 }));
         const { io } = recordingIo();
-        await expect(runDb({ kind: "up" }, { settings, exec, io, interactive: true, ask: () => Promise.resolve("") })).rejects.toThrow(
+        const environment = { settings, io, interactive: true, ask: () => Promise.resolve("") };
+        expect(await runDb({ kind: "up" }, { ...environment, exec: started.exec })).toBe(0);
+        expect(started.calls.map((call) => (call.argv[0] === "sh" ? "start" : call.argv[1]))).toEqual(["info", "start", "compose"]);
+        expect(started.calls[1]?.argv).toEqual(START_DAEMON);
+        const refused = fakeExec((argv) => ({ status: argv[1] === "info" || argv[0] === "sh" ? 1 : 0 }));
+        await expect(runDb({ kind: "up" }, { ...environment, exec: refused.exec })).rejects.toThrow(
             "docker answers nothing, so its daemon is not running: start it",
         );
-        expect(calls[1]?.argv).toEqual(["docker", "info"]);
+        expect(refused.calls).toHaveLength(2);
     });
 
     it("deletes nothing unless the answer is y", async () => {

@@ -18,6 +18,12 @@ up and psql run them, the other commands are its own.
   prune    drop the test and e2e databases of this repository's linked worktrees that are gone (suwgate dev checkout-env
            names and records them); the e2e step runs it first, so a removed worktree leaves no databases behind`;
 
+export const START_DAEMON = [
+    "sh",
+    "-c",
+    '[ "$(id -u)" = 0 ] && [ ! -d /run/systemd/system ] && command -v dockerd >/dev/null || exit 1; (nohup dockerd >/tmp/dockerd.log 2>&1 &); for i in $(seq 1 30); do docker info >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1',
+];
+
 const NO_DAEMON =
     "suwgate dev db: docker answers nothing, so its daemon is not running: start it (sudo systemctl start docker; in a container without systemd, such as a cloud session: sudo dockerd > /tmp/dockerd.log 2>&1 &), then run this again";
 
@@ -182,8 +188,10 @@ export async function runDb(command: DbCommand, environment: DbEnvironment): Pro
     }
     const argv = dbArgv(settings, command, environment.interactive);
     if (command.kind === "up") {
+        if ((await exec(["docker", "info"], { quiet: true })).status !== 0 && (await exec(START_DAEMON, { quiet: true })).status !== 0) {
+            throw new Failure(NO_DAEMON);
+        }
         const { status } = await exec(argv, { quiet: true });
-        if (status !== 0 && (await exec(["docker", "info"], { quiet: true })).status !== 0) throw new Failure(NO_DAEMON);
         if (status !== 0) {
             throw new Failure(
                 `suwgate dev db: postgres did not start; see: ${composeBase(settings).join(" ")} logs ${settings.compose.databaseService}`,
