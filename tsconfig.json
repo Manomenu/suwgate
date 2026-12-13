@@ -23,5 +23,5 @@
         "noEmit": true,
         "isolatedModules": true
     },
-    "include": ["src", "*.config.ts"]
+    "include": ["src", "claude-plugin", "*.config.ts"]
 }

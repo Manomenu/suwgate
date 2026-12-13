@@ -1,0 +1,84 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+interface HookInput {
+    cwd?: unknown;
+    tool_input?: { file_path?: unknown; notebook_path?: unknown };
+}
+
+const GATE_HOOKS = new Set(["stop", "guard-edit", "guard-pr"]);
+const SUWGATE_PACKAGE = '"name": "@maniumek/suwgate"';
+
+function parse(text: string): HookInput {
+    try {
+        const value: unknown = JSON.parse(text);
+        return typeof value === "object" && value !== null ? value : {};
+    } catch {
+        return {};
+    }
+}
+
+function startOf(input: HookInput): string {
+    const target = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
+    if (typeof target === "string" && path.isAbsolute(target)) return path.dirname(target);
+    return typeof input.cwd === "string" ? input.cwd : process.cwd();
+}
+
+function nearestExisting(directory: string): string {
+    let current = directory;
+    while (!existsSync(current) && path.dirname(current) !== current) current = path.dirname(current);
+    return current;
+}
+
+function repositoryRoot(directory: string): string | null {
+    try {
+        return execFileSync("git", ["rev-parse", "--show-toplevel"], {
+            cwd: nearestExisting(directory),
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "ignore"],
+        }).trim();
+    } catch {
+        return null;
+    }
+}
+
+function suwgateOf(root: string): string[] | null {
+    const candidates = [path.join(root, "node_modules", ".bin", "suwgate")].concat(
+        readdirSync(root).map((folder) => path.join(root, folder, "node_modules", ".bin", "suwgate")),
+    );
+    const installed = candidates.find((candidate) => existsSync(candidate));
+    if (installed !== undefined) return [installed];
+    const manifest = path.join(root, "package.json");
+    const cli = path.join(root, "src", "cli.ts");
+    const isSuwgate = existsSync(cli) && existsSync(manifest) && readFileSync(manifest, "utf8").includes(SUWGATE_PACKAGE);
+    return isSuwgate ? [process.execPath, cli] : null;
+}
+
+function isGateHook(args: readonly string[]): boolean {
+    return args[0] === "hook" && GATE_HOOKS.has(args[1] ?? "");
+}
+
+function wiredByProject(root: string, args: readonly string[]): boolean {
+    const project = process.env["CLAUDE_PROJECT_DIR"];
+    if (!isGateHook(args) || project === undefined || path.resolve(project) !== root) return false;
+    const settings = path.join(root, ".claude", "settings.json");
+    return existsSync(settings) && readFileSync(settings, "utf8").includes(`hook ${args[1] ?? ""}`);
+}
+
+function run(args: readonly string[], text: string): number {
+    const root = repositoryRoot(startOf(parse(text)));
+    if (root === null || !existsSync(path.join(root, "suwgate.yml")) || wiredByProject(root, args)) return 0;
+    const [program, ...prefix] = suwgateOf(root) ?? [];
+    if (program === undefined) return 0;
+    const gate = isGateHook(args);
+    const result = spawnSync(program, [...prefix, ...args], {
+        cwd: root,
+        input: text,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+        stdio: ["pipe", "inherit", gate ? "inherit" : "ignore"],
+    });
+    return gate ? (result.status ?? 0) : 0;
+}
+
+process.exitCode = run(process.argv.slice(2), readFileSync(0, "utf8"));
