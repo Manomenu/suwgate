@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -227,6 +227,30 @@ describe("the suwgate plugin", () => {
             tmpdir(),
         );
         expect([outside.status, outside.stderr]).toEqual([0, ""]);
+    });
+
+    it("runs the gate's hooks of the checkout a command moves to, and the stop hook of every checkout under a folder above them", () => {
+        const hooks = pluginHooks();
+        const above = mkdtempSync(path.join(tmpdir(), "suwgate-above-"));
+        for (const name of ["one", "two"]) {
+            const checkout = path.join(above, name);
+            mkdirSync(path.join(checkout, "node_modules", ".bin"), { recursive: true });
+            spawnSync("git", ["init", "-q"], { cwd: checkout });
+            writeFileSync(path.join(checkout, "suwgate.yml"), "profiles: [library]\n");
+            writeFileSync(path.join(checkout, "node_modules", ".bin", "suwgate"), `#!/bin/sh\necho "${name} $*" >&2\nexit 2\n`, {
+                mode: 0o755,
+            });
+        }
+        const guardPr = hooks["PreToolUse"]?.[1]?.hooks[0] ?? { command: "", args: [] };
+        const stopHook = hooks["Stop"]?.[0]?.hooks.find((hook) => hook.args.includes("stop")) ?? { command: "", args: [] };
+
+        const moved = launch(guardPr, { tool_input: { command: "cd two && gh pr create --fill" }, cwd: above }, above);
+        expect([moved.status, moved.stderr]).toEqual([2, "two hook guard-pr\n"]);
+        const stayed = launch(guardPr, { tool_input: { command: "ls" }, cwd: above }, above);
+        expect([stayed.status, stayed.stderr]).toEqual([0, ""]);
+        const stopped = launch(stopHook, { hook_event_name: "Stop", cwd: above }, above);
+        expect([stopped.status, stopped.stderr.split("\n").sort().join(" ").trim()]).toEqual([2, "one hook stop two hook stop"]);
+        rmSync(above, { recursive: true, force: true });
     });
 
     it("stays out of the npm package", () => {
