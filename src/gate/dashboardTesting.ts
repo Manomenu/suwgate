@@ -61,7 +61,7 @@ export const fakeCatalog: Catalog = {
 
 export const noTiming: TimingSummary = {
     workMs: 0,
-    permission: { times: 0, totalMs: 0 },
+    permission: { times: 0, totalMs: 0, withoutCommand: 0 },
     kinds: [],
     asked: [],
 };

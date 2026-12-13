@@ -256,7 +256,7 @@ function roundsPart(data: DashboardData): string {
 
 function askedPart(data: DashboardData): string {
     const { asked, work } = data;
-    if (asked.length === 0) {
+    if (work.permission.times === 0) {
         return work.workMs === 0
             ? question("asked", 4, "Waiting for you", "No data: no shipping was recorded.", empty(`Recorded by ${TIMING_RECORDER}.`))
             : question("asked", 4, "Waiting for you", "No agent waited for your permission.", "");
@@ -267,7 +267,7 @@ function askedPart(data: DashboardData): string {
         4,
         "Waiting for you",
         `Agents waited ${duration(work.permission.totalMs / 1000)} for ${plural(work.permission.times, "permission")}${top === undefined ? "" : `; the longest in total: ${top.asked}`}.`,
-        rows(
+        `${rows(
             asked.map((item) =>
                 row(`<code>${escapeHtml(item.asked)}</code>`, [
                     plural(item.times, "time"),
@@ -275,7 +275,13 @@ function askedPart(data: DashboardData): string {
                     `longest ${duration(item.longestMs / 1000)}`,
                 ]),
             ),
-        ),
+        )}${
+            work.permission.withoutCommand === 0
+                ? ""
+                : empty(
+                      `${plural(work.permission.withoutCommand, "earlier prompt")} recorded without the whole command ${work.permission.withoutCommand === 1 ? "is" : "are"} left out of this list; ${work.permission.withoutCommand === 1 ? "its wait is" : "their wait is"} in the total.`,
+                  )
+        }`,
     );
 }
 

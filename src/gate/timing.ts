@@ -29,7 +29,7 @@ export interface TimingEvent {
     step?: string;
     skill?: string;
     tool?: string;
-    asked?: string;
+    command?: string;
     durationMs?: number;
     background?: true;
 }
@@ -108,7 +108,8 @@ export function timingEvent(input: string, now: Date, file: string): TimingEvent
     if (event === "Stop" || event === "UserPromptSubmit") return base;
     const tool = text(hook["tool_name"]) ?? "tool";
     const input_ = (hook["tool_input"] ?? {}) as Record<string, unknown>;
-    if (event === "PermissionRequest") return { ...base, tool, asked: askedOf(tool, text(input_["command"])) };
+    if (event === "PermissionRequest")
+        return { ...base, tool, ...(tool === "Bash" ? { command: askedOf(tool, text(input_["command"])) } : {}) };
     if (event !== "PostToolUse" && event !== "PostToolUseFailure") return null;
     const durationMs = typeof hook["duration_ms"] === "number" ? hook["duration_ms"] : 0;
     const step = tool === "Bash" ? stepOf(text(input_["command"]) ?? "") : null;
@@ -165,7 +166,7 @@ interface Span {
 }
 
 interface Wait {
-    asked: string;
+    asked: string | null;
     session: string;
     context: string;
     start: number;
@@ -188,7 +189,7 @@ function waitsOf(events: readonly TimingEvent[]): Wait[] {
             const next = later.find((other) => contextOf(other) === contextOf(event));
             if (next === undefined) return [];
             const end = next.event.startsWith("PostToolUse") ? time(next) - (next.durationMs ?? 0) : time(next);
-            const asked = event.asked ?? (event.tool === "Bash" ? "Bash (command not recorded)" : (event.tool ?? "tool"));
+            const asked = event.tool === "Bash" ? (event.command ?? null) : (event.tool ?? "tool");
             return [{ asked, session: event.session, context: contextOf(event), start: time(event), end }];
         }
         return [];
@@ -275,7 +276,7 @@ export interface TimingSummary {
     workMs: number;
     kinds: KindRow[];
     asked: AskedRow[];
-    permission: { times: number; totalMs: number };
+    permission: { times: number; totalMs: number; withoutCommand: number };
 }
 
 function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; roots: Span[]; waits: Wait[] } {
@@ -298,7 +299,7 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
     const since = now.getTime() - days * DAY_MS;
     const recent = events.filter((event) => time(event) >= since);
     let workMs = 0;
-    const permission = { times: 0, totalMs: 0 };
+    const permission = { times: 0, totalMs: 0, withoutCommand: 0 };
     const kinds = new Map<WorkKind, number[]>();
     const asked = new Map<string, number[]>();
     for (const session of new Set(recent.map((event) => event.session))) {
@@ -311,7 +312,8 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
         for (const wait of waits) {
             permission.times += 1;
             permission.totalMs += Math.max(0, length(wait));
-            asked.set(wait.asked, [...(asked.get(wait.asked) ?? []), Math.max(0, length(wait))]);
+            if (wait.asked === null) permission.withoutCommand += 1;
+            else asked.set(wait.asked, [...(asked.get(wait.asked) ?? []), Math.max(0, length(wait))]);
         }
     }
     const measured = [...kinds.entries()].map(([kind, values]): KindRow => ({

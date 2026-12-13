@@ -11,7 +11,7 @@ const MINUTE = 60_000;
 const timing: TimingSummary = {
     ...noTiming,
     workMs: 60 * MINUTE,
-    permission: { times: 3, totalMs: 40 * MINUTE },
+    permission: { times: 3, totalMs: 40 * MINUTE, withoutCommand: 1 },
     kinds: [
         { kind: "own work", times: 0, totalMs: 30 * MINUTE, medianMs: null },
         { kind: "ci", times: 3, totalMs: 20 * MINUTE, medianMs: 6 * MINUTE },
@@ -19,7 +19,6 @@ const timing: TimingSummary = {
     ],
     asked: [
         { asked: "git push", times: 2, totalMs: 30 * MINUTE, longestMs: 20 * MINUTE },
-        { asked: "Bash (command not recorded)", times: 1, totalMs: 10 * MINUTE, longestMs: 10 * MINUTE },
     ],
 };
 
@@ -168,7 +167,7 @@ describe("the dashboard page", () => {
         const part = text(section(page(full), "asked"));
 
         expect(part).toContain("git push 2 times 30 min longest 20 min");
-        expect(part).toContain("Bash (command not recorded) 1 time 10 min longest 10 min");
+        expect(part).toContain("1 earlier prompt recorded without the whole command is left out of this list; its wait is in the total.");
     });
 
     it("AC-dashboard-43: draws one line per number of runs at once for the slowest step", () => {
