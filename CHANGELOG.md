@@ -1,10 +1,22 @@
 # @maniumek/suwgate
 
-## 0.39.1
+## 0.40.2
 
 ### Patch Changes
 
 - The shared rules delete a merged branch without moving the main checkout: `git fetch --prune origin`, `git worktree remove`, `git branch -d`, and when it refuses only because the local `master` is behind, `git branch -D` once the branch is in `origin/master` or its pull request is merged; never a checkout, pull or merge in the repository root. The ship skill merges `origin/master` only in the branch's own folder.
+
+## 0.40.1
+
+### Patch Changes
+
+- The exceptions register reads the reason of a C# suppression attribute or a skip whose arguments span several lines, so it is no longer reported as having no reason.
+
+## 0.40.0
+
+### Minor Changes
+
+- The dashboard tells flaky tests from machine-dependent ones. A test is flaky when it both passed and failed on the same commit and the same machine (a pass on CI's rerun counts), wherever else it ran; it is machine-dependent only when it failed twice or more on one machine and passed twice or more on another, on the same commit; a pass counts only from a run of the whole gate, never from ship's run of the changed e2e tests. A step of one run where 5 or more tests failed is one broken run (in `--json` under `broken`), not that many flaky tests. Every run records the first line of each failed test's error (`errors` on the step, at most 200 characters, connection strings, passwords and tokens hidden); the panel lists each flaky or machine item's tests with that line behind ▸, and `--json` has it as `error`. `dashboard --json` is now `schemaVersion` 5: `flaky` and `machine` gain `error`, panel items may carry `list`, and `broken` is new; a reader of version 4 reads the new fields or ignores them. A catalog's `failedTests` now returns `{ name, message }`.
 
 ## 0.39.0
 

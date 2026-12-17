@@ -68,6 +68,21 @@ function withoutStrings(source: string): string[] {
     return code.split("\n");
 }
 
+function argumentsFrom(source: string, start: number): string {
+    let depth = 0;
+    let quote: string | null = null;
+    for (let index = start; index < source.length; index++) {
+        const char = source[index] ?? "";
+        if (quote !== null) {
+            if (char === "\\" && source[index - 1] !== "@") index++;
+            else if (char === quote) quote = null;
+        } else if (QUOTES.has(char)) quote = char;
+        else if (char === "(") depth++;
+        else if (char === ")" && --depth <= 0) return source.slice(start, index + 1);
+    }
+    return source.slice(start);
+}
+
 const DIRECTIVES: readonly Directive[] = [
     {
         files: JS_TEST,
@@ -79,7 +94,7 @@ const DIRECTIVES: readonly Directive[] = [
     {
         files: /\.cs$/,
         pattern: /\[\s*(?:assembly:\s*|module:\s*)?(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\(/,
-        reason: /\bJustification\s*=\s*"(?<reason>(?:[^"\\]|\\.)+)"/,
+        reason: /\bJustification\s*=\s*@?"(?<reason>(?:[^"\\]|\\.)+)"/,
     },
     { files: /\.(sh|bash)$|(^|\/)[^./]+$/, pattern: /^\s*#\s*shellcheck\s+disable=\S+/, reason: null },
 ];
@@ -172,15 +187,18 @@ function disabledGuards(root: string, lastGarden: Date | null, now: Date): RuleE
         const source = readFileSync(path.join(root, file), "utf8");
         const lines = source.split("\n");
         const code = directives.some((directive) => directive.outsideStrings) ? withoutStrings(source) : lines;
+        const lineStarts = lines.reduce<number[]>((starts, line, index) => [...starts, (starts[index] ?? 0) + line.length + 1], [0]);
         return lines.flatMap((text, index) => {
             const directive = directives.find((candidate) => candidate.pattern.test(candidate.outsideStrings ? (code[index] ?? "") : text));
             if (directive === undefined) return [];
+            const matchAt = directive.pattern.exec(directive.outsideStrings ? (code[index] ?? "") : text)?.index ?? 0;
+            const statement = argumentsFrom(source, (lineStarts[index] ?? 0) + matchAt);
             const written = lineWritten(root, file, index + 1, now);
             return [
                 {
                     what: text.trim(),
                     place: `${file}:${index + 1}`,
-                    reason: directive.reason?.exec(text)?.groups?.["reason"] ?? null,
+                    reason: directive.reason?.exec(statement)?.groups?.["reason"] ?? null,
                     since: day(written),
                     status: sinceGarden(lastGarden, written, [file], root),
                 },

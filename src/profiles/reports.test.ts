@@ -20,7 +20,8 @@ afterEach(() => {
 
 const XUNIT = `<assemblies><assembly name="A"><collection>
 <test name="Notes.Add &amp; remove" type="Notes" method="Add" time="0.042" result="Pass" />
-<test name="Notes.Wait" type="Notes" method="Wait" result="Fail" time="62.5"><failure /></test>
+<test name="Notes.Wait" type="Notes" method="Wait" result="Fail" time="62.5"><failure><message><![CDATA[Assert.True() Failure
+Expected: True]]></message></failure></test>
 <test name="Notes.Skipped" time="0" result="Skip" />
 <test name="Notes.No time" result="Pass" />
 </collection></assembly></assemblies>`;
@@ -92,7 +93,7 @@ describe("the durations in the reports of the test tools", () => {
 });
 
 describe("the names of the tests that failed", () => {
-    it("reads them from the report of each tool in the folder of a step, and nothing when the step wrote none", () => {
+    it("reads them with their error message from the report of each tool in the folder of a step, and nothing when the step wrote none", () => {
         const run = folder();
         mkdirSync(path.join(run, "dotnet-test", "results"), { recursive: true });
         writeFileSync(path.join(run, "dotnet-test", "results", "a.xunit.xml"), XUNIT);
@@ -105,7 +106,10 @@ describe("the names of the tests that failed", () => {
                         title: "a.e2e.ts",
                         file: "a.e2e.ts",
                         specs: [
-                            { title: "notes: saves a note", tests: [{ status: "unexpected" }] },
+                            {
+                                title: "notes: saves a note",
+                                tests: [{ status: "unexpected", results: [{ error: { message: "Timed out 5000ms" } }] }],
+                            },
                             { title: "lists notes", tests: [{ status: "expected" }] },
                             { title: "retried and passed", tests: [{ status: "flaky" }] },
                         ],
@@ -120,7 +124,7 @@ describe("the names of the tests that failed", () => {
                 testResults: [
                     {
                         assertionResults: [
-                            { fullName: "notes > trims", status: "failed" },
+                            { fullName: "notes > trims", status: "failed", failureMessages: ["AssertionError: expected 1 to be 2"] },
                             { fullName: "ok", status: "passed" },
                         ],
                     },
@@ -130,9 +134,9 @@ describe("the names of the tests that failed", () => {
         mkdirSync(path.join(run, "broken"));
         writeFileSync(path.join(run, "broken", "vitest.json"), "{ not json");
 
-        expect(failedTests(run, "dotnet-test")).toEqual(["Notes.Wait"]);
-        expect(failedTests(run, "e2e")).toEqual(["notes: saves a note"]);
-        expect(failedTests(run, "unit-tests")).toEqual(["notes > trims"]);
+        expect(failedTests(run, "dotnet-test")).toEqual([{ name: "Notes.Wait", message: "Assert.True() Failure\nExpected: True" }]);
+        expect(failedTests(run, "e2e")).toEqual([{ name: "notes: saves a note", message: "Timed out 5000ms" }]);
+        expect(failedTests(run, "unit-tests")).toEqual([{ name: "notes > trims", message: "AssertionError: expected 1 to be 2" }]);
         expect(failedTests(run, "broken")).toEqual([]);
         expect(failedTests(run, "lint")).toEqual([]);
     });
@@ -143,7 +147,7 @@ describe("the names of the tests that failed", () => {
         const many = Array.from({ length: 25 }, (_, index) => ({ fullName: `${String(index)} ${"x".repeat(300)}`, status: "failed" }));
         writeFileSync(path.join(run, "unit-tests", "vitest.json"), JSON.stringify({ testResults: [{ assertionResults: many }] }));
 
-        const names = failedTests(run, "unit-tests");
+        const names = failedTests(run, "unit-tests").map((test) => test.name);
 
         expect(names).toHaveLength(20);
         expect(names.every((name) => name.length === 200)).toBe(true);
