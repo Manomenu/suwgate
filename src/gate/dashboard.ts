@@ -25,6 +25,7 @@ import { exceptions, findings, structure, type CodePart, type Exceptions, type F
 import type { WorstFile } from "./coupling.ts";
 import type { FindingsView, ReviewFinding } from "./findings.ts";
 import type { GateChange } from "./mergedGateChanges.ts";
+import { GUARDS_STEP } from "./plan.ts";
 import { OTHER_KIND } from "./reviewKinds.ts";
 import { environmentOf, type Environment, type RunRecord, type ShipReason } from "./history.ts";
 import type { RuleException, RuleExceptions } from "./ruleExceptions.ts";
@@ -207,6 +208,8 @@ type Step = RunRecord["steps"][number];
 
 const isBroken = (step: Step): boolean => (step.failed?.length ?? 0) >= BROKEN;
 
+const ranWhole = (run: RunRecord): boolean => run.steps.some((step) => step.id === GUARDS_STEP);
+
 interface Side {
     commit: string;
     environment: Environment;
@@ -247,7 +250,7 @@ function seenTests(evidence: readonly RunRecord[]): Seen[] {
                 const side = own.sides.get(`${commit}\n${environment}`) ?? { commit, environment, failed: 0, passed: 0 };
                 own.sides.set(`${commit}\n${environment}`, side);
                 if (!failed.includes(test)) {
-                    side.passed += 1;
+                    if (ranWhole(run)) side.passed += 1;
                     continue;
                 }
                 side.failed += 1;
@@ -270,10 +273,7 @@ const mixed = (side: Side): boolean => side.failed > 0 && side.passed > 0;
 
 const machineBound = (side: Side, sides: readonly Side[]): boolean =>
     side.failed >= REPEATED &&
-    side.passed === 0 &&
-    sides.some(
-        (other) => other.commit === side.commit && other.environment !== side.environment && other.passed >= REPEATED && other.failed === 0,
-    );
+    sides.some((other) => other.commit === side.commit && other.environment !== side.environment && other.passed >= REPEATED);
 
 export function classifyTests(
     runs: readonly RunRecord[],

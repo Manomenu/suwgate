@@ -46,7 +46,10 @@ describe("suwgate dashboard --json", () => {
             mode: "full",
             clean: true,
             commit: "c1",
-            steps: [{ id: "unit-tests", verdict: "pass", seconds: 9 }],
+            steps: [
+                { id: "guards", verdict: "pass", seconds: 1 },
+                { id: "unit-tests", verdict: "pass", seconds: 9 },
+            ],
         });
         const runs = [
             failing(1, ["reads"], { reads: "first" }),

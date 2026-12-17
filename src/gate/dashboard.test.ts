@@ -127,6 +127,22 @@ describe("the panel", () => {
         ]);
     });
 
+    it("AC-dashboard-59: says one run when the flaky tests failed together in one run", () => {
+        const together = run({
+            at: "2026-12-01T10:00:00.000Z",
+            mode: "full",
+            ci: true,
+            commit: "c1",
+            run: "r1",
+            verdict: "red",
+            steps: [{ id: "e2e", verdict: "fail", seconds: 9, failed: ["a", "b"], passedOnRerun: ["a", "b"] }],
+        });
+
+        expect(collected({ runs: [together] }).now.map((item) => item.text)).toEqual([
+            "2 tests of e2e failed together in one run: one shared cause (the stack, the network or an external service)",
+        ]);
+    });
+
     describe("AC-dashboard-44: flaky and machine-dependent tests", () => {
         type Side = "ci" | "laptop";
         const at = (minute: number) => new Date(Date.parse("2026-12-01T10:00:00.000Z") + minute * 60_000).toISOString();
@@ -137,7 +153,10 @@ describe("the panel", () => {
                 ci: side === "ci",
                 clean: true,
                 commit,
-                steps: [{ id: "unit-tests", verdict: "pass", seconds: 9 }],
+                steps: [
+                    { id: "guards", verdict: "pass", seconds: 1 },
+                    { id: "unit-tests", verdict: "pass", seconds: 9 },
+                ],
             });
         const failing = (side: Side, minute: number, error: string, commit = "c1") =>
             run({
@@ -226,6 +245,22 @@ describe("the panel", () => {
                 classified([failing("laptop", 1, "x"), failing("laptop", 2, "x"), passing("ci", 3, "c2"), passing("ci", 4, "c2")]),
             ).toEqual({ now: [], flaky: [], machine: [] });
         });
+
+        it("counts no pass from a run of only some steps, as ship's run of the changed e2e tests, which may not have run the test", () => {
+            const changedOnly = (minute: number) =>
+                run({
+                    at: at(minute),
+                    mode: "ship",
+                    clean: true,
+                    commit: "c1",
+                    steps: [{ id: "unit-tests", verdict: "pass", seconds: 9 }],
+                });
+
+            expect(
+                classified([failing("ci", 1, "no such file"), failing("ci", 2, "no such file"), changedOnly(3), changedOnly(4)]),
+            ).toEqual({ now: [], flaky: [], machine: [] });
+            expect(classified([failing("laptop", 1, "no such file"), changedOnly(2)])).toEqual({ now: [], flaky: [], machine: [] });
+        });
     });
 
     it("AC-dashboard-67: counts a step where five or more tests failed as one broken run, whose tests are neither flaky nor machine-dependent", () => {
@@ -244,7 +279,10 @@ describe("the panel", () => {
                 mode: "full",
                 clean: true,
                 commit: "c1",
-                steps: [{ id: "dotnet-test", verdict: "pass", seconds: 9 }],
+                steps: [
+                    { id: "guards", verdict: "pass", seconds: 1 },
+                    { id: "dotnet-test", verdict: "pass", seconds: 9 },
+                ],
             });
         const nearly = run({ ...broken, steps: [{ id: "dotnet-test", verdict: "fail", seconds: 9, failed: tests.slice(0, 4) }] });
 
