@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import type { PartStructure } from "./structure.ts";
+
 export const HISTORY_FILE = "suwgate-runs.jsonl";
 const MAX_HISTORY_BYTES = 5 * 1024 * 1024;
 
@@ -38,6 +40,7 @@ export interface RunRecord {
     kind?: ChangeKind;
     productLines?: number;
     run?: string;
+    structure?: PartStructure[];
 }
 
 export type ShipFacts = Pick<RunRecord, "reason" | "kind" | "productLines">;
@@ -145,6 +148,25 @@ function isStep(value: unknown): boolean {
     );
 }
 
+function strings(value: unknown): boolean {
+    return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isPart(value: unknown): boolean {
+    const part = value as Partial<Record<keyof PartStructure, unknown>> | null;
+    return (
+        typeof part?.profile === "string" &&
+        typeof part.files === "number" &&
+        typeof part.reach === "number" &&
+        strings(part.tangle) &&
+        Array.isArray(part.worst) &&
+        part.worst.every((worst: unknown) => {
+            const file = worst as { file?: unknown; dependencies?: unknown; tangledWith?: unknown } | null;
+            return typeof file?.file === "string" && typeof file.dependencies === "number" && strings(file.tangledWith);
+        })
+    );
+}
+
 function isRun(value: unknown): value is RunRecord {
     if (typeof value !== "object" || value === null) return false;
     const run = value as Partial<Record<keyof RunRecord, unknown>>;
@@ -161,7 +183,8 @@ function isRun(value: unknown): value is RunRecord {
         Array.isArray(run.ran) &&
         run.ran.every((id: unknown) => typeof id === "string") &&
         counts(run.guards) &&
-        counts(run.excepted)
+        counts(run.excepted) &&
+        (run.structure === undefined || (Array.isArray(run.structure) && run.structure.every(isPart)))
     );
 }
 

@@ -332,6 +332,37 @@ describe("the gate as ship runs it", () => {
         ).not.toHaveProperty("passedOnRerun");
     });
 
+    it("AC-dashboard-46: a full gate records the reach of a change and the largest tangle of each part with dependencies between files", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web, dotnet, database]\ndirectories:\n  web: app\n", "README.md": "x" });
+        mkdirSync(path.join(root, "app"));
+        writeFileSync(path.join(root, "app", "a.ts"), 'import { b } from "./b.ts";\nexport const a = 1;');
+        writeFileSync(path.join(root, "app", "b.ts"), 'import { a } from "./a.ts";\nexport const b = a;');
+        writeFileSync(path.join(root, "app", "c.ts"), 'import { a } from "./a.ts";');
+        writeFileSync(path.join(root, "Thing.cs"), "namespace App;\npublic sealed class Thing { }");
+
+        await run(root);
+        await run(root, true);
+        await check({ cwd: root, quick: false, verbose: false, env: { PATH: process.env["PATH"] }, catalog, mode: "ship" });
+
+        const [full, quick, ship] = readRuns(root);
+        expect(full?.structure).toEqual([
+            {
+                profile: "web",
+                files: 3,
+                reach: 0.7778,
+                tangle: ["app/a.ts", "app/b.ts"],
+                worst: [
+                    { file: "app/a.ts", dependencies: 1, tangledWith: ["app/b.ts"] },
+                    { file: "app/b.ts", dependencies: 1, tangledWith: ["app/a.ts"] },
+                    { file: "app/c.ts", dependencies: 1, tangledWith: [] },
+                ],
+            },
+            { profile: "dotnet", files: 1, reach: 1, tangle: [], worst: [] },
+        ]);
+        expect(quick).not.toHaveProperty("structure");
+        expect(ship).not.toHaveProperty("structure");
+    });
+
     it("leaves out the steps it is told to, and runs the rest of the full gate", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
 
