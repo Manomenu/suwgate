@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+import { afterEach } from "vitest";
 
 import type { Finding, Guard, GuardContext } from "../../gate/contract.ts";
 
@@ -34,8 +36,20 @@ export function shown(findings: readonly Finding[]): string[] {
     return findings.map((finding) => `${finding.target}${finding.line === undefined ? "" : `:${finding.line}`}`);
 }
 
+const folders: string[] = [];
+
+afterEach(() => {
+    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+export function temporaryFolder(): string {
+    const folder = mkdtempSync(path.join(tmpdir(), "suwgate-repository-"));
+    folders.push(folder);
+    return folder;
+}
+
 export function gitRepository(files: Readonly<Record<string, string>>, executable: readonly string[] = []): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-repository-"));
+    const root = temporaryFolder();
     for (const [file, text] of Object.entries(files)) {
         mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
         writeFileSync(path.join(root, file), text);

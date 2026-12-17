@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.40.5
+
+### Patch Changes
+
+- The tests of the gate remove the temporary repositories they make, through one shared helper in `testRepository.ts`, so a gate run leaves no folders behind in the temporary directory.
+
 ## 0.40.4
 
 ### Patch Changes
