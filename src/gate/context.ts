@@ -8,6 +8,7 @@ import { attentionOf, flakyTests, hookRows, type GardenView } from "./dashboard.
 import { changesSinceCleaning, GARDEN_FILE, liveBranches } from "./dashboardFile.ts";
 import { allRuns } from "./ciHistory.ts";
 import { branchOf, inCommonDir, type RunRecord } from "./history.ts";
+import { lastWorkedAt, readTiming, TIMING_FILE } from "./timing.ts";
 import { git, repositoryRoot } from "./repository.ts";
 
 const MAX_CHARACTERS = 1800;
@@ -130,6 +131,7 @@ export function readContext(request: ContextRequest, version: string, entry: str
         mainChanges: changesSinceCleaning(root, garden),
         flaky: flakyTests(runs, PERIOD_DAYS, now).tests,
         now,
+        workedAt: lastWorkedAt(readTiming(inCommonDir(root, TIMING_FILE))),
     });
     return `${renderContext({
         version,

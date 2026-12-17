@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -23,6 +23,53 @@ function hook(fields: Record<string, unknown>): string {
 }
 
 describe("recording", () => {
+    it("AC-dashboard-31: a permission request records the tool, the command heads, the branch and whether a rule was offered, nothing more", () => {
+        const repo = mkdtempSync(path.join(tmpdir(), "timing-branch-"));
+        try {
+            mkdirSync(path.join(repo, ".git"));
+            writeFileSync(path.join(repo, ".git", "HEAD"), "ref: refs/heads/feature/x\n");
+            const asked = (suggestions: unknown) =>
+                timingEvent(
+                    hook({
+                        hook_event_name: "PermissionRequest",
+                        cwd: repo,
+                        tool_name: "Bash",
+                        tool_input: { command: "cd /repo && gh pr merge 5 --token abc123" },
+                        permission_suggestions: suggestions,
+                    }),
+                    new Date(START),
+                    "none",
+                );
+
+            expect(asked([{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "secret" }] }])).toEqual({
+                at: new Date(START).toISOString(),
+                event: "PermissionRequest",
+                session: "s",
+                branch: "feature/x",
+                tool: "Bash",
+                command: "cd + gh pr merge",
+                ruleOffered: true,
+            });
+            expect(asked(undefined)?.ruleOffered).toBe(false);
+        } finally {
+            rmSync(repo, { recursive: true, force: true });
+        }
+    });
+
+    it("AC-dashboard-33: every event carries the branch of the checkout, none outside a repository", () => {
+        const repo = mkdtempSync(path.join(tmpdir(), "timing-branch-"));
+        try {
+            mkdirSync(path.join(repo, ".git"));
+            writeFileSync(path.join(repo, ".git", "HEAD"), "ref: refs/heads/feature/y\n");
+            const prompt = (cwd: string) => timingEvent(hook({ hook_event_name: "UserPromptSubmit", cwd }), new Date(START), "none");
+
+            expect(prompt(path.join(repo, "src"))?.branch).toBe("feature/y");
+            expect(prompt(tmpdir())).not.toHaveProperty("branch");
+        } finally {
+            rmSync(repo, { recursive: true, force: true });
+        }
+    });
+
     it("names the shipping steps of a Bash command and leaves the rest out", () => {
         expect(stepOf("cd /repo && node_modules/.bin/suwgate ship")).toBe("gate: suwgate ship");
         expect(stepOf("gh pr checks 12 --watch --interval 30")).toBe("ci: wait");

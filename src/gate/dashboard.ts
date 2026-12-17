@@ -11,7 +11,6 @@ const SMALLEST_SAMPLE = 5;
 const RECENT_DAYS = 7;
 const NOTORIOUS_BRANCHES = 3;
 const OVER_BUDGET_TIMES = 3;
-const STUCK_MS = DAY_MS;
 const CLEANING_DUE_CHANGES = 50;
 const PARALLEL_LEVELS = [1, 2, 3, 4] as const;
 const E2E_ONLY = new Set(["e2e", "pnpm-install", "dotnet-build", "database-up"]);
@@ -388,19 +387,18 @@ export function flakyTests(runs: readonly RunRecord[], days: number, now: Date):
     return { tests: [...found.values()].sort((a, b) => b.commits - a.commits || a.test.localeCompare(b.test)), pairs };
 }
 
-function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, now: Date): AttentionItem[] {
+function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: Readonly<Record<string, number>>): AttentionItem[] {
     return [...live].sort().flatMap((branch) => {
         const newest = runs
             .filter((run) => run.branch === branch && run.mode !== "step")
             .toSorted(oldestFirst)
             .at(-1);
-        if (newest?.verdict !== "red" || now.getTime() - time(newest.at) < STUCK_MS) return [];
-        const days = Math.floor((now.getTime() - time(newest.at)) / DAY_MS);
+        if (newest?.verdict !== "red" || (workedAt[branch] ?? 0) > time(newest.at)) return [];
         const failed = newest.steps.filter((step) => step.verdict === "fail").map((step) => step.id);
         return [
             {
                 kind: "stuck" as const,
-                text: `${branch} has been red for ${plural(days, "day")}`,
+                text: `${branch} is red and no agent has worked on it since`,
                 fix: `its last run failed on ${failed.length === 0 ? "a guard" : failed.join(", ")}: fix it or delete the branch`,
             },
         ];
@@ -464,6 +462,7 @@ export interface AttentionInput {
     mainChanges: number;
     flaky: readonly FlakyTest[];
     now: Date;
+    workedAt: Readonly<Record<string, number>>;
 }
 
 export function attentionOf(input: AttentionInput): AttentionItem[] {
@@ -477,7 +476,7 @@ export function attentionOf(input: AttentionInput): AttentionItem[] {
         ...input.hooks
             .filter((hook) => !hook.wired)
             .map((hook): AttentionItem => ({ kind: "hook", text: `the ${hook.id} hook is not wired`, fix: `wire it in ${hook.where}` })),
-        ...stuck(live, input.liveBranches, input.now),
+        ...stuck(live, input.liveBranches, input.workedAt),
         ...notorious(input.runs, input.now),
         ...slow(
             input.runs.filter((run) => !run.ci),
@@ -518,6 +517,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
             mainChanges: input.mainChanges,
             flaky: found.tests,
             now: input.now,
+            workedAt: input.timing.workedAt ?? {},
         }),
         pullTimes: times,
         work: { kinds: input.timing.kinds, workMs: input.timing.workMs, permission: input.timing.permission },
