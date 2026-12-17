@@ -73,6 +73,27 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
     A class that the gate catches late moves down, not up: say which earlier place could catch it
     (the hook after an edit, the quick gate instead of CI).
 
+5. **Exceptions to the rules**, only when the repository has suwgate. Question 8 of `suwgate dashboard --json` has
+   four groups; their norm is zero. You keep `suwgate-garden.yml` at the root (schema
+   `schema/suwgate-garden.schema.json`; the guard `garden-registry` checks it in the quick gate; days are YYYY-MM-DD,
+   today is the day you look). Never write a switched-off guard into it: those are found by scanning.
+    - **Workarounds.** Code that goes around a rule gets its own named function or class, so it needs no comment, and
+      an entry: `symbol`, `file`, `reason` (why the rule cannot hold here, in plain words), `since` and `checked`
+      (today). For each one with the status "its code changed: garden checks", read its code: still needed, set
+      `checked` to today; the rule can hold now, remove the workaround and its entry in the same pull request; the
+      guard says the symbol is gone, remove the entry or point `file` to where it moved.
+    - **Guards switched off** (exceptions and skips of `suwgate.yml`, skipped tests, linter directives). For each one
+      with "its code changed: garden checks", check its reason still holds; if not, remove it. One with no reason
+      gets one in the code where the tool allows it (`test.skip(condition, "why")`, `Skip = "why"`,
+      `Justification = "why"`); otherwise remove the skip.
+    - **Numbers without a reason.** A number in the code that shapes what the product shows or does, with no reason
+      in a spec, an ADR or the notes: at most ten per run, each an entry `number`, `file`, `context` (what changes for
+      the user if it goes up or down), `since` and `proposal`: `back` (write the reason yourself, then remove the
+      entry), `ask` (only the owner decides) or `remove`.
+    - **Promises without a guard.** A promise of a spec that no test or guard holds: an entry `promise`, `file`,
+      `context` (what breaks unnoticed meanwhile), `since` and `waitsFor` (the guard it waits for). Remove it once
+      that guard exists.
+
 ## What to do with it
 
 - **Documentation fixes** (step 1, where the repository is right and the text is wrong): make them
@@ -81,6 +102,8 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
   or one file per pull request, the next on `chore/garden-<date>-2` from the main branch again
   (never stacked). When the text is right and the repository is wrong, or it is unclear which,
   it is not a fix: it goes on the list.
+- **Exceptions** (step 5): the registry entries and the removed workarounds or skips go on a branch of their own,
+  like the documentation fixes.
 - **Mistake classes** (step 4) are never fixed by this run: a new guard, a lint rule or a change of
   structure is the owner's decision and the next task's work. Each goes on the list as one line: the
   class, how many times and where, the level proposed.
@@ -88,7 +111,7 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
   one finding and who decides (the owner, or the next task). More than ten: keep the ten that save
   the most work and say how many were left out.
 - **Leave a trace**, when the repository has suwgate: as the last step run
-  `suwgate garden-ran docs=<n> gate=<n> guards=<n> lessons=<n>` with the number of findings of steps 1 to 4
+  `suwgate garden-ran docs=<n> gate=<n> guards=<n> lessons=<n> exceptions=<n>` with the number of findings of steps 1 to 5
   (zero counts too). `suwgate dashboard` shows the date and these numbers as the last cleaning run.
   A suwgate without this command: skip it and say so. End with the status line.
 

@@ -1,3 +1,4 @@
+import { isProductCode } from "./changeKind.ts";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -44,7 +45,7 @@ export function measureStructure(
     const read: Read = (file) => readFileSync(path.join(root, file), "utf8");
     return MEASURED.filter((profile) => profiles.includes(profile)).map((profile) => {
         const directory = directories[profile] ?? "";
-        const inside = files.filter((file) => directory === "" || directory === "." || file.startsWith(`${directory.replace(/\/$/, "")}/`));
+        const inside = files.filter((file) => isProductCode(file, { profiles: [profile], directories }));
         const graph =
             profile === "dotnet"
                 ? csharpGraph(

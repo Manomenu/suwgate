@@ -9,7 +9,6 @@ import type { Gh } from "./ciHistory.ts";
 import { parseFindings, readReviewFindings } from "./findings.ts";
 import { formatReviewKinds, kindOf, REVIEW_KINDS } from "./reviewKinds.ts";
 
-const NOW = new Date("2026-12-17T12:00:00.000Z");
 let parent = "";
 let counter = 0;
 
@@ -112,20 +111,20 @@ describe("parseFindings", () => {
 });
 
 describe("readReviewFindings", () => {
-    it("asks only for the days after the last pull request it kept and never reads a kept pull request again", async () => {
+    it("asks for every merged pull request the first time, then only for the days after the last pull request it kept and never reads a kept pull request again", async () => {
         const root = repository();
         const first = github([
             { number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "## Review findings\n- weak test · nit · none · a (x:1)" },
         ]);
 
-        const one = await readReviewFindings(root, NOW, first.run);
+        const one = await readReviewFindings(root, first.run);
         const second = github([
             { number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "edited" },
             { number: 2, mergedAt: "2026-12-12T10:00:00Z", body: "## Review findings\n- loose type · nit · none · b (y:2)" },
         ]);
-        const two = await readReviewFindings(root, NOW, second.run);
+        const two = await readReviewFindings(root, second.run);
 
-        expect(first.calls[0]?.join(" ")).toContain("merged:>=2026-09-18");
+        expect(first.calls[0]?.join(" ")).not.toContain("merged:");
         expect(second.calls[0]?.join(" ")).toContain("merged:>=2026-12-09");
         expect(one.findings.map((finding) => finding.pull)).toEqual([1]);
         expect(two.findings.map((finding) => [finding.pull, finding.kind])).toEqual([
@@ -134,20 +133,19 @@ describe("readReviewFindings", () => {
         ]);
     });
 
-    it("keeps what it read and says why when gh fails, and drops pull requests older than the retention", async () => {
+    it("keeps what it read and says why when gh fails, and keeps every pull request it read for good", async () => {
         const root = repository();
         await readReviewFindings(
             root,
-            NOW,
             github([{ number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "## Review findings\n- weak test · nit · none · a" }]).run,
         );
         const failing: Gh = () => Promise.resolve({ ok: false, stdout: "", stderr: "not logged in\n" });
 
-        const failed = await readReviewFindings(root, NOW, failing);
-        const later = await readReviewFindings(root, new Date("2027-06-01T00:00:00Z"), github([]).run);
+        const failed = await readReviewFindings(root, failing);
+        const later = await readReviewFindings(root, github([]).run);
 
         expect(failed).toMatchObject({ state: "unavailable", reason: "not logged in" });
         expect(failed.findings).toHaveLength(1);
-        expect(later.findings).toEqual([]);
+        expect(later.findings).toHaveLength(1);
     });
 });

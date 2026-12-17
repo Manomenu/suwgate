@@ -238,14 +238,14 @@ function xunitMethod(name: string): string {
 
 export function rerunArguments(run: string, step: string): string[] {
     const vitest = vitestFailed(parsed(reportLocation(run, step, "vitest"))).filter((name) => name !== "");
-    if (vitest.length > 0) return ["-t", regexAlternatives(vitest.slice(0, FAILED_SHOWN))];
+    if (vitest.length > 0) return ["-t", regexAlternatives(vitest)];
     const playwright = playwrightFailed(parsed(reportLocation(run, step, "playwright"))).filter((name) => name !== "");
-    if (playwright.length > 0) return ["--grep", regexAlternatives(playwright.slice(0, FAILED_SHOWN))];
+    if (playwright.length > 0) return ["--grep", regexAlternatives(playwright)];
     const xunit = files(reportLocation(run, step, "xunit"), ".xml")
         .flatMap((report) => xunitFailed(readFileSync(report, "utf8")))
         .filter((name) => name !== "")
         .map(xunitMethod);
-    return xunit.length === 0 ? [] : ["--filter-method", ...new Set(xunit.slice(0, FAILED_SHOWN))];
+    return xunit.length === 0 ? [] : ["--filter-method", ...new Set(xunit)];
 }
 
 export function passedTests(run: string, step: string): string[] {

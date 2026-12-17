@@ -5,10 +5,9 @@ import { inCommonDir } from "./history.ts";
 import { kindOf, OTHER_KIND } from "./reviewKinds.ts";
 
 export const FINDINGS_FILE = "suwgate-review-findings.json";
-export const FINDINGS_RETENTION_DAYS = 90;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const PULL_LIMIT = "200";
+const PULL_LIMIT = "100000";
 const SECTIONS = ["## Review findings", "## Guard candidates"];
 const SEPARATOR = " · ";
 const OLD_SEVERITY = "unknown";
@@ -104,10 +103,9 @@ function writeCache(root: string, cache: Cache): void {
     }
 }
 
-function within(cache: Cache, floor: number): ReviewFinding[] {
+function within(cache: Cache): ReviewFinding[] {
     return Object.values(cache.pulls)
         .flatMap((entry) => entry.findings)
-        .filter((finding) => Date.parse(finding.mergedAt) >= floor)
         .sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.pull - b.pull);
 }
 
@@ -123,23 +121,21 @@ function pullOf(value: unknown): MergedPull | null {
     return { number: item.number, mergedAt: item.mergedAt, body: typeof item.body === "string" ? item.body : "" };
 }
 
-export async function readReviewFindings(root: string, now: Date, run: Gh = gh): Promise<FindingsView> {
-    const floor = now.getTime() - FINDINGS_RETENTION_DAYS * DAY_MS;
+export async function readReviewFindings(root: string, run: Gh = gh): Promise<FindingsView> {
     const cache = readCache(root);
-    const since = cache.syncedTo === null ? floor : Math.max(floor, Date.parse(cache.syncedTo) - DAY_MS);
+    const since = cache.syncedTo === null ? [] : [`merged:>=${new Date(Date.parse(cache.syncedTo) - DAY_MS).toISOString().slice(0, 10)}`];
     const result = await run(root, [
         "pr",
         "list",
         "--state",
         "merged",
-        "--search",
-        `merged:>=${new Date(since).toISOString().slice(0, 10)}`,
+        ...(since.length === 0 ? [] : ["--search", ...since]),
         "--json",
         "number,mergedAt,body",
         "--limit",
         PULL_LIMIT,
     ]);
-    if (!result.ok) return { state: "unavailable", reason: firstLine(result.stderr), findings: within(cache, floor) };
+    if (!result.ok) return { state: "unavailable", reason: firstLine(result.stderr), findings: within(cache) };
     let listed: unknown;
     try {
         listed = JSON.parse(result.stdout);
@@ -150,7 +146,7 @@ export async function readReviewFindings(root: string, now: Date, run: Gh = gh):
         return {
             state: "unavailable",
             reason: "gh answered something that is not a list of pull requests",
-            findings: within(cache, floor),
+            findings: within(cache),
         };
     }
     const pulls = listed.flatMap((item) => pullOf(item) ?? []);
@@ -158,7 +154,6 @@ export async function readReviewFindings(root: string, now: Date, run: Gh = gh):
         cache.pulls[String(pull.number)] ??= { mergedAt: pull.mergedAt, findings: parseFindings(pull.body, pull.number, pull.mergedAt) };
         if (cache.syncedTo === null || Date.parse(pull.mergedAt) > Date.parse(cache.syncedTo)) cache.syncedTo = pull.mergedAt;
     }
-    cache.pulls = Object.fromEntries(Object.entries(cache.pulls).filter(([, entry]) => Date.parse(entry.mergedAt) >= floor));
     writeCache(root, cache);
-    return { state: "read", reason: "", findings: within(cache, floor) };
+    return { state: "read", reason: "", findings: within(cache) };
 }
