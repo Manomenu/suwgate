@@ -8,17 +8,26 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { changedFiles } from "../gate/repository.ts";
 import { ship } from "./ship.ts";
 
+let folder = "";
 let root = "";
 
+function gitIn(cwd: string, ...args: string[]): string {
+    return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+}
+
 function git(...args: string[]): string {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+    return gitIn(root, ...args);
+}
+
+function commitIn(cwd: string, file: string): void {
+    mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+    writeFileSync(path.join(cwd, file), file);
+    gitIn(cwd, "add", "-A");
+    gitIn(cwd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", file);
 }
 
 function commit(file: string): void {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), file);
-    git("add", "-A");
-    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", file);
+    commitIn(root, file);
 }
 
 function record(): string {
@@ -28,14 +37,24 @@ function record(): string {
 const green = () => Promise.resolve({ exitCode: 0, text: "PASS", failed: [] });
 
 beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-ship-"));
-    git("init", "-q", "-b", "master");
+    folder = mkdtempSync(path.join(tmpdir(), "suwgate-ship-"));
+    root = path.join(folder, "work");
+    gitIn(folder, "init", "-q", "--bare", "-b", "master", "origin.git");
+    gitIn(folder, "init", "-q", "-b", "master", "work");
+    git("remote", "add", "origin", path.join(folder, "origin.git"));
     commit("a.txt");
+    git("push", "-q", "origin", "master");
 });
 
 afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
 });
+
+function moveMasterOnOrigin(): void {
+    gitIn(folder, "clone", "-q", "origin.git", "other");
+    commitIn(path.join(folder, "other"), "b.txt");
+    gitIn(path.join(folder, "other"), "push", "-q", "origin", "master");
+}
 
 describe("ship", () => {
     it("refuses a working tree with uncommitted changes", async () => {
@@ -127,5 +146,51 @@ describe("ship", () => {
         expect(runs).toBe(0);
         expect(verdict.exitCode).toBe(1);
         expect(() => record()).toThrow();
+    });
+
+    it("AC-test-bindings-4: ship refuses a branch behind master on origin before any step, writes no record and says to merge master, never rebase", async () => {
+        git("checkout", "-qb", "feature/x");
+        commit("c.txt");
+        moveMasterOnOrigin();
+        let gates = 0;
+
+        const verdict = await ship(root, { changedFiles: () => changedFiles(root), gate: () => (gates++, green()), e2e: green });
+
+        expect(gates).toBe(0);
+        expect(verdict.exitCode).toBe(1);
+        expect(verdict.message).toContain("the branch is behind master on origin");
+        expect(verdict.message).toContain("git merge origin/master, a plain merge, never a rebase");
+        expect(() => record()).toThrow();
+
+        git("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-edit", "origin/master");
+        const merged = await ship(root, { changedFiles: () => changedFiles(root), gate: green, e2e: green });
+
+        expect(merged.exitCode).toBe(0);
+        expect(record()).toBe(git("rev-parse", "HEAD^{tree}"));
+    });
+
+    it("AC-test-bindings-4: ship goes on when it cannot fetch master and says in one line that it did not check", async () => {
+        git("checkout", "-qb", "feature/x");
+        commit("c.txt");
+        git("remote", "remove", "origin");
+
+        const verdict = await ship(root, { changedFiles: () => changedFiles(root), gate: green, e2e: green });
+
+        expect(verdict.exitCode).toBe(0);
+        expect(verdict.message).toContain("so it did not check that the branch has the latest master");
+        expect(record()).toBe(git("rev-parse", "HEAD^{tree}"));
+    });
+
+    it("AC-test-bindings-4: ship goes on in a shallow clone, where it cannot tell whether the branch holds master, and says it did not check", async () => {
+        git("checkout", "-qb", "feature/x");
+        commit("c.txt");
+        git("push", "-q", "origin", "feature/x");
+        gitIn(folder, "clone", "-q", "--depth", "1", "--branch", "feature/x", `file://${path.join(folder, "origin.git")}`, "shallow");
+        const shallow = path.join(folder, "shallow");
+
+        const verdict = await ship(shallow, { changedFiles: () => changedFiles(shallow), gate: green, e2e: green });
+
+        expect(verdict.exitCode).toBe(0);
+        expect(verdict.message).toContain("so it did not check that the branch has the latest master");
     });
 });

@@ -10,7 +10,8 @@ import type { MergedView } from "./findings.ts";
 import { branchOf, type RunRecord } from "./history.ts";
 import { allRecords } from "./historyBranch.ts";
 import { lastWorkedAt, type TimingEvent } from "./timing.ts";
-import { git, repositoryRoot } from "./repository.ts";
+import { git } from "../git.ts";
+import { repositoryRoot } from "./repository.ts";
 
 const MAX_CHARACTERS = 1800;
 const PERIOD_DAYS = 30;

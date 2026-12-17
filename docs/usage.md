@@ -524,7 +524,9 @@ exec node_modules/.bin/suwgate hook pre-push
   ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)). The quick gate is skipped when the files are the
   ones it last passed on: the Stop hook and pre-commit share one mark of the working tree's content (tracked and untracked files,
   not the commit), so committing what a turn already checked costs nothing. gitleaks always runs.
-- `suwgate ship` (on a clean tree) runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran); a new or changed e2e test runs 10 times in a row without retries, and one failure stops
+- `suwgate ship` (on a clean tree) first fetches `master` from `origin` and refuses a branch that does not hold it, because CI tests
+  the pull request merged with that `master`: merge it into the branch (a plain merge, never a rebase) and ship again. When the
+  fetch fails or the clone is shallow it goes on and says in one line that it did not check. Then it runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran); a new or changed e2e test runs 10 times in a row without retries, and one failure stops
   ship as flaky before merge. Then it records the tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
 - `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no

@@ -174,7 +174,8 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            shipping (suwgate ship and step, waiting for CI, opening and merging the pull request, the recordings, git
                            commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
                            prompt; never blocks and never fails
-  suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
+  suwgate ship             needs a clean working tree and a branch that holds master of origin (it fetches it first, and only
+                           says so when it cannot): runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those); the new or changed ones run 10 times in a row without
                            retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
                            push of it through); the run records why this round runs (first, main, ship, review, proof, ci,

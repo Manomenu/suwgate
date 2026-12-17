@@ -1,3 +1,4 @@
+import { git } from "../git.ts";
 import { isClean, treeOf, writeShipRecord } from "./shipRecord.ts";
 
 const SHOWN_LINES = 80;
@@ -23,6 +24,17 @@ function tail(text: string): string {
     return text.trimEnd().split("\n").slice(-SHOWN_LINES).join("\n");
 }
 
+type MainState = "contained" | "behind" | "unchecked";
+
+const FETCH_TIMEOUT_MS = 15_000;
+
+function mainState(root: string): MainState {
+    if (git(root, ["fetch", "--quiet", "--no-tags", "origin", "+refs/heads/master:refs/remotes/origin/master"], FETCH_TIMEOUT_MS) === null)
+        return "unchecked";
+    if (git(root, ["rev-parse", "--is-shallow-repository"])?.trim() !== "false") return "unchecked";
+    return git(root, ["merge-base", "--is-ancestor", "origin/master", "HEAD"]) === null ? "behind" : "contained";
+}
+
 export async function ship(root: string, steps: ShipSteps): Promise<ShipVerdict> {
     if (!isClean(root)) {
         return {
@@ -30,6 +42,23 @@ export async function ship(root: string, steps: ShipSteps): Promise<ShipVerdict>
             message: "ship: the working tree has uncommitted or untracked changes: commit your work first, ship records the committed tree",
         };
     }
+    const main = mainState(root);
+    if (main === "behind") {
+        return {
+            exitCode: 1,
+            message:
+                "ship: the branch is behind master on origin, and CI tests it merged with that master: merge master into the branch (git merge origin/master, a plain merge, never a rebase) and run ship again",
+        };
+    }
+    const verdict = await gated(root, steps);
+    if (main === "contained") return verdict;
+    return {
+        ...verdict,
+        message: `${verdict.message}\nship: could not fetch master from origin, or the clone is shallow, so it did not check that the branch has the latest master`,
+    };
+}
+
+async function gated(root: string, steps: ShipSteps): Promise<ShipVerdict> {
     const gate = await steps.gate();
     if (gate.exitCode !== 0) {
         return { exitCode: 1, message: `${tail(gate.text)}\nship: the gate is red (above): fix it, commit, and run ship again` };

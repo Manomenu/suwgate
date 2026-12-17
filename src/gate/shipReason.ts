@@ -1,5 +1,6 @@
 import { branchOf, type RunRecord, type ShipReason } from "./history.ts";
-import { git, MAIN_BRANCHES } from "./repository.ts";
+import { git } from "../git.ts";
+import { MAIN_BRANCHES } from "./repository.ts";
 import { PROOF_RECORD, REVIEWER, type TimingEvent } from "./timing.ts";
 
 function isAncestor(root: string, commit: string, head: string): boolean {

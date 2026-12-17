@@ -5,7 +5,8 @@ import { isMap, isSeq, LineCounter, parseDocument } from "yaml";
 
 import { CONFIG_FILE } from "./config.ts";
 import type { GardenRegistry, UnbackedNumber } from "./contract.ts";
-import { git, repositoryFiles } from "./repository.ts";
+import { git } from "../git.ts";
+import { repositoryFiles } from "./repository.ts";
 
 type RuleExceptionStatus =
     | { status: "yes, at garden"; at: string }
