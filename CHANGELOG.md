@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.36.2
+
+### Patch Changes
+
+- A bug fix that restores what a spec already says gets no PR proof and merges on a green CI, like a refactor; a fix of what no spec says yet edits the spec and ships as a behaviour change. The shared rules and the ship skill say so.
+
 ## 0.36.1
 
 ### Patch Changes

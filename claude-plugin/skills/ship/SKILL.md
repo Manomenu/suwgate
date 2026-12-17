@@ -80,14 +80,14 @@ needs neither goes through without suwagent.
    (`CLAUDE.local.md` or `AGENTS.md` say how); if it is unclear what belongs, stop and report.
 2. **Kind of change**, read from the diff against the merge-base with `master`; the first row that fits decides:
 
-    | The diff                                                         | Kind                                           | PR proof                                                |
-    | :--------------------------------------------------------------- | :--------------------------------------------- | :------------------------------------------------------ |
-    | only gate files changed (the list of the `gate-changes` guard)   | gate change                                    | none: the reasons under `## Gate changes`               |
-    | a spec in `docs/visual/spec/` added                              | new feature                                    | after only                                              |
-    | a spec edited                                                    | behaviour                                      | one scenario, before and after                          |
-    | snapshots of the `visual` step changed, specs not                | UI                                             | screenshots and video, before/after                     |
-    | a test added or changed that is red on the merge-base, specs not | bug fix                                        | one scenario, before and after, where before is the bug |
-    | none of these                                                    | refactor, optimisation, performance, stability | none: "behaviour unchanged"                             |
+    | The diff                                                         | Kind                                           | PR proof                                          |
+    | :--------------------------------------------------------------- | :--------------------------------------------- | :------------------------------------------------ |
+    | only gate files changed (the list of the `gate-changes` guard)   | gate change                                    | none: the reasons under `## Gate changes`         |
+    | a spec in `docs/visual/spec/` added                              | new feature                                    | after only                                        |
+    | a spec edited                                                    | behaviour                                      | one scenario, before and after                    |
+    | snapshots of the `visual` step changed, specs not                | UI                                             | screenshots and video, before/after               |
+    | a test added or changed that is red on the merge-base, specs not | bug fix                                        | none: "behaviour unchanged", it restores the spec |
+    | none of these                                                    | refactor, optimisation, performance, stability | none: "behaviour unchanged"                       |
 
     A gate change is a branch that changes the gate's files (`suwgate.yml`, the CI workflows, the hooks, the lint, type and
     build configs, and the `files` of `settings.gate-changes`) and no product code; `suwgate ship` refuses a branch with both,
@@ -104,7 +104,7 @@ needs neither goes through without suwagent.
     only those tests with `suwgate step <its test step> -- <selector>`, where the selector is the one the step's tool
     takes (`suwgate step` lists the tool: a file path for Vitest or Playwright, `--filter-class` for xUnit v3). It must fail on an assertion that describes
     the bug; a failure only because the test names code the fix added (a compile error, a missing export) proves
-    nothing. Keep the failing lines for step 8, then `git worktree remove --force <folder>/before`, also when the
+    nothing. Keep the failing lines for the hand back, then `git worktree remove --force <folder>/before`, also when the
     install or the run stops early.
 
     Code that visibly changes behaviour while no spec changed and no test is red on the merge-base is a
@@ -142,9 +142,8 @@ needs neither goes through without suwagent.
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
    The same failure twice after a real fix: stop and report with the log lines.
 8. **PR proof.** Run `/suwagent:pr-proof` with the pull request number and the kind from step 2. It records
-   with the project's own recorder (the one its `AGENTS.md` names), never with CI's test recordings. For a bug fix,
-   put the failing lines step 2 kept in the request as the "before". Name the review findings left unfixed (step 4)
-   in the request too, as what remains. A refactor and a gate change get no page: add "Behaviour unchanged: <kind>, CI green" and the
+   with the project's own recorder (the one its `AGENTS.md` names), never with CI's test recordings. Name the review findings left unfixed (step 4)
+   in the request too, as what remains. A refactor, a bug fix and a gate change get no page and merge on a green CI: add "Behaviour unchanged: <kind>, CI green" and the
    findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
    change, what simplify removed (when it ran), the review findings left unfixed (finding · guard, or "none"), and anything that
