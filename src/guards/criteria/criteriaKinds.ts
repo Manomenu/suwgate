@@ -1,6 +1,4 @@
-import type { Guard } from "../../gate/contract.ts";
-
-const CRITERIA_FILE = "criteria.json";
+import { CRITERIA_FILE, type Guard } from "../../gate/contract.ts";
 
 const DOCUMENTS = ["README.md", "docs/development.md"];
 

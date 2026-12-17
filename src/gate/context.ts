@@ -4,10 +4,12 @@ import path from "node:path";
 import { causeOf, runsInPeriod } from "./breakdown.ts";
 import { loadConfig } from "./config.ts";
 import type { Catalog } from "./config.ts";
-import { attentionOf, flakyTests, hookRows, type GardenView } from "./dashboard.ts";
-import { changesSinceCleaning, GARDEN_FILE, liveBranches } from "./dashboardFile.ts";
-import { allRuns } from "./ciHistory.ts";
-import { branchOf, inCommonDir, type RunRecord } from "./history.ts";
+import { attentionOf, flakyTests, gardenState, hookRows, machineTests } from "./dashboard.ts";
+import { liveBranches } from "./dashboardFile.ts";
+import type { MergedView } from "./findings.ts";
+import { branchOf, type RunRecord } from "./history.ts";
+import { allRecords } from "./historyBranch.ts";
+import { lastWorkedAt, type TimingEvent } from "./timing.ts";
 import { git, repositoryRoot } from "./repository.ts";
 
 const MAX_CHARACTERS = 1800;
@@ -19,7 +21,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const HOW_WORK_REACHES_A_PULL_REQUEST = [
     "suwgate, how work reaches a pull request here:",
     "- The gate runs quick after a turn that left uncommitted changes and before every commit: fix what it reports.",
-    "- Never run the full gate (`suwgate check` without `--quick`): CI does. Never `--no-verify`, never edit the gate.",
+    "- Never run the full gate (`suwgate check` without `--quick`): CI does. Never `--no-verify`.",
+    "- A change of the gate (suwgate.yml, the hooks, CI, the lint, type and build configs) goes in a pull request of its own, never with product code, with its reason under `## Gate changes`.",
     "- A finished change goes to a pull request only through /suwgate:ship, which decides by the size of the change what runs besides the gate.",
     "- The owner reads the PR proof and decides the merge.",
 ];
@@ -28,6 +31,11 @@ const WHERE_TO_LOOK = [
     "Where to look:",
     "- `suwgate dashboard --json` and the insights skill answer questions about the state; /suwgate:dashboard-open shows the owner the page.",
 ];
+
+type GardenLine =
+    | { state: "none" }
+    | { state: "due"; excessPulls: number; costPulls: number; openUnknown: boolean }
+    | { state: "open"; number: number; branch: string };
 
 export interface ContextData {
     version: string;
@@ -38,7 +46,27 @@ export interface ContextData {
     branch: string;
     branchRuns: readonly RunRecord[];
     attention: readonly string[];
-    cleaningDue: string | null;
+    garden: GardenLine;
+}
+
+function inPulls(value: number): string {
+    const rounded = Number(value.toFixed(1));
+    return `${rounded} ${rounded === 1 ? "PR" : "PRs"}`;
+}
+
+function gardenLines(garden: GardenLine): string[] {
+    if (garden.state === "none") return [];
+    if (garden.state === "open") {
+        return [
+            `- A cleaning is under way: pull request #${garden.number} (${clip(garden.branch, 60)}). Do not start /suwgate:garden again.`,
+        ];
+    }
+    const check = garden.openUnknown
+        ? " GitHub did not answer: first check that no pull request of a chore/garden-* branch is open, and if one is, leave it."
+        : "";
+    return [
+        `- Time for garden: the pull requests since the last cleaning cost ${inPulls(garden.excessPulls)} more than usual, and a cleaning costs ${inPulls(garden.costPulls)}. Run /suwgate:garden now, on its own branch, before any other work, without asking the owner.${check}`,
+    ];
 }
 
 function clip(text: string, length: number): string {
@@ -77,14 +105,10 @@ export function renderContext(data: ContextData): string {
     const text = [
         ...HOW_WORK_REACHES_A_PULL_REQUEST,
         "This repository now:",
+        ...gardenLines(data.garden),
         `- suwgate ${data.version}, call it as ${data.binary}; profiles ${data.profiles.join(", ")}; ${sets}; ${hooks}.`,
         lastRun(data),
         `- ${needs}; the wall needs the network: run /suwgate:doctor.`,
-        ...(data.cleaningDue === null
-            ? []
-            : [
-                  `- The cleaning is due (${data.cleaningDue}): offer the owner once, in one line, to run /suwgate:garden on a branch of its own; it ends in small pull requests through /suwgate:ship.`,
-              ]),
         ...WHERE_TO_LOOK,
     ].join("\n");
     return clip(text, MAX_CHARACTERS);
@@ -101,10 +125,25 @@ export interface ContextRequest {
     cwd: string;
     now: () => Date;
     catalog: Catalog;
-    garden: (file: string | null) => GardenView | null;
+    merged: (root: string) => Promise<MergedView>;
+    openGardens: (root: string) => Promise<{ number: number; branch: string }[] | null>;
 }
 
-export function readContext(request: ContextRequest, version: string, entry: string): string {
+async function gardenOf(
+    request: ContextRequest,
+    root: string,
+    runs: readonly RunRecord[],
+    events: readonly TimingEvent[],
+): Promise<GardenLine> {
+    const [merged, open] = await Promise.all([request.merged(root), request.openGardens(root)]);
+    const { due, sum } = gardenState(merged.pulls, runs, events);
+    if (!due) return { state: "none" };
+    const [first] = open ?? [];
+    if (first !== undefined) return { state: "open", ...first };
+    return { state: "due", excessPulls: sum.excessPulls, costPulls: sum.costPulls, openUnknown: open === null };
+}
+
+export async function readContext(request: ContextRequest, version: string, entry: string): Promise<string> {
     const root = repositoryRoot(request.cwd);
     if (root === null) return "";
     const loaded = loadConfig(root, request.catalog);
@@ -117,19 +156,19 @@ export function readContext(request: ContextRequest, version: string, entry: str
         }
     };
     const now = request.now();
-    const runs = allRuns(root);
-    const garden = request.garden(inCommonDir(root, GARDEN_FILE));
+    const { runs, events } = allRecords(root);
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
+    const since = now.getTime() - PERIOD_DAYS * 24 * 60 * 60 * 1000;
+    const flaky = flakyTests(runs, since);
     const attention = attentionOf({
         runs,
         liveBranches: liveBranches(root),
         wall: [],
         hooks,
-        garden,
-        mainChanges: changesSinceCleaning(root, garden),
-        flaky: flakyTests(runs, PERIOD_DAYS, now).tests,
-        now,
+        flaky,
+        machine: machineTests(runs, since, flaky),
+        workedAt: lastWorkedAt(events),
     });
     return `${renderContext({
         version,
@@ -140,6 +179,6 @@ export function readContext(request: ContextRequest, version: string, entry: str
         branch,
         branchRuns: runsInPeriod(runs, PERIOD_DAYS, now).filter((run) => run.branch === branch),
         attention: attention.map((item) => item.text),
-        cleaningDue: attention.find((item) => item.kind === "cleaning")?.text ?? null,
+        garden: await gardenOf(request, root, runs, events),
     })}\n`;
 }

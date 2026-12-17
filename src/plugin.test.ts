@@ -123,25 +123,27 @@ describe("the suwgate plugin", () => {
         expect(steps[steps.findIndex((step) => step.startsWith("actions/checkout")) + 1]).toContain("Start the record of this run empty");
     });
 
-    it("has a ship skill that writes the guards of every review, fixed or not, in a fixed section of the pull request description", () => {
+    it("AC-dashboard-60: has a ship skill that writes the findings of every review, fixed or left with its reason, in a fixed section of the pull request description", () => {
         const step =
             skill("ship").split("6. **Push and open the pull request**")[1]?.split("7. **Wait for CI**")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain("pull request description");
-        expect(step).toContain("`## Guard candidates`");
+        expect(step).toContain("`## Review findings`");
         expect(step).toContain("fixed or not");
-        expect(step).toContain("`- <guard> · <finding> (<file:line>)`");
+        expect(step).toContain("`- <kind> · <severity> · <guard> · <finding> (<file:line>) · fixed`");
+        expect(step).toContain("`- <kind> · <severity> · <guard> · <finding> (<file:line>) · left: <why>`");
+        expect(skill("ship")).toContain("`suwgate review-kinds`");
         expect(step).toContain("`none`");
     });
 
-    it("has a garden skill that reads the guard candidates from that section of the merged pull requests, never from a page", () => {
+    it("has a garden skill that reads the review findings from that section of the merged pull requests, never from a page", () => {
         const heading =
             /`(## [^`]+)`/.exec(skill("ship").split("6. **Push and open the pull request**")[1] ?? "")?.[1] ?? "no heading in ship";
-        const step = skill("garden").split("3. **Guard candidates")[1]?.split("4. **Mistakes")[0]?.replace(/\s+/g, " ") ?? "";
+        const step = skill("garden").split("3. **Findings of the reviews")[1]?.split("4. **Mistakes")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain(`\`${heading}\``);
         expect(step).toContain("gh pr list --state merged");
-        expect(step).toContain("`garden.at`");
+        expect(step).toContain("`garden.since`");
         expect(step).not.toMatch(/PR proof|docs\/visual|page/);
     });
 
@@ -215,15 +217,15 @@ describe("the suwgate plugin", () => {
         ]);
         expect([bashEntry?.matcher, bashEntry?.hooks[0]?.args.slice(1)]).toEqual(["Bash", ["hook", "guard-pr"]]);
         expect([stopHook?.args.slice(1), stopHook?.timeout, stopHook?.async]).toEqual([["hook", "stop"], 600, undefined]);
-        const edit = { tool_name: "Edit", tool_input: { file_path: path.join(ROOT, "suwgate.yml") }, cwd: path.dirname(ROOT) };
+        const edit = { tool_name: "Edit", tool_input: { file_path: path.join(ROOT, "pnpm-lock.yaml") }, cwd: path.dirname(ROOT) };
         const above = launch(editEntry?.hooks[0] ?? { command: "", args: [] }, edit, path.dirname(ROOT));
         expect(above.status).toBe(2);
-        expect(above.stderr).toContain("suwgate.yml is part of the gate");
+        expect(above.stderr).toContain("pnpm-lock.yaml is a generated lockfile");
         const wired = launch(editEntry?.hooks[0] ?? { command: "", args: [] }, edit, ROOT);
         expect([wired.status, wired.stderr]).toEqual([0, ""]);
         const outside = launch(
             editEntry?.hooks[0] ?? { command: "", args: [] },
-            { tool_input: { file_path: path.join(tmpdir(), "suwgate.yml") }, cwd: ROOT },
+            { tool_input: { file_path: path.join(tmpdir(), "pnpm-lock.yaml") }, cwd: ROOT },
             tmpdir(),
         );
         expect([outside.status, outside.stderr]).toEqual([0, ""]);

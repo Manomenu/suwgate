@@ -16,7 +16,7 @@ export function runsInPeriod(history: readonly RunRecord[], days: number, now: D
     return history.filter((run) => Date.parse(run.at) >= since);
 }
 
-function stoppersOf(run: RunRecord): { kind: Stopper["kind"]; id: string }[] {
+export function stoppersOf(run: RunRecord): { kind: Stopper["kind"]; id: string }[] {
     if (run.verdict !== "red") return [];
     const guards = Object.entries(run.guards)
         .filter(([, findings]) => findings > 0)

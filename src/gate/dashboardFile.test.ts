@@ -6,8 +6,48 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { MergedPull } from "./dashboard.ts";
-import { dashboardAsJson } from "./dashboardFile.ts";
+import { dashboardAsJson, freshFix, type DashboardRequest } from "./dashboardFile.ts";
+import type { Pull } from "./dashboardSpeed.ts";
 import { fakeCatalog, run } from "./dashboardTesting.ts";
+
+const collectedPull: Pull = {
+    number: 1,
+    branch: "fix/a",
+    mergedAt: "2026-11-26T10:00:00.000Z",
+    at: "2026-11-26T10:00:00.000Z",
+    kind: "bug fix",
+    lines: 1,
+    size: null,
+    commit: null,
+    environment: "laptop",
+    workMs: null,
+    kinds: null,
+    rounds: {},
+    reasoned: true,
+    redSteps: {},
+    stops: [],
+};
+
+function request(root: string, now: number, merged: readonly MergedPull[]): DashboardRequest {
+    return {
+        cwd: root,
+        days: 90,
+        out: undefined,
+        now: () => new Date(now),
+        catalog: fakeCatalog,
+        wall: () => Promise.resolve([]),
+        ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
+        merged: () =>
+            Promise.resolve({
+                state: "read",
+                reason: "",
+                pulls: merged.map((pull) => ({ ...pull, reviewed: false, findings: [], files: [], gateSection: false, gateReason: null })),
+            }),
+        exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
+        gateChanges: () => [],
+        fetchHistory: () => undefined,
+    };
+}
 
 const CLI = path.resolve(import.meta.dirname, "../cli.ts");
 let parent = "";
@@ -46,7 +86,7 @@ afterAll(() => {
 });
 
 describe("suwgate dashboard", () => {
-    it("AC-dashboard-1: writes one HTML file in the git common directory, prints its path and shows the panel and six questions", () => {
+    it("AC-dashboard-1: writes one HTML file in the git common directory, prints its path and shows the panel and every question", () => {
         const root = repository("one");
         seedHistory(root);
 
@@ -55,7 +95,7 @@ describe("suwgate dashboard", () => {
         expect(result.exitCode).toBe(0);
         expect(result.out).toBe(path.join(root, ".git", "suwgate-dashboard.html"));
         const html = readFileSync(result.out, "utf8");
-        for (const id of ["attention", "pull-time", "work", "rounds", "asked", "parallel", "flaky"])
+        for (const id of ["attention", "cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions"])
             expect(html).toContain(`<section id="${id}"`);
         expect(html).toContain("last 90 days");
     });
@@ -92,14 +132,22 @@ describe("suwgate dashboard", () => {
     it("AC-dashboard-25: makes the page when GitHub cannot be asked and says why, and asks GitHub nothing with --no-ci", () => {
         const root = repository("no-github");
         seedHistory(root);
+        const origin = path.join(parent, "no-github-origin.git");
+        execFileSync("git", ["clone", "-q", "--bare", root, origin]);
+        execFileSync("git", ["branch", "suwgate-history", "master"], { cwd: origin });
+        execFileSync("git", ["remote", "add", "origin", origin], { cwd: root });
 
-        const asked = readFileSync(suwgate(root, "dashboard").out, "utf8");
         const notAsked = readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8");
+        const fetchedOffline = execFileSync("git", ["for-each-ref", "refs/suwgate/"], { cwd: root, encoding: "utf8" });
+        const asked = readFileSync(suwgate(root, "dashboard").out, "utf8");
 
-        expect(asked).toContain("this machine · CI not read: ");
-        expect(asked).toContain("pull requests not read: ");
-        expect(notAsked).toContain("CI not asked · pull requests not asked");
+        expect(asked).toContain("CI runs were not read: ");
+        expect(asked).toContain("pull requests were not read: ");
+        expect(notAsked).toContain("CI not asked (--no-ci)");
+        expect(notAsked).toContain("pull requests not asked (--no-ci)");
+        expect(notAsked).not.toContain("were not read");
         expect(existsSync(path.join(root, ".git", "suwgate-ci-runs.jsonl"))).toBe(false);
+        expect(fetchedOffline).toBe("");
     });
 
     it("AC-dashboard-11: changes the period of every number with --days and writes where --out says", () => {
@@ -109,7 +157,7 @@ describe("suwgate dashboard", () => {
         const result = suwgate(root, "dashboard", "--days", "7", "--out", target, "--no-ci");
 
         expect(result.out).toBe(target);
-        expect(readFileSync(target, "utf8")).toContain("last 7 days · this machine");
+        expect(readFileSync(target, "utf8")).toContain("last 7 days");
         expect(suwgate(root, "dashboard", "--days", "0").exitCode).toBe(2);
         expect(suwgate(root, "dashboard", "--days", "91").err).toContain("from 1 to 90");
     });
@@ -154,42 +202,51 @@ describe("suwgate dashboard", () => {
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
     });
 
-    it("AC-dashboard-9: counts the pull requests merged into master since the cleaning that suwgate garden-ran recorded, and refuses a bad kind", () => {
-        const root = repository("nine");
-        const commit = (message: string) =>
-            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message], {
-                cwd: root,
-            });
-        for (let index = 0; index < 49; index += 1) commit(`change ${index}`);
-        const due = readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8");
+    it("AC-garden-trigger-6: counts in --json from the newest pull request of a chore/garden-* branch merged on GitHub, not from a local trace", async () => {
+        const root = repository("garden-from-master");
+        const now = Date.now();
+        const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString();
+        const merged: MergedPull[] = [
+            { number: 1, branch: "chore/garden-2026-12-01", createdAt: at(50), mergedAt: at(48) },
+            { number: 2, branch: "chore/garden-2026-12-01-2", createdAt: at(30), mergedAt: at(24) },
+            { number: 3, branch: "feature/x", createdAt: at(20), mergedAt: at(10) },
+        ];
 
-        expect(suwgate(root, "garden-ran", "docs=3", "guards=2").exitCode).toBe(0);
-        expect(suwgate(root, "garden-ran", "Docs=3").exitCode).toBe(2);
+        const result = await dashboardAsJson(request(root, now, merged));
 
-        expect(due).toContain("50 pull requests merged into master and the cleaning has never run here");
-        expect(readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8")).not.toContain("merged into master");
+        const json = JSON.parse(result.text) as { garden: { since: string }; gardens: { at: string; pulls: number[] }[] };
+        expect(json.garden.since).toBe(at(24));
+        expect(json.gardens).toEqual([{ from: at(48), at: at(24), pulls: [1, 2] }]);
+        expect(suwgate(root, "garden-ran", "docs=1").exitCode).toBe(2);
     });
 
-    it("AC-dashboard-42: shows in --json what the timing hook recorded a permission prompt asked for, and the kinds of work", () => {
+    it("AC-dashboard-42: counts in --json the stop the timing hook recorded on the branch of a merged pull request, with its fix", async () => {
         const root = repository("timing");
+        execFileSync("git", ["checkout", "-q", "-b", "feature/t"], { cwd: root });
         const hook = (fields: Record<string, unknown>) =>
             spawnSync(process.execPath, [CLI, "hook", "timing"], {
                 cwd: root,
-                input: JSON.stringify({ session_id: "s", hook_event_name: "PostToolUse", tool_name: "Bash", ...fields }),
+                input: JSON.stringify({ session_id: "s", hook_event_name: "PostToolUse", tool_name: "Bash", cwd: root, ...fields }),
                 env: { ...process.env, CLAUDE_PROJECT_DIR: root },
             }).status;
+        const now = Date.now();
+        writeFileSync(
+            path.join(root, ".git", "suwgate-runs.jsonl"),
+            `${JSON.stringify(run({ at: new Date(now - 3_600_000).toISOString(), seconds: 0, branch: "feature/t" }))}\n`,
+        );
 
-        expect(hook({ hook_event_name: "PermissionRequest", tool_input: { command: "gh pr merge 1 --merge" } })).toBe(0);
-        expect(hook({ tool_input: { command: "gh pr merge 1 --merge" }, duration_ms: 1 })).toBe(0);
+        expect(hook({ hook_event_name: "PermissionRequest", tool_input: { command: "cd x && gh pr merge 1 --merge" } })).toBe(0);
         expect(hook({ tool_input: { command: "git commit -m x" }, duration_ms: 1 })).toBe(0);
-        const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as {
-            asked: { asked: string; times: number }[];
-            work: { kinds: { kind: string }[]; permission: { times: number } };
+        const merged: MergedPull = {
+            number: 1,
+            branch: "feature/t",
+            createdAt: new Date(now).toISOString(),
+            mergedAt: new Date(now + 60_000).toISOString(),
         };
+        const result = await dashboardAsJson(request(root, now, [merged]));
 
-        expect(json.asked.map((row) => [row.asked, row.times])).toEqual([["gh pr merge", 1]]);
-        expect(json.work.kinds.map((row) => row.kind).sort()).toEqual(["commit and push", "own work", "pull request and proof"]);
-        expect(json.work.permission.times).toBe(1);
+        const json = JSON.parse(result.text) as { asked: { rows: { asked: string; fix: string; stops: { samples: number } }[] } };
+        expect(json.asked.rows.map((row) => [row.asked, row.fix, row.stops.samples])).toEqual([["cd x + gh pr merge", "split", 1]]);
     });
 
     it("AC-dashboard-37: starts a reused branch after its merge from before the period, so its old runs stay out", async () => {
@@ -198,33 +255,169 @@ describe("suwgate dashboard", () => {
         const now = Date.now();
         const at = (ms: number) => new Date(now - ms).toISOString();
         const runs = [
-            run({ at: at(101 * day), seconds: 0, branch: "feature/r" }),
-            run({ at: at(2 * day + 2 * 3_600_000), seconds: 0, branch: "feature/r" }),
+            run({
+                at: at(101 * day),
+                seconds: 0,
+                mode: "ship",
+                branch: "feature/r",
+                kind: "feature",
+                reason: "first",
+                steps: [{ id: "lint", verdict: "pass", seconds: 1 }],
+            }),
+            run({
+                at: at(2 * day + 2 * 3_600_000),
+                seconds: 0,
+                mode: "ship",
+                branch: "feature/r",
+                kind: "bug fix",
+                reason: "first",
+                steps: [{ id: "lint", verdict: "pass", seconds: 1 }],
+            }),
         ];
         writeFileSync(path.join(root, ".git", "suwgate-runs.jsonl"), runs.map((record) => `${JSON.stringify(record)}\n`).join(""));
         const merged: MergedPull[] = [
             { number: 1, branch: "feature/r", createdAt: at(101 * day), mergedAt: at(100 * day) },
             { number: 2, branch: "feature/r", createdAt: at(2 * day + 3_600_000), mergedAt: at(2 * day) },
         ];
-        const result = await dashboardAsJson({
-            cwd: root,
-            days: 7,
-            out: undefined,
-            now: () => new Date(now),
-            catalog: fakeCatalog,
-            wall: () => Promise.resolve([]),
-            ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
-            pulls: (_root, since) =>
-                Promise.resolve({
-                    state: "read",
-                    reason: "",
-                    pulls: merged.filter((pull) => Date.parse(pull.mergedAt) >= since.getTime()),
-                }),
-            garden: () => null,
-        });
 
-        const json = JSON.parse(result.text) as { pullTimes: { pulls: { number: number; totalSeconds: number }[] } };
-        expect(json.pullTimes.pulls.map((pull) => [pull.number, pull.totalSeconds])).toEqual([[2, 2 * 3600]]);
+        const result = await dashboardAsJson({ ...request(root, now, merged), days: 7 });
+
+        const json = JSON.parse(result.text) as { cost: { pulls: { number: number; kind: string }[] } };
+        expect(json.cost.pulls.map((pull) => [pull.number, pull.kind])).toEqual([
+            [1, "feature"],
+            [2, "bug fix"],
+        ]);
+    });
+
+    it("AC-dashboard-49: lists in --json the files of a part by commits on master since the last garden times reach, and AC-dashboard-58 the pairs changed together that do not depend on each other", () => {
+        const root = repository("structure");
+        const commit = (files: Record<string, string>) => {
+            for (const [file, content] of Object.entries(files)) {
+                mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+                writeFileSync(path.join(root, file), content);
+            }
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], { cwd: root });
+        };
+        commit({
+            "src/core.ts": "export const a = 1;\n",
+            "src/user.ts": 'import { a } from "./core.ts";\nexport const b = a;\n',
+            "src/lone.ts": "export const c = 1;\n",
+        });
+        commit({ "src/core.ts": "export const a = 2;\n", "src/lone.ts": "export const c = 2;\n" });
+        commit({ "src/core.ts": "export const a = 3;\n", "src/lone.ts": "export const c = 3;\n" });
+        for (let count = 0; count < 10; count++) commit({ "src/busy.ts": `export const d = ${count};\n` });
+
+        const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as {
+            structure: {
+                profile: string;
+                pairs: { files: string[]; commits: number }[];
+                worst: { file: string; changes: number; reach: number; coupledWith: string[] }[];
+            }[];
+        };
+
+        const [part] = json.structure;
+        expect(part?.pairs).toEqual([{ files: ["src/core.ts", "src/lone.ts"], commits: 3 }]);
+        expect(part?.worst.map((file) => [file.file, file.changes, file.reach, file.coupledWith])).toEqual([
+            ["src/busy.ts", 10, 1, []],
+            ["src/core.ts", 3, 2, ["src/lone.ts"]],
+            ["src/lone.ts", 3, 1, ["src/core.ts"]],
+            ["src/user.ts", 1, 1, []],
+        ]);
+    });
+
+    it("AC-dashboard-48: measures the days before the first full gate on master from master's history, once per commit", async () => {
+        const root = repository("past");
+        const now = Date.parse("2026-12-10T12:00:00.000Z");
+        const commit = (files: Record<string, string>, date: string) => {
+            for (const [file, content] of Object.entries(files)) {
+                mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+                writeFileSync(path.join(root, file), content);
+            }
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], {
+                cwd: root,
+                env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+            });
+        };
+        commit({ "src/core.ts": "export const a = 1;\n", "src/user.ts": 'import { a } from "./core.ts";\n' }, "2026-12-06T10:00:00Z");
+        commit({ "src/lone.ts": "export const c = 1;\n" }, "2026-12-08T10:00:00Z");
+        writeFileSync(
+            path.join(root, ".git", "suwgate-runs.jsonl"),
+            `${JSON.stringify(
+                run({
+                    at: "2026-12-09T10:00:00.000Z",
+                    mode: "full",
+                    branch: "master",
+                    structure: [{ profile: "library", files: 3, reach: 0.3, tangle: [], worst: [] }],
+                }),
+            )}\n`,
+        );
+        const reachPoints = async () => {
+            const json = JSON.parse((await dashboardAsJson({ ...request(root, now, []), days: 7 })).text) as {
+                structure: { reach: { trend: { points: { at: string; value: number }[] } } }[];
+            };
+            return json.structure[0]?.reach.trend.points.map((point) => [point.at.slice(0, 10), Number(point.value.toFixed(2))]);
+        };
+
+        const first = await reachPoints();
+
+        expect(first).toEqual([
+            ["2026-12-06", 75],
+            ["2026-12-07", 75],
+            ["2026-12-08", 44.44],
+            ["2026-12-09", 30],
+        ]);
+        expect(existsSync(path.join(root, ".git", "suwgate-structure-history.json"))).toBe(true);
+        expect(await reachPoints()).toEqual(first);
+    });
+
+    it("AC-dashboard-55: counts a bug fix as fresh when it changes lines written since the garden before it", () => {
+        const root = repository("fresh");
+        const write = (content: string, message: string, date: string) => {
+            writeFileSync(path.join(root, "src.ts"), content);
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message], {
+                cwd: root,
+                env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+            });
+            return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+        };
+        mkdirSync(path.join(root, "src"), { recursive: true });
+        write("export const old = 1;\nexport const fresh = 1;\n", "old", "2026-11-01T10:00:00Z");
+        write("export const old = 1;\nexport const fresh = 2;\n", "fresh", "2026-11-20T10:00:00Z");
+        execFileSync("git", ["checkout", "-q", "-b", "fix/a"], { cwd: root });
+        const fixFresh = write("export const old = 1;\nexport const fresh = 3;\n", "fix fresh", "2026-11-25T10:00:00Z");
+        execFileSync("git", ["checkout", "-q", "master"], { cwd: root });
+        execFileSync("git", ["checkout", "-q", "-b", "fix/b"], { cwd: root });
+        const fixOld = write("export const old = 2;\nexport const fresh = 2;\n", "fix old", "2026-11-25T10:00:00Z");
+        const layout = { profiles: ["library" as const], directories: {} };
+        const pull = (commit: string) => ({ ...collectedPull, commit });
+
+        expect(freshFix(root, layout, pull(fixFresh), "2026-11-10T00:00:00.000Z")).toBe(true);
+        expect(freshFix(root, layout, pull(fixOld), "2026-11-10T00:00:00.000Z")).toBe(false);
+    });
+
+    it("AC-dashboard-55: follows a line by its content, so a line moved since the garden keeps the day it was written", () => {
+        const root = repository("moved");
+        const write = (lines: string[], message: string, date: string) => {
+            writeFileSync(path.join(root, "src.ts"), `${lines.join("\n")}\n`);
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message], {
+                cwd: root,
+                env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+            });
+            return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+        };
+        const moving = "export const theLineThatMovesDownBelow = 1;";
+        const rest = ["export const firstOtherLine = 1;", "export const secondOtherLine = 2;", "export const thirdOtherLine = 3;"];
+        write([moving, ...rest], "old", "2026-11-01T10:00:00Z");
+        write([...rest, moving], "move", "2026-11-20T10:00:00Z");
+        execFileSync("git", ["checkout", "-q", "-b", "fix/moved"], { cwd: root });
+        const fix = write([...rest, moving.replace("= 1", "= 2")], "fix the moved line", "2026-11-25T10:00:00Z");
+        const layout = { profiles: ["library" as const], directories: {} };
+
+        expect(freshFix(root, layout, { ...collectedPull, commit: fix }, "2026-11-10T00:00:00.000Z")).toBe(false);
     });
 
     it("AC-dashboard-21: dashboard --json prints the data as one object, writes no file and keeps the history as it was", () => {
@@ -236,7 +429,7 @@ describe("suwgate dashboard", () => {
 
         expect(result.exitCode).toBe(0);
         const json = JSON.parse(result.out) as { schemaVersion: number; days: number };
-        expect([json.schemaVersion, json.days]).toEqual([2, 7]);
+        expect([json.schemaVersion, json.days]).toEqual([4, 7]);
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
         expect(readFileSync(history, "utf8")).toBe(before);
         expect(suwgate(root, "dashboard", "--json", "--out", path.join(parent, "x.html")).exitCode).toBe(2);

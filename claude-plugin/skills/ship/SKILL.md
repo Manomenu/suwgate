@@ -82,11 +82,18 @@ needs neither goes through without suwagent.
 
     | The diff                                                         | Kind                                           | PR proof                                                |
     | :--------------------------------------------------------------- | :--------------------------------------------- | :------------------------------------------------------ |
+    | only gate files changed (the list of the `gate-changes` guard)   | gate change                                    | none: the reasons under `## Gate changes`               |
     | a spec in `docs/visual/spec/` added                              | new feature                                    | after only                                              |
     | a spec edited                                                    | behaviour                                      | one scenario, before and after                          |
     | snapshots of the `visual` step changed, specs not                | UI                                             | screenshots and video, before/after                     |
     | a test added or changed that is red on the merge-base, specs not | bug fix                                        | one scenario, before and after, where before is the bug |
     | none of these                                                    | refactor, optimisation, performance, stability | none: "behaviour unchanged"                             |
+
+    A gate change is a branch that changes the gate's files (`suwgate.yml`, the CI workflows, the hooks, the lint, type and
+    build configs, and the `files` of `settings.gate-changes`) and no product code; `suwgate ship` refuses a branch with both,
+    so move the gate change to a branch of its own instead. Its pull request description has the section `## Gate changes`
+    with one line per changed gate file, `- <file>: <the reason of the change>`; garden and the dashboard read it with `gh`. It
+    gets no PR proof and merges on a green CI, like a refactor.
 
     Red on the merge-base is proven by running only that test against the code before the change, never the
     full gate. The order of the commits proves nothing: the pre-commit hook refuses a red quick gate, so a failing
@@ -111,9 +118,10 @@ needs neither goes through without suwagent.
    (the Markdown file named `engineering` in the plugin's `hooks` folder, subfolder `context`, under the `installPath`
    that `claude plugin list --json` gives for `suwagent@...`). Edit only what the diff touches, remove what the change
    made unused, add nothing new. Commit the result as its own commit when you changed something.
-4. **Review**, when the size says so, before anything is pushed: run `/suwagent:agent-review` on the branch. It starts
-   suwagent's own read-only reviewer in a clean context and returns its findings as a short list, each with a severity,
-   file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding: fix it and
+4. **Review**, when the size says so, before anything is pushed: run `/suwagent:agent-review` on the branch, and pass it
+   the output of `suwgate review-kinds` as the list of kinds of mistake. It starts
+   suwagent's own read-only reviewer in a clean context and returns its findings as a short list, each with a kind
+   (one of that list), a severity, file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding: fix it and
    commit. Keep every finding left unfixed, with its guard, for steps 6 and 8 and the hand-back. Reviewing before the
    push lets its fixes ride the first CI run instead of a second one.
 5. **`suwgate ship`.** A package released with changesets carries its new version: when
@@ -123,18 +131,20 @@ needs neither goes through without suwagent.
    push. `suwgate check` is for CI, not for you (the rules for an agent in the `suwgate` skill).
 6. **Push and open the pull request** with the repository's tools (`gh pr create` or what
    `AGENTS.md` names). Every new commit needs `suwgate ship` again before the next push.
-   When step 4 ran, write the guards of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
-   under the heading `## Guard candidates`, for every finding fixed or not: one line `- <guard> · <finding> (<file:line>)`
-   per finding whose guard is not none, or the single line `none` when the review named no guard. `/suwgate:garden`
-   reads this section of the merged pull requests with `gh`, so it stays in the description, in this format, and
-   nowhere else. A change that had no review gets no section.
+   When step 4 ran, write the findings of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
+   under the heading `## Review findings`, for every finding fixed or not: one line
+   `- <kind> · <severity> · <guard> · <finding> (<file:line>) · fixed` per finding this pull request fixed, and
+   `- <kind> · <severity> · <guard> · <finding> (<file:line>) · left: <why>` per finding it left without a change of
+   code, with the reason in a few words; or the single line `none` when the review found nothing. A finding left
+   counts as review noise, not as a mistake caught. `/suwgate:garden` and the dashboard read this section of the merged pull requests with `gh`, so it
+   stays in the description, in this format, and nowhere else. A change that had no review gets no section.
 7. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
    The same failure twice after a real fix: stop and report with the log lines.
 8. **PR proof.** Run `/suwagent:pr-proof` with the pull request number and the kind from step 2. It records
    with the project's own recorder (the one its `AGENTS.md` names), never with CI's test recordings. For a bug fix,
    put the failing lines step 2 kept in the request as the "before". Name the review findings left unfixed (step 4)
-   in the request too, as what remains. A refactor gets no page: add "Behaviour unchanged: <kind>, CI green" and the
+   in the request too, as what remains. A refactor and a gate change get no page: add "Behaviour unchanged: <kind>, CI green" and the
    findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
    change, what simplify removed (when it ran), the review findings left unfixed (finding · guard, or "none"), and anything that

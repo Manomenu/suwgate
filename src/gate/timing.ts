@@ -1,4 +1,6 @@
-import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import path from "node:path";
 
 import { appendCapped } from "./history.ts";
 import { median } from "./stats.ts";
@@ -9,18 +11,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TAIL_BYTES = 64 * 1024;
 const MAIN = "main";
 
+export const PROOF_RECORD = "proof: record";
+
 const STEPS: readonly (readonly [RegExp, string])[] = [
     [/(?:suwgate|cli\.ts)\s+ship\b/, "gate: suwgate ship"],
     [/(?:suwgate|cli\.ts)\s+step\b/, "gate: suwgate step"],
     [/\bgh\s+pr\s+checks\b[^|;&]*--watch|\bgh\s+run\s+watch\b/, "ci: wait"],
     [/\bgh\s+pr\s+create\b/, "pull request: open"],
     [/\bgh\s+pr\s+merge\b/, "merge"],
-    [/\bjust\s+(?:record|screenshot)\b/, "proof: record"],
+    [/\bjust\s+(?:record|screenshot)\b/, PROOF_RECORD],
     [/\bgit\s+commit\b/, "git: commit"],
     [/\bgit\s+push\b/, "git: push"],
 ];
 
 export interface TimingEvent {
+    id?: string;
     at: string;
     event: string;
     session: string;
@@ -30,6 +35,8 @@ export interface TimingEvent {
     skill?: string;
     tool?: string;
     command?: string;
+    branch?: string;
+    ruleOffered?: boolean;
     durationMs?: number;
     background?: true;
 }
@@ -87,6 +94,22 @@ function tail(file: string): string {
     }
 }
 
+function checkoutBranch(cwd: string | undefined): string | undefined {
+    try {
+        for (let dir = cwd; dir !== undefined; dir = path.dirname(dir) === dir ? undefined : path.dirname(dir)) {
+            const dot = path.join(dir, ".git");
+            if (!existsSync(dot)) continue;
+            const gitdir = statSync(dot).isDirectory()
+                ? dot
+                : path.resolve(dir, /^gitdir: (.+)$/m.exec(readFileSync(dot, "utf8"))?.[1]?.trim() ?? "");
+            return /^ref: refs\/heads\/(.+)$/m.exec(readFileSync(path.join(gitdir, "HEAD"), "utf8"))?.[1]?.trim();
+        }
+    } catch {
+        return undefined;
+    }
+    return undefined;
+}
+
 function permissionPending(file: string, session: string, agent: string | undefined): boolean {
     const mine = parseTiming(tail(file)).filter((event) => event.session === session && event.agent === agent);
     return mine.at(-1)?.event === "PermissionRequest";
@@ -103,13 +126,25 @@ export function timingEvent(input: string, now: Date, file: string): TimingEvent
     const session = text(hook["session_id"]);
     if (event === undefined || session === undefined) return null;
     const agent = text(hook["agent_id"]);
-    const base: TimingEvent = { at: now.toISOString(), event, session, ...(agent === undefined ? {} : { agent }) };
+    const branch = checkoutBranch(text(hook["cwd"]));
+    const base: TimingEvent = {
+        at: now.toISOString(),
+        event,
+        session,
+        ...(agent === undefined ? {} : { agent }),
+        ...(branch === undefined ? {} : { branch }),
+    };
     if (event === "SubagentStart" || event === "SubagentStop") return { ...base, agentType: text(hook["agent_type"]) ?? "agent" };
     if (event === "Stop" || event === "UserPromptSubmit") return base;
     const tool = text(hook["tool_name"]) ?? "tool";
     const input_ = (hook["tool_input"] ?? {}) as Record<string, unknown>;
     if (event === "PermissionRequest")
-        return { ...base, tool, ...(tool === "Bash" ? { command: askedOf(tool, text(input_["command"])) } : {}) };
+        return {
+            ...base,
+            tool,
+            ...(tool === "Bash" ? { command: askedOf(tool, text(input_["command"])) } : {}),
+            ruleOffered: Array.isArray(hook["permission_suggestions"]) && hook["permission_suggestions"].length > 0,
+        };
     if (event !== "PostToolUse" && event !== "PostToolUseFailure") return null;
     const durationMs = typeof hook["duration_ms"] === "number" ? hook["duration_ms"] : 0;
     const step = tool === "Bash" ? stepOf(text(input_["command"]) ?? "") : null;
@@ -124,7 +159,7 @@ export function recordTiming(input: string, file: string | null, now: Date): voi
     try {
         if (file === null) return;
         const event = timingEvent(input, now, file);
-        if (event !== null) appendCapped(file, JSON.stringify(event));
+        if (event !== null) appendCapped(file, JSON.stringify({ ...event, id: randomUUID() }));
     } catch {
         return;
     }
@@ -261,7 +296,7 @@ interface AskedRow {
     longestMs: number;
 }
 
-const REVIEWER = "suwagent:reviewer";
+export const REVIEWER = "suwagent:reviewer";
 
 function kindOf(name: string): WorkKind | null {
     if (name.startsWith("gate: ")) return "gate";
@@ -277,6 +312,7 @@ export interface TimingSummary {
     kinds: KindRow[];
     asked: AskedRow[];
     permission: { times: number; totalMs: number; withoutCommand: number };
+    workedAt?: Record<string, number>;
 }
 
 function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; roots: Span[]; waits: Wait[] } {
@@ -293,6 +329,14 @@ function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; roots: S
         span.active = Math.max(0, length(span) - waited);
     }
     return { spans, roots: spans.filter((span) => parentOf(span, spans) === null), waits };
+}
+
+export function lastWorkedAt(events: readonly TimingEvent[]): Record<string, number> {
+    const worked: Record<string, number> = {};
+    for (const event of events) {
+        if (event.branch !== undefined) worked[event.branch] = Math.max(worked[event.branch] ?? 0, time(event));
+    }
+    return worked;
 }
 
 export function summarizeTiming(events: readonly TimingEvent[], days: number, now: Date): TimingSummary {
@@ -335,5 +379,30 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
             }))
             .sort((a, b) => b.totalMs - a.totalMs || a.asked.localeCompare(b.asked)),
         permission,
+        workedAt: lastWorkedAt(events),
     };
+}
+
+const PAUSES: ReadonlySet<string> = new Set(["Stop", "PermissionRequest"]);
+
+function activeMs(events: readonly TimingEvent[]): number {
+    let total = 0;
+    for (const session of new Set(events.map((event) => event.session))) {
+        const own = events.filter((event) => event.session === session).toSorted((a, b) => time(a) - time(b));
+        own.forEach((event, index) => {
+            const next = own[index + 1];
+            if (next !== undefined && !PAUSES.has(event.event)) total += time(next) - time(event);
+        });
+    }
+    return total;
+}
+
+export function workOf(events: readonly TimingEvent[]): { activeMs: number; kinds: Record<WorkKind, number> } {
+    const active = activeMs(events);
+    const last = events.reduce((latest, event) => Math.max(latest, time(event)), 0);
+    const measured = summarizeTiming(events, Number.POSITIVE_INFINITY, new Date(last)).kinds.filter((row) => row.kind !== "own work");
+    const kinds: Record<WorkKind, number> = { gate: 0, ci: 0, review: 0, "pull request and proof": 0, "commit and push": 0, "own work": 0 };
+    for (const row of measured) kinds[row.kind] = row.totalMs;
+    kinds["own work"] = Math.max(0, active - measured.reduce((sum, row) => sum + row.totalMs, 0));
+    return { activeMs: active, kinds };
 }

@@ -37,6 +37,7 @@ describe("the registry of guards", () => {
             "agents-shared",
             "agents-file",
             "hooks",
+            "gate-changes",
             "required-files",
             "config-contents",
             "docs-paths",

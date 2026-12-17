@@ -88,6 +88,9 @@ export interface Catalog {
     stepsFor(profiles: readonly Profile[]): readonly Step[];
     holdoutStep?(holdout: Holdout): Step;
     failedTests?(run: string, step: string): string[];
+    rerunArguments?(run: string, step: string): string[];
+    clearReports?(run: string, step: string): void;
+    passedTests?(run: string, step: string): string[];
 }
 
 export type Loaded = { config: Config } | { problems: string[] };

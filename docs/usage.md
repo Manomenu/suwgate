@@ -159,6 +159,12 @@ adds the repository's own (`{ "kinds": [{ "kind", "paths", "how" }] }`, optional
 the reports of xUnit, Vitest and Playwright. A criterion named only by tests of a skipped step is not checked; one named only by
 tests that `excludeTraits` of `dotnet-test` keeps out of the gate fails with the fix: a gate test with a stand-in.
 
+`criterion-tests`, a guard of the quick gate and of ship: when the branch (against its merge base with `master`) changes the text of a
+criterion of a living spec and no test that names its id changed, it fails with the id, the old and the new text. Either the test checks
+the new text, or `suwgate reworded <id>` confirms that only the wording changed: it writes the SHA-256 of the criterion's current text
+into `criteria-reworded.json`, which the pull request shows, so a later change of that text needs a new confirmation. A test counts as
+changed when a changed line lies between the paragraph that names the id and the next line that names a criterion.
+
 `boundaryOnly` (opt-in, `steps.configure.criteria-ran.settings.boundaryOnly: true`, default `false`): an id may be named only by a
 test at the public boundary, never by a unit test. The kinds marked unit are `web test (vitest)` and `unit test (vitest)`; a kind of
 `criteria.json` joins them with `"unit": true`. `xunit` is not marked, since it cannot tell a unit test from a CLI, SDK or API test.
@@ -232,77 +238,92 @@ protection), with what to do. It needs the network and the owner's login, so it 
 
 ## Where shipping loses time: suwgate dashboard
 
-`suwgate dashboard [--days <n>] [--out <path>]` writes one self-contained HTML file and prints its absolute path. Its goal is to decide
-how to make shipping faster. It holds only what leads to such a decision, and a question it cannot answer from solid data says "No
-data" and names what records it, instead of showing a number that means nothing. A median or a point of fewer than 5 samples is left
-empty.
+`suwgate dashboard [--days <n>] [--out <path>]` writes one self-contained HTML file and prints its absolute path. The spec is
+`docs/visual/spec/2026-12-02-dashboard.html`. The page tells the owner what needs him now, when a cleaning pays off and which part of
+shipping or of the code to look at, and only that: a question without solid data says "No data", and its ⓘ says what records it. A
+number from fewer than 5 samples is not shown.
 
-It opens with one sentence on whether anything needs the owner, then a panel with each thing and what to do about it:
+The header is the repository's name; its ⓘ gives the period, when the page was made and the sources. Then the panel:
 
-- a check of the wall (`suwgate doctor`) that does not hold, or once that the wall was not checked; a check that holds is never shown;
-- a hook of suwgate that is not wired, with where it belongs;
-- a live branch (it exists and is not merged into `master`, nor has a merged pull request) whose newest run is red and older than 24 hours;
-- a guard or step that stopped ship or the full gate on 3 branches or more in 7 days, merged ones too;
-- the quick gate over its budget 3 times or more in 7 days, with its slowest step;
-- a flaky test; the cleaning, once 50 or more pull requests merged into master since the last one (or since the start, when it never ran); a pause in work asks for nothing.
+- **Now**: what blocks or misleads every run until fixed: a check of the wall (`suwgate doctor`) that does not hold, or once that the
+  wall was not checked; a hook of suwgate that is not wired; a live branch whose newest run is red and on which no agent worked since;
+  the tests that passed when CI reran them (flaky; two or more that failed in the same CI runs are one item, a shared cause to find)
+  and the tests that pass on one machine and fail on another on the same commit;
+  data that could not be read (CI, pull requests, review findings), with why and how far the data reaches; the pull requests merged
+  since the last cleaning with no record of agent work (unseen), which the garden sum cannot count.
+- **Keep in mind**: only "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
+  cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1).
 
-Then six questions, one column, nothing collapsed, each opening with its conclusion:
+Then a list of the two parts (at the left on a wide screen, under the panel otherwise) and eight questions, one column, nothing collapsed:
 
-1. The time of a pull request, from the first run of the gate on its branch to the merge, split into building (to the first ship),
-   shipping (to the pull request) and review with the merge, with two charts (today by hour, the period by day), a dashed line at each
-   new version of suwgate and the medians before and after the last one.
-2. Where the time goes: each kind of work the timing hook recorded and the waiting for permission, with total, share and median.
-3. Rounds: how many times a merged pull request went through `suwgate ship`, and why each round ran (`first`, `main` after merging the
-   main branch, `ci` after a red run of CI, `review` given by `suwgate ship --reason review`, `change`).
-4. Waiting for you: what agents asked permission for, with count, total and the longest wait.
-5. Runs at once: the slowest step of the gate by day, one line for 1, 2, 3 and 4 or more runs at once.
-6. Flaky tests: a test that failed in one full run of a commit and passed in another, or how many such pairs were looked at.
+- Speed: 1 the cost of a change (median agent work and rounds of ship per kind and size of change), 2 where the agent's time goes,
+  3 why ship runs again (rounds per pull request of each reason), 4 what stops the agent for your yes (stops per pull request, with a
+  fix: your yes, an allow rule or a split command), 5 runs at once (the slowest step alone and at 2, 3, 4 or more at once, and the work
+  they do together).
+- Quality: 6 the structure of the code per part (the reach of a change, the largest tangle and the hidden coupling: files changed
+  together on master with no dependency between them), 7 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
+  first pull request recorded with kinds; the findings it left without a change, with their reason, as review noise; and the fixes of
+  code written since then, each line followed by its content), 8 exceptions to the rules (workarounds, guards switched off, numbers without a reason, promises without a
+  guard).
 
-Every run of the gate records its commit, whether the tree was clean and the version of suwgate, which questions 1, 3 and 6 need.
+Every number with a history has its change since the last cleaning and a small line; a click opens its big chart, with a dashed line at
+each cleaning and each new version of suwgate. The trend is a channel fitted before the last cleaning (the median slope of every pair
+of points, holding 8 of 10 of them); a number that leaves it upward gets a red dot and a ⚠ line under its question. Each section has
+one ⓘ with what it answers, how it counts and what to do when it grows.
 
 - The file is `suwgate-dashboard.html` in the git common directory, next to `suwgate-runs.jsonl`, so the working tree stays clean;
   `--out <path>` writes it elsewhere. `--days` (90 by default and at most) sets the period of every number. There is no live mode:
-  `--serve` and `--port` exit 2; run the command again for a fresh page.
-- It is read-only: the page has no script, no form and no button, asks for nothing outside itself and opens without a server or a
-  network. Generating it is not a gate run: nothing is checked and no line is added to the history of this machine. Only `gh` is
-  called: for the wall, the merged pull requests (`gh pr list`) and the runs of CI; when it cannot answer, the header says what was
-  not read and why, and the command still exits 0.
+  `--serve` and `--port` exit 2; `--open` writes the page and opens it.
+- It is read-only: the page has no script, no form and no button (its only inputs choose which chart is open), asks for nothing
+  outside itself and opens without a server or a network. Generating it is not a gate run. Only `gh` and `git` are called: for the
+  wall, the merged pull requests with their review findings and the runs of CI; `git log` of master for the hidden coupling.
 - The numbers come from two histories joined into one: the runs of this machine and the runs of CI. `gate.yml` leaves the record of
   every run, green or red, as the artifact `gate-history-<attempt>` (kept 90 days). Each call asks GitHub only for the artifacts newer
-  than the last one it read (the first call: the last 90 days) and keeps them in `suwgate-ci-runs.jsonl` in the git common directory,
-  also for 90 days. `--no-ci` asks GitHub for no run and no pull request, and still counts the runs of CI read before. Runs of other
-  computers are not on the page. The page holds branch names and the repository's name, so think before publishing it on an open host.
+  than the last one it read and keeps them in `suwgate-ci-runs.jsonl` in the git common directory, also for 90 days. `--no-ci` asks
+  GitHub for nothing but the wall, which the header's ⓘ says. The page holds branch names and the repository's name, so think before
+  publishing it on an open host.
+- Work done in a Claude Code cloud session counts too: there every run and timing event also goes to the branch `suwgate-history` of
+  origin (one file and one commit per record, sent in the background, never from a laptop), and the dashboard fetches that branch (for at most 15 seconds; with no
+  network it uses the copy it fetched last) and counts its records with this machine's, each once. A pull request merged since the last
+  cleaning with no record of agent work anywhere is one item of **Now** with the count and the numbers. The spec is
+  `docs/visual/spec/2026-12-17-history-branch.html`.
 - Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
 
 ### What an agent is told at session start: suwgate context
 
 `suwgate context` prints at most 1,800 characters of plain text for an agent: how work reaches a pull request here (the quick gate after a turn with uncommitted changes
 and before a commit, never the full gate, never `--no-verify`, `/suwgate:ship` and its three sizes), this repository now (version, profiles, guard
-sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, how many things the runs and the hooks raise, and, when the cleaning is due, a request to offer the owner `/suwgate:garden` once)
+sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, and how many things the runs and the hooks raise)
 and where to look. It reads local data only, with no network and no gate run, and prints nothing without a valid `suwgate.yml`; the exit code is 0.
 The `suwgate` plugin's SessionStart hook runs it with the repository's own binary and prints the result as context; the wall is left to `/suwgate:doctor`.
 
 ### The data for a program: --json
 
-`suwgate dashboard --json [--days <n>]` prints what the page shows as one JSON object on stdout and writes no file (exit codes as the page;
-`--json` with `--out` exits 2). The `insights` skill of the plugin says how an agent reads it.
+`suwgate dashboard --json [--days <n>]` prints one JSON object on stdout and writes no file (exit codes as the page; `--json` with
+`--out` exits 2). It never has less than the page, and it has what the page leaves out on purpose: the worst files of each part with
+their changes, reach, tangle and hidden coupling, the steps that made ship red with their fix, the names of flaky and machine-dependent
+tests, the findings of the kind "other", and the place of every exception. `/suwgate:garden` and the `insights` skill read it.
 
-| Field                             | What it holds                                                                                                             |
-| :-------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
-| `schemaVersion`                   | `2`; it changes when a field is renamed or removed                                                                        |
-| `repository`, `days`, `generated` | the repository's name, the period and when the data was read (ISO, UTC)                                                   |
-| `sources`                         | `ci` and `pulls`: what was read from GitHub, or why not                                                                   |
-| `attention`                       | what needs the owner: `kind`, `text`, `fix`                                                                               |
-| `pullTimes`                       | the time of each merged pull request, the median and stages, the points by hour and by day, the versions and before/after |
-| `work`                            | the kinds of work with `times`, `totalMs` and `medianMs`, the waiting for permission, the whole work                      |
-| `rounds`                          | the median of rounds per pull request and the rounds of each reason                                                       |
-| `asked`                           | what agents asked permission for, with `times`, `totalMs`, `longestMs`                                                    |
-| `parallel`                        | the slowest step and one line per number of runs at once                                                                  |
-| `flaky`                           | the flaky tests and the number of commits with two or more full runs                                                      |
+| Field                                         | What it holds                                                                                                                                                                                                                                                                                          |
+| :-------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`                               | `4`; it changes when a field is renamed, removed or changes its shape                                                                                                                                                                                                                                  |
+| `repository`, `days`, `generated`, `sources`  | the repository's name, the period, when the data was read, what was read from GitHub or why not                                                                                                                                                                                                        |
+| `now`, `later`                                | the panel: `kind`, `text`, `fix`                                                                                                                                                                                                                                                                       |
+| `garden`                                      | question 9: the extra cost since the last cleaning and its cost, in pull requests, whether it is due, `calledByPulls` the extra cost that called the last cleaning, `countedPulls` each pull request of the sum (kind, size, work, usual work, what it adds) and `queue` every item waiting for garden |
+| `gardens`, `versions`                         | the cleanings (`from`, `at`, `pulls`) and the new versions of suwgate the charts mark                                                                                                                                                                                                                  |
+| `flaky`, `machine`                            | the tests of the Now items, with their step; a flaky test also with its CI `runs`                                                                                                                                                                                                                      |
+| `cost`, `work`, `rounds`, `asked`, `parallel` | questions 1 to 5; `cost.pulls` has every merged pull request the numbers come from                                                                                                                                                                                                                     |
+| `structure`, `findings`, `exceptions`         | questions 6 to 8                                                                                                                                                                                                                                                                                       |
+| `breakouts`                                   | every number that grows faster than its trend: question, row, column and the number itself                                                                                                                                                                                                             |
 
-`suwgate garden-ran <kind>=<count> [<kind>=<count> ...]` (for example `suwgate garden-ran docs=3 guards=2`) is the trace of a cleaning
-run: it appends one line `{at, branch, found}` to `suwgate-garden.jsonl` in the git common directory, and the dashboard reads the last
-one to tell whether the cleaning is due. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwgate:garden` ends with it.
+A number is `{unit, value, change, samples, trend}`, and `trend` has its daily `points`, the counts `before` and `after` the last
+cleaning, the fitted `channel` (or `null` when too few) and `off` (`worse`, `better` or `null`).
+
+A cleaning is the pull requests of `chore/garden-<date>` and `chore/garden-<date>-<n>` branches merged on GitHub, one cleaning per
+`<date>`; the newest of them merged is the date of that cleaning. The dashboard and `suwgate context` read them from the same list of
+merged pull requests, kept in `suwgate-merged-pulls.json` in the git common directory and read again only from the day of the newest
+one, so every machine, the cloud and CI count from the same last cleaning. When it is time for garden, `suwgate context` tells the
+agent at session start to run `/suwgate:garden` before other work, or names the open pull request of a cleaning under way.
 
 ## Holdout scenarios: tests the agent cannot see or edit
 
@@ -370,12 +391,15 @@ source. Every guard of this table is listed, with its set:
 | `agents-shared`                      | core  | `AGENTS.shared.md` is the copy this suwgate ships, and `AGENTS.md` tells every agent to read it first (below)                                     |
 | `agents-file`                        | core  | `AGENTS.md` stays short, draws no directory tree and does not shout; `CLAUDE.md` only points to it                                                |
 | `hooks`                              | core  | the Claude Code hooks and the git hook are wired (below)                                                                                          |
+| `gate-changes`                       | core  | a branch that changes the gate changes no product code, so a gate change is a pull request of its own with its reason (below)                     |
 | `required-files`                     | core  | the files each profile needs are there (below)                                                                                                    |
 | `config-contents`                    | core  | the config files say what the gate relies on (below)                                                                                              |
 | `docs-paths`                         | core  | every file and folder the Markdown docs name, in backticks or as a link, exists                                                                   |
 | `criteria-kinds`                     | core  | a repository's own kinds of guardrail are explained                                                                                               |
+| `criterion-tests`                    | core  | a criterion whose text changed on the branch has a changed test that names its id, or a confirmation of `suwgate reworded <id>`                   |
 | `migrations-unchanged`               | core  | a migration on master is never changed                                                                                                            |
 | `test-timing`                        | core  | no test measures, sleeps on, waits for or limits real time: tests drive a fake clock, so the quick gate keeps its budget                          |
+| `garden-registry`                    | core  | `suwgate-garden.yml` follows its schema and every workaround it names is still in its file (below)                                                |
 | `suwfrontkit-wiring`                 | stack | a web app that depends on suwfrontkit loads its theme                                                                                             |
 | `suwbackkit-wiring`                  | stack | a server that depends on suwbackkit wires it                                                                                                      |
 | `no-raw-colors`                      | stack | no raw colour in the web app's code: the tokens of the theme are used                                                                             |
@@ -430,6 +454,25 @@ and only when the profile is on and the file is there:
 `required-files` also asks the `dotnet` profile for exactly one `*.slnx` in its directory, and for `Directory.Build.rsp`
 (`-nodeReuse:false`, so no idle MSBuild worker stays behind).
 
+### What garden writes down: suwgate-garden.yml
+
+`suwgate-garden.yml` at the root is where `/suwgate:garden` writes the exceptions to the repository's rules that no scan can find, and
+the dashboard's question 8 shows them with the ones it finds by scanning. Its schema is `schema/suwgate-garden.schema.json`; every
+field is required:
+
+- `workarounds`: code that goes around a rule, each `symbol` (the one function or class it lives in, so no comment is needed), `file`,
+  `reason` in plain words, `since` and `checked` (garden's last look, days as YYYY-MM-DD). Its status is "yes, at garden" with that day
+  until a commit after it touches the file, then "its code changed: garden checks".
+- `numbers`: a number in the code that shapes what the product shows or does and has no reason written down: `number` as the code has
+  it, `file`, `context` (what changes if it goes up or down), `since` and `proposal`, one of `ask`, `remove`, `back`.
+- `promises`: a promise of a spec that nothing guards yet: `promise`, `file`, `context`, `since` and `waitsFor`, the guard it waits for.
+
+The guard `garden-registry` fails on an entry that breaks the schema, with its line, and on a workaround whose symbol is no longer in
+its file: remove the entry. The guards switched off are not written here: the exceptions and skips of `suwgate.yml`, a skipped test
+(`it.skip`, `describe.skip`, `test.skip`, `test.fixme`, `skipIf`, xUnit's `Skip =`) and a linter directive (`SuppressMessage`,
+`# shellcheck disable=`) are found by scanning, each with its place, the day its line was last written and whether its code changed
+after the last cleaning.
+
 ## Hooks
 
 `.claude/settings.json` wires the two Claude Code hooks:
@@ -468,21 +511,21 @@ exec node_modules/.bin/suwgate hook pre-push
 
 - `hook stop` runs the quick gate after an agent's turn that left uncommitted changes, unless they are the files it last passed on. Red, it hands the agent the
   end of the report, and the agent keeps working.
-- `hook guard-edit` refuses an agent's edit of the gate (`suwgate.yml`, the criteria file, the hooks, the workflows,
-  `.editorconfig`, and the lint, type and build configs of the repository's profiles) until the owner starts a session with
-  `ALLOW_GATE_EDIT=1`. It always refuses generated files (lockfiles, the API contract and types) with the command that
-  regenerates them and an existing migration script, and refuses a recorded characterization test that git tracks. It guards only
+- `hook guard-edit` refuses an agent's edit of generated files (lockfiles, the API contract and types) with the command that
+  regenerates them, of an existing migration script and of a recorded characterization test that git tracks. It lets the agent
+  edit the gate, and tells it, without refusing the edit, when the edit puts the gate and product code on one branch: the files of
+  the `gate-changes` guard below. It guards only
   files of its own project (`CLAUDE_PROJECT_DIR`, else the checkout it runs in), so a session never blocks another repository. The suwgate
   plugin runs `stop`, `guard-edit` and `guard-pr` as well, for the repository of the edited file or of the call's folder, where the session did not start in that repository.
-  `settings.hooks` adds the repository's own: `protected` (globs), `generated` (`path` and `command`), `recordings`, `migrations`.
+  `settings.hooks` adds the repository's own: `generated` (`path` and `command`), `recordings`, `migrations`.
 - `hook pre-commit` runs gitleaks on the staged changes, formats the fully staged files with Prettier (in the folder of the
   `format` step, when the repository has one) and stages the result, then runs the quick gate, and refuses the commit if gitleaks
   or the gate fails. A partly staged file is not formatted, so a commit never takes a change that was not staged; nobody formats by hand
   ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)). The quick gate is skipped when the files are the
   ones it last passed on: the Stop hook and pre-commit share one mark of the working tree's content (tracked and untracked files,
   not the commit), so committing what a turn already checked costs nothing. gitleaks always runs.
-- `suwgate ship` (on a clean tree) runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran), then records the
-  tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
+- `suwgate ship` (on a clean tree) runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran); a new or changed e2e test runs 10 times in a row without retries, and one failure stops
+  ship as flaky before merge. Then it records the tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
 - `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no
   ship record, and always refuses `--no-verify` on `git push` or `git commit`. It judges the repository the command runs in, and
@@ -490,6 +533,19 @@ exec node_modules/.bin/suwgate hook pre-push
 - `hook guard-pr` and `hook guard-edit` judge one tool call each, so they run even where the repository's own suwgate is not
   installed yet (a new worktree), with the version on hand; otherwise `pnpm install` itself would be refused.
 - The `hooks` guard checks that the lines it knows are there.
+
+## Gate changes
+
+The gate's files are `suwgate.yml`, `criteria.json`, `.claude/settings.json`, the CI workflows, `.githooks/`, every
+`.editorconfig`, and the lint, type, test and build configs of the repository's profiles (`eslint.config.*`, `tsconfig*.json`,
+`vitest.config.ts`, `playwright.config.ts`, knip and Prettier configs; `.changeset/config.json` and `.storybook/` for `library`;
+`Directory.Build.props`, `Directory.Build.targets`, `BannedSymbols.txt` and `layers.json` for `dotnet`), plus the globs of
+`settings.gate-changes.files`. An agent changes them like any file, but on a branch of its own: the `gate-changes` guard, in the
+quick gate and in ship, refuses a branch whose diff against its merge base with `master` (committed or not, the newer of `master`
+and `origin/master`) changes a gate file and product code (code of the profiles outside tests, as ship counts it), and its message
+says to move the gate change into a pull request of its own. That pull request gives the reason of each change under
+`## Gate changes` in its description, has no PR proof and merges on a green CI; garden reviews every gate change merged since
+the last cleaning.
 
 ## The shared rules for agents
 

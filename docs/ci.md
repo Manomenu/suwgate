@@ -16,6 +16,11 @@ pins, tool versions) is fixed here. `gate.yml` derives the rest: the runner is `
 `database-up` step starts the database, in CI as on a laptop (`suwgate dev db up` with a `dev` section, which runs `dev.database.up`
 where a repository has its own script).
 
+In CI the full gate reruns the failed tests of a red step once, alone, on the same commit (`vitest -t`, `playwright --grep`,
+`dotnet test --filter-method`, from the names the step's report holds); a step without test names is not rerun. The run stays red
+whatever the result: the names that passed on the second try are recorded as `passedOnRerun` on that step of the run record, and such
+a test is flaky.
+
 `gate.yml` outputs `proven`: `true` when the push's tree had already passed and the gate was skipped.
 
 The main branch of a repository that calls `gate.yml` must require the gate's check (the caller's job name, then `/ gate`, e.g. `gate / gate`)
@@ -93,8 +98,8 @@ The gate job checks the scenarios out with `actions/checkout` (`persist-credenti
 `$RUNNER_TEMP/suwgate-holdout`, outside the workspace, then exports `SUWGATE_HOLDOUT` for the gate. The move exists because
 `actions/checkout` refuses a `path` that is not under the workspace; the scenarios are gone from the workspace before any guard looks
 at it. A call without `holdout-repository` leaves `SUWGATE_HOLDOUT` unset, and the `holdout` step is SKIP, which fails in CI. The
-inputs are ignored with `consumer`. Keep the token out of the product repository's reach: the agent never edits workflows, and only
-the gate job sees the secret.
+inputs are ignored with `consumer`. Keep the token out of the product repository's reach: a change of a workflow is a pull request of its own, with its reason,
+which garden reviews, and only the gate job sees the secret.
 
 ## Full history for the gate
 

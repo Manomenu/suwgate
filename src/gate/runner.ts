@@ -75,6 +75,16 @@ function runCommand(
     });
 }
 
+export async function rerunStep(
+    step: PlannedStep,
+    args: readonly string[],
+    env: NodeJS.ProcessEnv,
+    stepLimit: number | null,
+): Promise<Outcome | null> {
+    if (step.command === undefined || args.length === 0) return null;
+    return await runCommand({ ...step.command, args }, stepLimit ?? step.limitSeconds, stepEnv(env, step.environment));
+}
+
 export async function runSteps(steps: readonly PlannedStep[], env: NodeJS.ProcessEnv, stepLimit: number | null): Promise<StepResult[]> {
     const byId = new Map(steps.map((step) => [step.id, step]));
     const running = new Map<string, Promise<StepResult>>();

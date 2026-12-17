@@ -27,15 +27,19 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
 - Correction or a new rule? Make the mistake impossible or loud first: a type, a lint, a test, a guard, a hook. Add a sentence to
   `AGENTS.md` only for what none of these can check.
 - A guard's message states the fix. Never weaken a guard to make a change pass: fix the change.
+- A change of the gate's files (`suwgate.yml`, the CI workflows, the hooks, the lint, type and build configs) goes on a branch of its
+  own, never with product code, with the reason of each change under `## Gate changes` in its pull request description; such a
+  pull request has no PR proof and merges on a green CI. The `gate-changes` guard refuses a branch with both, and garden reviews
+  every gate change.
 - Mutation tests run only when a person asks for them: an agent neither runs nor proposes them on its own.
 - `suwgate stats` shows what the gate caught and how long it took: read it before proposing a new guard or calling one useless.
 - `suwgate doctor` checks that the main branch takes only a change whose gate passed in CI. It is read-only: the owner fixes what
   it reports.
 - Holdout scenarios live outside the repository and run in CI only. A red `holdout` step names the scenarios that failed: fix the
   behaviour, never ask to see or change a scenario, and never write a test meant to stand in for one.
-- `guardSets`: the guards of no set always run, and a set is taken in `suwgate.yml`, which an agent never edits.
+- `guardSets`: the guards of no set always run, and a set is taken in `suwgate.yml`.
 - `suwgate dashboard` writes one read-only page with what the gate caught, the wall, the criteria and the cleaning: run it to show the
-  owner the state of the repository, never to check it (it is not a gate run). `/suwgate:garden` ends with `suwgate garden-ran <kind>=<count> ...`.
+  owner the state of the repository, never to check it (it is not a gate run).
   An agent answers questions about the gate's state from `suwgate dashboard --json`; the suwgate plugin's `insights` skill says how to read it.
   Plain `suwgate dashboard` ends; `suwgate dashboard --serve` does not, so an agent starts it only in the background and only when the owner asks.
 

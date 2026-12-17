@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/hero-dark.png">
-  <img alt="suwgate, npm CLI and NuGet guards. One quality gate for every repository: one command runs the steps of its profiles and its guards, configured in one suwgate.yml. Tags: suwgate check, agent hooks, suwgate dev, CI workflows, Renovate preset. Terminal: suwgate check --quick prints PASS, all 8 steps in 4s (14 exceptions in suwgate.yml); suwgate step dotnet-test prints PASS, all 2 steps in 55s. Numbers: 4 profiles (web, library, dotnet, database), 25 steps the profiles bring, 36 repository guards, 14 .NET guards in xUnit, 5 hooks for agents and git, 3 reusable CI workflows." src="docs/visual/board/img/readme/hero-light.png" width="100%">
+  <img alt="suwgate, npm CLI and NuGet guards. One quality gate for every repository: one command runs the steps of its profiles and its guards, configured in one suwgate.yml. Tags: suwgate check, agent hooks, suwgate dev, CI workflows, Renovate preset. Terminal: suwgate check --quick prints PASS, all 8 steps in 4s (14 exceptions in suwgate.yml); suwgate step dotnet-test prints PASS, all 2 steps in 55s. Numbers: 4 profiles (web, library, dotnet, database), 25 steps the profiles bring, 37 repository guards, 14 .NET guards in xUnit, 3 hooks for agents and git, 3 reusable CI workflows." src="docs/visual/board/img/readme/hero-light.png" width="100%">
 </picture>
 
 suwgate is the one quality gate of a stack of repositories that agents and one developer work on: the CLI
@@ -53,14 +53,14 @@ Wiring the hooks (`.claude/settings.json`, `.githooks/pre-commit`) and every oth
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/why-dark.png">
-  <img alt="Why one gate. Each repository on its own: its own check script, ci.yml, hooks and lint configs, copied and drifting apart; an agent says done with the tests red; an agent loosens a lint rule or edits a lockfile to get through; eslint-disable, #pragma and skipped tests hide exceptions in the code; a test file deleted or filtered out passes in silence; CI runs the gate again on a merge commit it already tested; dependency pull requests every day, merged by hand. With suwgate: one package, the repository keeps suwgate.yml and its own code; the Stop hook runs the quick gate after a turn that left uncommitted changes and red blocks the end of the turn; guard-edit refuses an agent's edit of the gate and of generated files; every exception is in suwgate.yml with a reason and a stale one fails; 0 tests run fails, and every .NET guard must leave evidence it ran; a tree stamp skips a tree that already passed; one Renovate run a week, two pull requests, merged when green." src="docs/visual/board/img/readme/why-light.png" width="100%">
+  <img alt="Why one gate. Each repository on its own: its own check script, ci.yml, hooks and lint configs, copied and drifting apart; an agent says done with the tests red; an agent loosens a lint rule or edits a lockfile to get through; eslint-disable, #pragma and skipped tests hide exceptions in the code; a test file deleted or filtered out passes in silence; CI runs the gate again on a merge commit it already tested; dependency pull requests every day, merged by hand. With suwgate: one package, the repository keeps suwgate.yml and its own code; the Stop hook runs the quick gate after a turn that left uncommitted changes and red blocks the end of the turn; guard-edit refuses an agent's edit of generated files, and a branch that changes the gate with product code is refused; every exception is in suwgate.yml with a reason and a stale one fails; 0 tests run fails, and every .NET guard must leave evidence it ran; a tree stamp skips a tree that already passed; one Renovate run a week, two pull requests, merged when green." src="docs/visual/board/img/readme/why-light.png" width="100%">
 </picture>
 
 ## How a change goes through it
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/flow-dark.png">
-  <img alt="How a change goes through it. On your machine: an agent edits, and guard-edit runs before every edit (gate files refused; lockfiles, API types and migrations refused); the turn ends, and stop runs the quick gate within 20 seconds (guards and changed files, skipped when nothing changed); git commit runs pre-commit (gitleaks, then the quick gate; staged secrets refused); before done, suwgate ship runs every step except the e2e tests that did not change and records the tree; an agent never runs the full gate, CI does. In CI, gate.yml: proof asks whether the tree already passed, in a few seconds (a green ci/tree stamp of the same tree skips the gate); gate runs suwgate check --verbose, every step in parallel, browser tests and the holdout scenarios included (a SKIP fails in CI); stack runs the smoke test when smoke is true (its own compose project, free ports); stamp writes ci/tree after green (the merge push is proven); release with release-npm or release-nuget (the publish job stays in the caller). Every step has a ceiling; a missing tool is SKIP, and SKIP fails in CI; exit 0 green, 1 red, 2 usage or suwgate.yml problem." src="docs/visual/board/img/readme/flow-light.png" width="100%">
+  <img alt="How a change goes through it. On your machine: an agent edits, and guard-edit runs before every edit (lockfiles, API types and migrations refused; gate mixed with product code flagged); the turn ends, and stop runs the quick gate within 20 seconds (guards and changed files, skipped when nothing changed); git commit runs pre-commit (gitleaks, then the quick gate; staged secrets refused); before done, suwgate ship runs every step except the e2e tests that did not change and records the tree; an agent never runs the full gate, CI does. In CI, gate.yml: proof asks whether the tree already passed, in a few seconds (a green ci/tree stamp of the same tree skips the gate); gate runs suwgate check --verbose, every step in parallel, browser tests and the holdout scenarios included (a SKIP fails in CI); stack runs the smoke test when smoke is true (its own compose project, free ports); stamp writes ci/tree after green (the merge push is proven); release with release-npm or release-nuget (the publish job stays in the caller). Every step has a ceiling; a missing tool is SKIP, and SKIP fails in CI; exit 0 green, 1 red, 2 usage or suwgate.yml problem." src="docs/visual/board/img/readme/flow-light.png" width="100%">
 </picture>
 
 The quick gate is what an agent meets after a turn that left uncommitted changes, so it has a time budget; the full gate is what CI runs. A step that cannot
@@ -91,7 +91,7 @@ its reason. The .NET guards and build defaults: [Suwgate.Architecture](dotnet/Su
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/agents-dark.png">
-  <img alt="For agents. hook guard-edit, Claude Code PreToolUse: refuses an edit of the gate (suwgate.yml, hooks, workflows, lint and type configs) and of generated files; ALLOW_GATE_EDIT=1 lifts the gate part. hook stop, Claude Code Stop: runs the quick gate after a turn that left uncommitted changes, unless they already passed it; red, the agent keeps working. hook pre-commit, git: gitleaks on the staged changes, then the quick gate; .githooks/pre-commit. AGENTS.shared.md: the rules every repository shares (test last, git, specs, names, secrets, no comments); suwgate agents-shared writes the copy; the agents-shared guard fails until it is current and AGENTS.md reads it first. Acceptance criteria as guardrails: every criterion id of a spec in docs/visual/spec/ is named by a test, a lint rule or a build rule (criteria), and the tests that name it ran and passed (criteria-ran). suwgate stats shows what the gate caught; suwgate doctor checks that the main branch takes only a change whose gate passed. Holdout scenarios: tests outside the repository that only name what failed." src="docs/visual/board/img/readme/agents-light.png" width="100%">
+  <img alt="For agents. hook guard-edit, Claude Code PreToolUse: refuses an edit of generated files and says when an edit mixes the gate with product code; a gate change is a pull request of its own. hook stop, Claude Code Stop: runs the quick gate after a turn that left uncommitted changes, unless they already passed it; red, the agent keeps working. hook pre-commit, git: gitleaks on the staged changes, then the quick gate; .githooks/pre-commit. AGENTS.shared.md: the rules every repository shares (test last, git, specs, names, secrets, no comments); suwgate agents-shared writes the copy; the agents-shared guard fails until it is current and AGENTS.md reads it first. Acceptance criteria as guardrails: every criterion id of a spec in docs/visual/spec/ is named by a test, a lint rule or a build rule (criteria), and the tests that name it ran and passed (criteria-ran). suwgate stats shows what the gate caught; suwgate doctor checks that the main branch takes only a change whose gate passed. Holdout scenarios: tests outside the repository that only name what failed." src="docs/visual/board/img/readme/agents-light.png" width="100%">
 </picture>
 
 Holdout scenarios keep end-to-end tests outside the repository, run only in CI: the agent learns which scenarios failed, never what they say ([docs/usage.md](docs/usage.md#holdout-scenarios-tests-the-agent-cannot-see-or-edit)).
@@ -148,7 +148,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate reworded <criterion id> | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -158,9 +158,10 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            pass: the Stop hook does not count it. --only: that step alone. After --, arguments for the
                            step's tool: suwgate step e2e -- --headed -g notes (Playwright), suwgate step unit-tests --
                            -t "name" (Vitest), suwgate step dotnet-test -- --filter-method "*Notes*" (xUnit v3)
-  suwgate hook guard-edit  Claude Code PreToolUse hook: refuses an agent's edit of the gate and of generated files
-                           (ALLOW_GATE_EDIT=1 lifts the gate part for one session); only files of its own project
-                           (CLAUDE_PROJECT_DIR, else the git checkout it runs in), with the lists of its profiles
+  suwgate hook guard-edit  Claude Code PreToolUse hook: refuses an agent's edit of generated files and of an existing
+                           migration, and tells it when an edit mixes the gate with product code on one branch; only
+                           files of its own project (CLAUDE_PROJECT_DIR, else the git checkout it runs in), with the
+                           lists of its profiles
   suwgate hook guard-pr    Claude Code PreToolUse hook for Bash: refuses gh pr create and the commands of
                            settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
                            only in a repository with suwgate.yml
@@ -174,9 +175,11 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
                            prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
-                           not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
-                           push of it through); the run records why this round runs (first, main, ci or change, worked out
-                           from the branch); --reason review says it follows the fixes of a review
+                           not change on the branch (CI runs those); the new or changed ones run 10 times in a row without
+                           retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
+                           push of it through); the run records why this round runs (first, main, ship, review, proof, ci,
+                           flaky or change) and the kind of the change with its lines of product code, both worked out from the
+                           branch
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
@@ -188,29 +191,28 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
   suwgate context          a short plain-text map for an agent (at most 1,800 characters): how work reaches a pull request here,
                            the version, profiles, unwired hooks and the last run on this branch, where to look; local data only, no
                            network, no gate run; empty output without a valid suwgate.yml; the plugin's SessionStart hook prints it
-  suwgate dashboard        one self-contained, read-only HTML page that shows where shipping loses time and what to change:
-                           what needs the owner (a wall check that does not hold, an unwired hook, a live branch red for a day,
-                           a stopper that breaks on 3 branches in 7 days, a slow quick gate, a flaky test, a cleaning due), then the
-                           time of a pull request with its trend and the versions of suwgate, where the time goes, the rounds of ship
-                           and their reasons, what agents wait for your permission on, the slowest step by runs at once, and the
-                           flaky tests; a point or a median of fewer than 5 samples is left empty; written to suwgate-dashboard.html
-                           in the git common directory (--out <path> elsewhere), the path is printed; --days <n> the period (90 by
-                           default and at most); never runs the gate and never records a run; exit 2 on a bad suwgate.yml; asks
-                           GitHub (gh) for the merged pull requests and only for the gate-history artifacts newer than the last one
-                           it read, kept 90 days in the git common directory; the header says what was read and why not;
-                           --no-ci asks GitHub for nothing but the wall
+  suwgate dashboard        one self-contained, read-only HTML page with what needs the owner now (a wall check that does not
+                           hold, an unwired hook, a live branch left red, flaky and machine-dependent tests, data not read), when a
+                           cleaning pays off, then the eight questions: Speed (cost of a change, where the agent's time goes, why
+                           ship runs again, what stops the agent for your yes, runs at once) and Quality (structure of the code,
+                           mistakes, exceptions to the rules), each number with its change since the last cleaning and its trend;
+                           written to suwgate-dashboard.html in the git common directory (--out <path> elsewhere, --open opens it),
+                           the path is printed; --days <n> the period (90 by default and at most); never runs the gate; exit 2 on a
+                           bad suwgate.yml; asks GitHub (gh) for the merged pull requests, their review findings and the
+                           gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
-                           the data of the page as one JSON object on stdout (schemaVersion, repository, days, generated, sources,
-                           attention, pullTimes, work, rounds, asked, parallel, flaky), no file
-  suwgate garden-ran <kind>=<count> ...
-                           records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
-                           git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
+                           the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
+                           stdout (schemaVersion 3, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           asked, parallel, structure, findings, exceptions, breakouts), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
                            from the server, and a report of the slowest tests; suwgate dev --help
   suwgate agents-shared    writes AGENTS.shared.md, the rules every repository shares, as this suwgate ships it, into the
                            repository root (the agents-shared guard fails until the copy is current)
+  suwgate reworded <criterion id>
+                           confirms that only the wording of a criterion changed on the branch: writes the SHA-256 of its
+                           current text into criteria-reworded.json, which the criterion-tests guard reads; commit that file
   suwgate verdict <tests|holdout|guards|tsconfig|eslint> ...
                            what the steps call after their tool: did tests run, did the .NET guards run (evidence),
                            are the strict compiler options and the eslint rules in effect, which holdout scenarios failed
@@ -260,7 +262,7 @@ Follow these steps in order; each has the form a person types in a session and t
 | `/suwgate:dashboard-open` | you                    | the same, and opens it in your browser                                     |
 | `/suwgate:doctor`         | you                    | runs `suwgate doctor` and reports each finding with its fix                |
 | `/suwgate:ship`           | you, or a refused push | takes a finished change to a pull request (agent `shipper`)                |
-| `/suwgate:garden`         | you or a schedule      | the weekly run over documentation drift and the gate's own numbers         |
+| `/suwgate:garden`         | you or the context     | the cleaning when it pays off: documentation drift, the gate's own numbers |
 | `/suwgate:update`         | you                    | updates the plugin and checks it against the repository's suwgate          |
 
 The plugin has one agent, the shipper, with its own clean context. `/suwgate:ship` decides by the size of the change whether the shipper simplifies it and the review runs; the sizes are in the ship skill. The review and the PR proof are the suwagent skills `/suwagent:agent-review` and `/suwagent:pr-proof`; `/suwgate:ship` stops before pushing, with one message, when they are needed and suwagent is not installed.
@@ -269,7 +271,7 @@ The plugin has one agent, the shipper, with its own clean context. `/suwgate:shi
 | :---------------- | :----------------------------- | :----------------------------------------------------------------------------------------------------- |
 | `suwgate:shipper` | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, simplify, and starts the suwagent skills |
 
-The plugin describes the suwgate version named at the top of its `suwgate` skill; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
+The plugin describes the suwgate version named at the top of its `suwgate` skill; a repository on an older package lacks `stats`, `doctor` and `dashboard`, or answers other questions on the dashboard, and the skills say so instead of working around it.
 
 ## Configuration
 

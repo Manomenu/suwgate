@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { failedTests, playwrightTimes, readTimes, vitestTimes, xunitTimes } from "./reports.ts";
+import { clearReports, failedTests, passedTests, playwrightTimes, rerunArguments, readTimes, vitestTimes, xunitTimes } from "./reports.ts";
 
 const folders: string[] = [];
 
@@ -147,5 +147,37 @@ describe("the names of the tests that failed", () => {
 
         expect(names).toHaveLength(20);
         expect(names.every((name) => name.length === 200)).toBe(true);
+    });
+
+    it("names the failed tests as the arguments of the tool that reruns them, and reads which passed afterwards", () => {
+        const run = folder();
+        mkdirSync(path.join(run, "unit-tests"));
+        writeFileSync(
+            path.join(run, "unit-tests", "vitest.json"),
+            JSON.stringify({
+                testResults: [
+                    {
+                        assertionResults: [
+                            { fullName: "notes > trims (a|b)", status: "failed" },
+                            { fullName: "ok", status: "passed" },
+                        ],
+                    },
+                ],
+            }),
+        );
+        mkdirSync(path.join(run, "dotnet-test", "results"), { recursive: true });
+        writeFileSync(
+            path.join(run, "dotnet-test", "results", "r.xml"),
+            '<assemblies><test name="Notes.Wait(x: 1)" result="Fail" /><test name="Notes.Ok" result="Pass" /></assemblies>',
+        );
+
+        expect(rerunArguments(run, "unit-tests")).toEqual(["-t", "(notes > trims \\(a\\|b\\))"]);
+        expect(rerunArguments(run, "dotnet-test")).toEqual(["--filter-method", "Notes.Wait"]);
+        expect(rerunArguments(run, "lint")).toEqual([]);
+        expect(passedTests(run, "unit-tests")).toEqual(["ok"]);
+        expect(passedTests(run, "dotnet-test")).toEqual(["Notes.Ok"]);
+
+        clearReports(run, "unit-tests");
+        expect(passedTests(run, "unit-tests")).toEqual([]);
     });
 });

@@ -1,24 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { DashboardInput } from "./dashboard.ts";
-import { collected, many, noTiming, run, shipped, withPulls } from "./dashboardTesting.ts";
+import { collected, gardened, gardenPull, many, shipped, withPulls } from "./dashboardTesting.ts";
 import { renderDashboard } from "./dashboardPage.ts";
-import type { TimingSummary } from "./timing.ts";
 
-const QUESTIONS = ["pull-time", "work", "rounds", "asked", "parallel", "flaky"];
-const MINUTE = 60_000;
-
-const timing: TimingSummary = {
-    ...noTiming,
-    workMs: 60 * MINUTE,
-    permission: { times: 3, totalMs: 40 * MINUTE, withoutCommand: 1 },
-    kinds: [
-        { kind: "own work", times: 0, totalMs: 30 * MINUTE, medianMs: null },
-        { kind: "ci", times: 3, totalMs: 20 * MINUTE, medianMs: 6 * MINUTE },
-        { kind: "gate", times: 2, totalMs: 10 * MINUTE, medianMs: 5 * MINUTE },
-    ],
-    asked: [{ asked: "git push", times: 2, totalMs: 30 * MINUTE, longestMs: 20 * MINUTE }],
-};
+const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions", "garden"];
 
 function page(overrides: Partial<DashboardInput> = {}): string {
     return renderDashboard(collected(overrides));
@@ -27,6 +13,7 @@ function page(overrides: Partial<DashboardInput> = {}): string {
 function text(html: string): string {
     return html
         .replace(/<style[\s\S]*?<\/style>/g, "")
+        .replace(/<span class="tip">[\s\S]*?<\/span><\/span>/g, "")
         .replace(/<svg[\s\S]*?<\/svg>/g, "")
         .replace(/<[^>]+>/g, " ")
         .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
@@ -37,187 +24,247 @@ function section(html: string, id: string): string {
     return html.slice(html.indexOf(`<section id="${id}"`)).split("</section>")[0] ?? "";
 }
 
-const full = { ...withPulls([...many(5, 0, "0.1.0"), ...many(5, 6, "0.2.0")]), timing };
+const busy = (): Partial<DashboardInput> => ({
+    ...withPulls(
+        [
+            ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+            ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+        ],
+        [gardenPull(30)],
+    ),
+    exceptions: {
+        workarounds: [
+            {
+                what: "retry when fetching prices",
+                place: "a.ts",
+                reason: "the provider refuses",
+                since: "2026-11-01",
+                status: { status: "its code changed: garden checks" },
+            },
+        ],
+        disabledGuards: [
+            {
+                what: "test.skip(x)",
+                place: "b.test.ts:3",
+                reason: "a test cannot wait for a morning",
+                since: "2026-11-02",
+                status: { status: "ask you" },
+            },
+        ],
+        unbackedNumbers: [],
+        unguardedPromises: [],
+    },
+});
 
 describe("the dashboard page", () => {
-    it("AC-dashboard-1: is one page with the attention panel and the six questions that asks for nothing outside itself", () => {
-        const html = page(full);
+    it("AC-dashboard-1: is one page with the panel and every question that asks for nothing outside itself", () => {
+        const html = page();
 
-        expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
-        for (const id of ["attention", ...QUESTIONS]) expect(html).toContain(`<section id="${id}"`);
-        expect(html).not.toMatch(/<link|<script|<img|<iframe|@import|url\(|\bsrc=|https?:\/\//);
+        for (const id of ["attention", ...SECTIONS]) expect(html).toContain(`<section id="${id}"`);
+        expect(html).not.toMatch(/<script|<link|src="http|href="http/);
     });
 
-    it("AC-dashboard-2: has no control that runs anything", () => {
-        expect(page(full)).not.toMatch(/<script|<form|<button|<input|<select|<textarea|\son[a-z]+=/i);
+    it("AC-dashboard-2: has no button, form or script: the only inputs choose which chart or which row's items are open", () => {
+        const html = page(busy());
+
+        expect(html).not.toMatch(/<button|<form|<script/);
+        expect([...html.matchAll(/<input [^>]*>/g)].every(([input]) => /type="(radio|checkbox)"/.test(input))).toBe(true);
     });
 
-    it("AC-dashboard-11: names the repository, the period, the time and the sources in the header", () => {
-        const header = text(
-            page({ ci: { state: "synced", syncedTo: "2026-12-02T09:00:00.000Z", reason: "" } }).split("</header>")[0] ?? "",
+    it("AC-dashboard-11: has the repository's name as the whole header, with the period, the time and the sources under its ⓘ", () => {
+        const html = page({ ci: { state: "synced", syncedTo: "2026-12-02T09:00:00.000Z", reason: "" } });
+        const header = html.slice(html.indexOf("<header>"), html.indexOf("</header>"));
+
+        expect(text(header).trim()).toBe("owner/repo ⓘ");
+        expect(header).toContain("last 90 days");
+        expect(header).toContain("generated 2 Dec 2026 10:40 UTC");
+        expect(header).toContain("this machine");
+        expect(header).toContain("CI up to 2 Dec 2026 09:00 UTC");
+        expect(header).toContain("pull requests from GitHub");
+    });
+
+    it("AC-dashboard-25: says under the header's ⓘ that --no-ci left CI and the pull requests out, and puts nothing in the panel for it", () => {
+        const html = page({ pulls: { state: "off", reason: "", pulls: [] } });
+
+        expect(html.slice(0, html.indexOf("</header>"))).toContain("CI not asked (--no-ci)");
+        expect(text(section(html, "attention"))).not.toContain("not read");
+    });
+
+    it("AC-dashboard-12: says in one sentence that nothing needs the owner, or shows the items with what to do, in Now and Keep in mind", () => {
+        const calm = text(section(page(), "attention"));
+        const busyPanel = text(
+            section(page({ wall: [{ name: "force pushes blocked", state: "broken", detail: "enable it" }] }), "attention"),
         );
 
-        expect(header).toContain("suwgate · owner/repo");
-        expect(header).toContain("last 30 days");
-        expect(header).toContain("this machine · CI up to 2 Dec 2026 09:00 UTC · pull requests from GitHub");
-        expect(header).toContain("2 Dec 2026 10:40 UTC");
+        expect(calm.trim()).toBe("Nothing needs you now ⓘ");
+        expect(busyPanel).toContain("Now ⓘ wall force pushes blocked is not in place enable it");
+        expect(busyPanel).not.toContain("Keep in mind");
     });
 
-    it("AC-dashboard-25: says in the header that CI and the pull requests were not read, and why", () => {
-        const html = text(
-            page({
-                ci: { state: "unavailable", syncedTo: null, reason: "gh is not logged in" },
-                pulls: { state: "unavailable", reason: "gh is not logged in", pulls: [] },
-            }),
-        );
+    it("AC-dashboard-9: puts time for garden under Keep in mind", () => {
+        const before = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
+        const dear = many(2, 10, { kind: "feature", lines: 50, workMinutes: 60 });
 
-        expect(html).toContain("CI not read: gh is not logged in · pull requests not read: gh is not logged in");
-    });
-
-    it("AC-dashboard-12: opens with one sentence on whether anything needs the owner, then each item with what to do", () => {
-        expect(text(section(page(), "attention")).trim()).toBe("Nothing needs you");
-
-        const panel = text(
-            section(
-                page({ garden: null, mainChanges: 60, wall: [{ name: "force pushes blocked", state: "broken", detail: "enable it" }] }),
-                "attention",
-            ),
-        );
-        expect(panel).toContain("2 things need you");
-        expect(panel).toContain("wall force pushes blocked is not in place enable it");
-        expect(panel).toContain("cleaning 60 pull requests merged into master and the cleaning has never run here run /suwgate:garden");
-    });
-
-    it("AC-dashboard-10: says no data in every question and names what records it", () => {
-        const html = page({ runs: [], pulls: { state: "read", reason: "", pulls: [] } });
-
-        for (const id of QUESTIONS) expect(text(section(html, id))).toContain("No data");
-        expect(text(section(html, "pull-time"))).toContain("suwgate check, suwgate ship");
-        expect(text(section(html, "work"))).toContain("the suwgate plugin's timing hook");
-    });
-
-    it("AC-dashboard-37: shows the median time of a pull request with its count and the three stages", () => {
-        const part = text(section(page(full), "pull-time"));
-
-        expect(part).toContain("A pull request takes 3 h from the first run of the gate on its branch to the merge (median of 10).");
-        expect(part).toContain("building, up to the first ship 60 min");
-        expect(part).toContain("shipping, up to the pull request 30 min");
-        expect(part).toContain("review and merge 1 h 30 min");
-    });
-
-    it("AC-dashboard-38: draws today by hour and the period by day, each point with its count", () => {
-        const part = section(page(full), "pull-time");
-
-        expect(part).toContain("Today, by hour");
-        expect(part).toContain("Last 30 days, by day");
-        expect(part).toContain("Last 30 days, by day: no point with at least five samples yet.");
-        const crowded = section(
-            page(withPulls(Array.from({ length: 5 }, (_, index) => shipped(0, `feature/c${index}`, index)))),
-            "pull-time",
-        );
-        expect(crowded).toContain("<title>pull request, 10 Nov: 3 h, n=5</title>");
-    });
-
-    it("AC-dashboard-39: draws a line at each version change and gives the median before and after, or too few", () => {
-        const onDay = (day: number, version: string) =>
-            Array.from({ length: 5 }, (_, index) =>
-                shipped(day, `feature/v${day}-${index}`, day * 10 + index, { version, openedHours: 0.5 + index * 0.5 }),
-            );
-        const html = page(withPulls([...onDay(0, "0.1.0"), ...onDay(6, "0.2.0")]));
-        const part = section(html, "pull-time");
-
-        expect(part).toContain('class="marker"');
-        expect(text(part)).toContain("up to the pull request, before suwgate 0.2.0 (16 Nov) 1 h 30 min (n=5), from 30 min to 2 h 30 min");
-        expect(text(part)).toContain("since then 1 h 30 min (n=5), from 30 min to 2 h 30 min");
-        expect(text(section(page({ ...withPulls([...many(5, 0, "0.1.0"), ...many(2, 6, "0.2.0")]) }), "pull-time"))).toContain(
-            "since then too few (n=2)",
+        expect(text(section(page(withPulls([...before, ...dear])), "attention"))).toContain(
+            "Keep in mind ⓘ garden time for garden: pull requests cost 4 PRs more than at the first measurements, and a garden costs 1 PR run /suwgate:garden",
         );
     });
 
-    it("AC-dashboard-40: shows each kind of work and the waiting for permission with its total, share and median", () => {
-        const part = text(section(page(full), "work"));
+    it("AC-dashboard-10: says no data in every question without runs, and its ⓘ says what records it", () => {
+        const html = page({ runs: [] });
 
-        expect(part).toContain("The most time goes to waiting for your permission: 40% of 1 h 40 min.");
-        expect(part).toContain("waiting for CI 20% 20 min median 6 min");
-        expect(part).toContain("the agent's own work 30% 30 min");
-        expect(part).toContain("the gate 10% 10 min median 5 min");
+        for (const id of ["cost", "work", "rounds", "asked", "parallel", "structure"]) {
+            expect(text(section(html, id))).toContain("No data:");
+            expect(section(html, id)).toContain("recorded by");
+        }
     });
 
-    it("AC-dashboard-41: shows the rounds per pull request and the rounds of each reason", () => {
-        const part = text(section(page(full), "rounds"));
-
-        expect(part).toContain("A pull request goes through ship 1 time (median of 10).");
-        expect(part).toContain("first round of the branch 10 rounds");
-    });
-
-    it("AC-dashboard-41: says from when it counts the rounds and how many earlier ones it left out", () => {
-        const items = [
-            shipped(0, "feature/old", 0, { reasons: [undefined, undefined] }),
-            shipped(1, "feature/new", 1, { reasons: ["first"] }),
-        ];
-
-        expect(text(section(page(withPulls(items)), "rounds"))).toContain(
-            "Counted since 11 Nov, when ship began recording why it runs; 2 earlier rounds left out.",
-        );
-    });
-
-    it("AC-dashboard-42: shows what agents asked for with the count, total and longest wait", () => {
-        const part = text(section(page(full), "asked"));
-
-        expect(part).toContain("git push 2 times 30 min longest 20 min");
-        expect(part).toContain("1 earlier prompt recorded without the whole command is left out of this list; its wait is in the total.");
-    });
-
-    it("AC-dashboard-43: draws one line per number of runs at once for the slowest step", () => {
-        const e2e = (at: string, seconds: number) =>
-            run({ at, seconds: 120, mode: "ship", steps: [{ id: "e2e", verdict: "pass", seconds }] });
-        const runs = [
-            ...Array.from({ length: 5 }, (_, index) => e2e(`2026-12-01T0${index}:00:00.000Z`, 40)),
-            ...Array.from({ length: 5 }, (_, index) => [
-                e2e(`2026-12-01T1${index}:00:00.000Z`, 60),
-                e2e(`2026-12-01T1${index}:00:30.000Z`, 70),
-            ]).flat(),
-        ];
-        const part = section(page({ runs }), "parallel");
-
-        expect(text(part)).toContain("e2e takes 40 s alone and 65 s with 2 runs at once.");
-        expect(part).toContain('<span class="key s0">1 at once</span>');
-        expect(part).toContain('<span class="key s3">4 or more at once</span>');
-    });
-
-    it("AC-dashboard-44: lists the flaky tests, or says from how many pairs of runs none was found", () => {
-        const full = (verdict: "pass" | "fail", commit = "abc") =>
-            run({
-                mode: "full",
-                ci: true,
-                commit,
-                steps: [{ id: "unit-tests", verdict, seconds: 9, ...(verdict === "fail" ? { failed: ["adds two numbers"] } : {}) }],
-            });
-
-        expect(text(section(page({ runs: [full("fail"), full("pass")] }), "flaky"))).toContain("adds two numbers unit-tests 1 commit");
-        expect(text(section(page({ runs: [full("pass"), full("pass")] }), "flaky"))).toContain(
-            "No flaky test in 1 commit with two or more full runs.",
-        );
-    });
-
-    it("AC-dashboard-45: is one column with nothing collapsed, and every question opens with its conclusion", () => {
-        const html = page(full);
+    it("AC-dashboard-45: is one column with nothing collapsed, and the only sentence is the one of a question without data", () => {
+        const html = page(busy());
 
         expect(html).not.toMatch(/<details|<summary/);
-        for (const id of QUESTIONS) expect(section(html, id)).toMatch(/<\/h2><p class="conclusion">[^<]+<\/p>/);
+        expect(section(html, "cost")).not.toContain('<p class="empty">');
+        expect(html).not.toContain('class="conclusion"');
     });
 
-    it("AC-dashboard-15: uses colour only on state marks and chart lines and follows the system theme", () => {
-        const html = page(full);
+    it("AC-dashboard-50: gives every section one ⓘ at its title, none on a row, with the question first and the legend last", () => {
+        const html = page(busy());
+
+        for (const id of SECTIONS) {
+            const own = section(html, id);
+            const tips = own.match(/class="info"/g) ?? [];
+            expect(tips).toHaveLength(1);
+            expect(own.slice(0, own.indexOf("</h2>"))).toContain('class="info"');
+            const tip = own.slice(own.indexOf('class="tip"'));
+            expect(tip.indexOf("👁")).toBeLessThan(tip.indexOf(">counts<"));
+            if (id !== "parallel" && id !== "garden") expect(tip.indexOf(">counts<")).toBeLessThan(tip.indexOf("trend: does it grow"));
+        }
+    });
+
+    it("AC-dashboard-52: gives every table a header row and the same cells in every row, the change in its own column", () => {
+        const html = page(busy());
+
+        for (const id of SECTIONS) {
+            const table = /<table class="rows">([\s\S]*?)<\/table>/.exec(section(html, id))?.[1];
+            if (table === undefined) continue;
+            const rows = [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(([, cells]) =>
+                [...(cells ?? "").matchAll(/<t[hd]([^>]*)>/g)].reduce(
+                    (sum, [, attributes]) => sum + Number(/colspan="(\d+)"/.exec(attributes ?? "")?.[1] ?? 1),
+                    0,
+                ),
+            );
+            expect(table.startsWith('<tr class="head">')).toBe(true);
+            if (id !== "exceptions") expect(new Set(rows).size).toBe(1);
+        }
+        expect(section(html, "cost")).toMatch(/<td class="num">20 min<\/td><td class="d"><\/td><td class="sp">/);
+    });
+
+    it("AC-dashboard-15: uses colour only through the state variables on marks, changes and chart dots, and follows the system theme", () => {
+        const html = page(busy());
         const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? "";
-        const rules = css.split("}").map((rule) => rule.trim());
-        const colourful = rules.filter((rule) => /var\(--(broken|s[0-3])\)/.test(rule) && !rule.startsWith(":root"));
+        const rules = css.split("}").map((rule) => rule.replace(/^@media[^{]*\{/, "").trim());
+        const colourful = rules.filter((rule) => /var\(--(worse|better)\)/.test(rule) && !rule.startsWith(":root"));
 
         expect(colourful.length).toBeGreaterThan(0);
-        expect(colourful.every((rule) => /^(\.mark|polyline|circle|\.key)/.test(rule.replace(/^@media[^{]*\{/, "")))).toBe(true);
-        expect(css.replace(/:root[^{]*\{[^}]*\}/g, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsl/i);
+        expect(colourful.every((rule) => /^(\.mark|\.better|svg \.dot|svg \.broke|svg (text)?\.threshold)/.test(rule))).toBe(true);
+        expect(css.replace(/:root[^{]*\{[^}]*\}/g, "").replace(/rgba\(0,0,0,\.12\)/, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsl/i);
         expect(css).toContain("prefers-color-scheme:dark");
         expect(html).toContain('<meta name="color-scheme" content="light dark">');
+    });
+
+    it("AC-dashboard-38: opens the big chart of one number by its small line, with a title and ✕, all closed at the start, one at a time per question", () => {
+        const html = page(busy());
+        const cost = section(html, "cost");
+
+        expect(cost).toMatch(/<label class="pick" for="cost-d0"[^>]*><svg class="spark"/);
+        expect(cost).toContain('<input class="pickin" type="radio" name="cost-d" id="cost-none" checked>');
+        expect(cost.match(/ checked>/g)).toHaveLength(1);
+        expect(cost).toMatch(
+            /<div class="cr cr-cost-d0"><div class="crhead"><span>Agent work per pull request · feature · small<\/span><label class="crclose" for="cost-none" aria-label="close">✕<\/label><\/div><svg class="chart"/,
+        );
+        expect(html).toContain("#cost:has(#cost-d0:checked) .cr-cost-d0{display:block}");
+        expect(cost).toContain(">garden</text>");
+    });
+
+    it("AC-dashboard-53: writes a ⚠ line under the title for each number that grows faster than its trend, and a dashed line with the count when too few", () => {
+        const html = page(busy());
+        const few = page(withPulls(many(6, 0, { kind: "feature", lines: 50, workMinutes: 20 })));
+
+        expect(text(section(html, "cost"))).toContain("⚠ feature · small · agent work: grows faster than its trend");
+        expect(section(html, "cost")).toContain('<circle class="broke"');
+        expect(section(few, "cost")).toMatch(/<polyline class="few"[^>]*\/><text class="few"[^>]*>6 PRs<\/text>/);
+        expect(section(few, "cost")).not.toContain('class="warn"');
+    });
+
+    it("AC-dashboard-37: shows no number of pull requests beside a row", () => {
+        expect(text(section(page(busy()), "cost"))).not.toMatch(/17|PRs/);
+    });
+
+    it("AC-dashboard-56: shows each group of exceptions with its count and each item with its reason, since and status", () => {
+        const own = text(section(page(busy()), "exceptions"));
+
+        expect(own).toContain("workarounds in the code · 1");
+        expect(own).toContain("retry when fetching prices the provider refuses 1 Nov its code changed: garden checks");
+        expect(own).toContain("guards switched off · 1");
+        expect(own).toContain("a test cannot wait for a morning 2 Nov ask you");
+        expect(own).toContain("promises without a guard · 0");
+        expect(own).not.toContain("b.test.ts");
+    });
+
+    it("AC-history-branch-5: shows the count of the unseen pull requests in the panel and their numbers only in a list opened by a click", () => {
+        const html = page(
+            gardened(withPulls([shipped(40, "feature/worked", 41, { workMinutes: 30 }), shipped(41, "feature/cloud", 43)]), 30),
+        );
+        const own = section(html, "attention");
+
+        expect(own).toMatch(
+            /<input class="pickin" type="checkbox" id="now-unseen"><span class="mark">unseen<\/span><label class="open" for="now-unseen">1 pull request merged [^<]+<\/label>/,
+        );
+        expect(own).toMatch(/<tr class="gq now-unseen sub last"><td class="name">#43<\/td><\/tr>/);
+        expect(html).toContain("#attention:has(#now-unseen:checked) tr.now-unseen{display:table-row}");
+    });
+
+    it("AC-dashboard-61: shows the sum of question 9 against its threshold, with a small line that opens the sum after each pull request with the threshold and a table", () => {
+        const html = page(busy());
+        const own = section(html, "garden");
+
+        expect(text(own)).toMatch(/sum toward garden \d+(\.\d)? of \d+(\.\d)? PRs?/);
+        expect(own).toMatch(/<label class="pick" for="garden-d0"[^>]*><svg class="spark"[^>]*><line class="threshold"/);
+        expect(own).toMatch(
+            /<div class="cr cr-garden-d0"><div class="crhead"><span>Sum toward garden · each pull request since the garden of [^<]+<\/span>/,
+        );
+        expect(own).toMatch(/<text class="label threshold"[^>]*>threshold [\d.]+ · the last garden&#39;s cost<\/text>/);
+        expect(text(own)).toContain("PR kind · size where work usual adds");
+        expect(text(own)).toContain("#40 feature · small laptop 60 min 60 min 0");
+    });
+
+    it("AC-dashboard-61, AC-gate-changes-3: lists in question 9 one row per kind of work with its count and source, its items behind a click, and no row for a kind without work", () => {
+        const own = section(
+            page({
+                ...busy(),
+                gateChanges: [
+                    { pull: 139, mergedAt: "2026-12-01T00:00:00Z", files: ["suwgate.yml", "ci.yml"], reason: "the cloud has no browser" },
+                ],
+            }),
+            "garden",
+        );
+
+        expect(text(own)).toContain("gate changes to check 1 gate files");
+        expect(text(own)).toContain("#139 · suwgate.yml, ci.yml · “the cloud has no browser”");
+        expect(text(own)).toContain("exceptions whose code changed 1 question 8");
+        expect(text(own)).toContain("retry when fetching prices · a.ts");
+        expect(own).toContain('<input class="pickin" type="checkbox" id="gq-gateChanges"><label class="open" for="gq-gateChanges">');
+        expect(own).toMatch(/<tr class="gq gq-gateChanges sub last">/);
+        expect(text(own)).not.toMatch(/files to untangle|review noise, growing|other findings, growing/);
+    });
+
+    it("lists the two parts with their sections and the number of ⚠ of each", () => {
+        const html = page(busy());
+        const nav = html.slice(html.indexOf('<nav class="grail">'), html.indexOf("</nav>"));
+
+        expect(text(nav)).toContain("Speed ⓘ 1 Cost of a change ⚠ 1 2 Where the agent's time goes ⚠ 1");
+        expect(text(nav)).toContain("Quality ⓘ 6 Structure of the code 7 Mistakes 8 Exceptions to the rules");
+        expect(text(nav)).toMatch(/Exceptions to the rules (⚠ \d+ )?9 What waits for garden $/);
     });
 
     it("escapes every data value", () => {

@@ -13,6 +13,34 @@ const web = async (file: string, text: string) => shown(await findingsOf(testTim
 
 describe("test-timing", () => {
     it.each([
+        ["Myapp.Web/src/notes/notes.e2e.ts", "await page.waitForTimeout(500);"],
+        ["Myapp.Web/src/notes/notes.e2e.ts", "await new Promise((resolve) => setTimeout(resolve, 500));"],
+        ["Myapp.Web/src/notes/notes.test.ts", 'import { setTimeout as pause } from "node:timers/promises";'],
+        ["Myapp.Web/e2e/app.ts", "for (let attempt = 0; attempt < 10; attempt++) await sleep(100);"],
+        [TEST, inTest("Thread.Sleep(100);")],
+        [TEST, inTest("await Task.Delay(50);")],
+    ])(
+        "AC-test-bindings-3: the quick gate refuses a fixed wait in a test and says to wait for an event or set the time: %s %s",
+        async (file, text) => {
+            const findings = await findingsOf(testTiming, { [file]: text });
+
+            expect(testTiming.quick).not.toBe(false);
+            expect(testTiming.set).toBeUndefined();
+            expect(findings).toHaveLength(1);
+            expect(findings[0]?.message).toContain("await the event");
+            expect(findings[0]?.message).toMatch(/FakeTimeProvider|useFakeTimers/);
+        },
+    );
+
+    it.each([
+        "while (!saved.IsCompleted)\n        {\n            await Task.Delay(50);\n        }",
+        "for (var attempt = 0; attempt < 10; attempt++) await Task.Delay(50);",
+        "do\n        {\n            await Task.Delay(50);\n        } while (!saved.IsCompleted);",
+    ])("AC-test-bindings-3: a polling loop that checks a condition waits for an event, so it passes: %s", async (body) => {
+        expect(await csharp(body)).toEqual([]);
+    });
+
+    it.each([
         "var watch = Stopwatch.StartNew();",
         "var start = provider.GetTimestamp();",
         "var elapsed = provider.GetElapsedTime(start);",
@@ -40,9 +68,6 @@ describe("test-timing", () => {
         "await Task.Delay(TimeSpan.FromSeconds(30), timeProvider);",
         "await Task.Delay(Timeout.Infinite, token);",
         "await Task.Delay(Timeout.InfiniteTimeSpan, token);",
-        "while (!saved.IsCompleted)\n        {\n            await Task.Delay(50);\n        }",
-        "for (var attempt = 0; attempt < 10; attempt++) await Task.Delay(50);",
-        "do\n        {\n            await Task.Delay(50);\n        } while (!saved.IsCompleted);",
         "using var cts = new CancellationTokenSource();",
         "cts.CancelAfter(TimeSpan.FromSeconds(5));",
         "using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));",
@@ -61,7 +86,7 @@ describe("test-timing", () => {
         "CancellationTokenSource cts = new(TimeSpan.FromSeconds(30));",
         "var window = new TimeSpan(0, 5, 0);",
         "var cache = new Cache(TimeSpan.Zero);",
-    ])("passes a .NET test on a fake clock, a polling loop, a ceiling against a hang or a time only in text: %s", async (body) => {
+    ])("passes a .NET test on a fake clock, a ceiling against a hang or a time only in text: %s", async (body) => {
         expect(await csharp(body)).toEqual([]);
     });
 

@@ -1,9 +1,11 @@
 import type { Catalog } from "./config.ts";
 import { collectDashboard, hookRows, type DashboardInput, type MergedPull } from "./dashboard.ts";
-import type { RunRecord, ShipReason } from "./history.ts";
-import type { TimingSummary } from "./timing.ts";
+import type { ChangeKind, RunRecord, ShipReason } from "./history.ts";
+import type { TimingEvent } from "./timing.ts";
 
 export const NOW = new Date("2026-12-02T10:40:00.000Z");
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
 
 export function run(overrides: Partial<RunRecord>): RunRecord {
     return {
@@ -59,27 +61,34 @@ export const fakeCatalog: Catalog = {
     stepsFor: () => [{ id: "lint", title: "lint (eslint)", run: "true" }],
 };
 
-export const noTiming: TimingSummary = {
-    workMs: 0,
-    permission: { times: 0, totalMs: 0, withoutCommand: 0 },
-    kinds: [],
-    asked: [],
+const WIRED: Record<string, string> = {
+    ".claude/settings.json": "suwgate hook guard-edit, suwgate hook guard-pr, suwgate hook stop",
+    ".githooks/pre-commit": "suwgate hook pre-commit",
+    ".githooks/pre-push": "suwgate hook pre-push",
 };
+
+const wiredHooks = hookRows((file: string) => WIRED[file] ?? null, ".githooks");
 
 function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput {
     return {
         name: "owner/repo",
-        days: 30,
+        days: 90,
         now: NOW,
         runs: history,
         ci: { state: "off", syncedTo: null, reason: "" },
         pulls: { state: "read", reason: "", pulls: [] },
         liveBranches: new Set(),
         wall: [],
-        hooks: hookRows(wiredHooks.read, wiredHooks.hooksPath),
-        garden: { at: "2026-11-30T10:00:00.000Z", branch: "master", found: { docs: 1 } },
-        mainChanges: 3,
-        timing: noTiming,
+        hooks: wiredHooks,
+        events: [],
+        askRules: [],
+        findings: { state: "read", reason: "", since: null, findings: [] },
+        fresh: () => false,
+        code: [],
+        past: [],
+        commits: [],
+        exceptions: { workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] },
+        gateChanges: [],
         ...overrides,
     };
 }
@@ -88,64 +97,101 @@ export function collected(overrides: Partial<DashboardInput> = {}) {
     return collectDashboard(dashboardInput(overrides));
 }
 
-const WIRED: Record<string, string> = {
-    ".claude/settings.json": "suwgate hook guard-edit, suwgate hook guard-pr, suwgate hook stop",
-    ".githooks/pre-commit": "suwgate hook pre-commit",
-    ".githooks/pre-push": "suwgate hook pre-push",
-};
-
-const wiredHooks: { read: (file: string) => string | null; hooksPath: string } = {
-    read: (file: string) => WIRED[file] ?? null,
-    hooksPath: ".githooks",
-};
-
-const HOUR = 3_600_000;
-
 function iso(ms: number): string {
     return new Date(ms).toISOString();
 }
 
-export function shipped(
-    day: number,
-    branch: string,
-    number: number,
-    options: { version?: string; reasons?: (ShipReason | undefined)[]; openedHours?: number; mergedDays?: number } = {},
-) {
-    const start = Date.parse("2026-11-10T09:00:00.000Z") + day * 24 * HOUR;
-    const version = options.version ?? "0.1.0";
+export interface Shipped {
+    runs: RunRecord[];
+    pull: MergedPull;
+    events: TimingEvent[];
+}
+
+export interface ShipOptions {
+    reasons?: (ShipReason | undefined)[];
+    kind?: ChangeKind;
+    lines?: number;
+    workMinutes?: number;
+    stops?: { command?: string; tool?: string; ruleOffered?: boolean }[];
+    kinds?: { step: string; minutes: number }[];
+    red?: string[];
+    version?: string;
+    cloud?: boolean;
+}
+
+export const START = Date.parse("2026-09-10T09:00:00.000Z");
+
+export function shipped(day: number, branch: string, number: number, options: ShipOptions = {}): Shipped {
+    const start = START + day * 24 * HOUR;
     const reasons = options.reasons ?? ["first"];
+    const cloud = options.cloud === true ? { cloud: true } : {};
     const runs: RunRecord[] = [
-        run({ at: iso(start), seconds: 0, branch, version }),
+        run({ at: iso(start), seconds: 0, branch, ...(options.version === undefined ? {} : { version: options.version }), ...cloud }),
         ...reasons.map((reason, index) =>
             run({
-                at: iso(start + HOUR + index * 60_000),
+                at: iso(start + HOUR + index * MINUTE),
                 seconds: 0,
                 mode: "ship",
                 branch,
-                version,
-                steps: [{ id: "lint", verdict: "pass", seconds: 3 }],
+                ...cloud,
+                ...(options.version === undefined ? {} : { version: options.version }),
+                ...(options.red?.[index] === undefined
+                    ? { steps: [{ id: "lint", verdict: "pass" as const, seconds: 3 }] }
+                    : { verdict: "red" as const, steps: [{ id: options.red[index], verdict: "fail" as const, seconds: 3 }] }),
                 ...(reason === undefined ? {} : { reason }),
+                ...(options.kind === undefined ? {} : { kind: options.kind }),
+                ...(options.lines === undefined ? {} : { productLines: options.lines }),
             }),
         ),
     ];
-    const pull: MergedPull = {
-        number,
+    const session = `s-${branch}-${number}`;
+    const event = (at: number, name: string, extra: Partial<TimingEvent> = {}): TimingEvent => ({
+        at: iso(at),
+        event: name,
+        session,
         branch,
-        createdAt: iso(start + (options.openedHours ?? 1.5) * HOUR),
-        mergedAt: iso(start + 3 * HOUR + (options.mergedDays ?? 0) * 24 * HOUR),
-    };
-    return { runs, pull };
+        ...extra,
+    });
+    const work = options.workMinutes;
+    const events: TimingEvent[] =
+        work === undefined
+            ? []
+            : [
+                  event(start + MINUTE, "UserPromptSubmit"),
+                  ...(options.kinds ?? []).map((kind, index) =>
+                      event(start + MINUTE + (index + 1) * 1000, "PostToolUse", { step: kind.step, durationMs: kind.minutes * MINUTE }),
+                  ),
+                  ...(options.stops ?? []).map((stop, index) =>
+                      event(start + 2 * MINUTE + index * 1000, "PermissionRequest", {
+                          tool: stop.tool ?? "Bash",
+                          ...(stop.command === undefined ? {} : { command: stop.command }),
+                          ruleOffered: stop.ruleOffered === true,
+                      }),
+                  ),
+                  event(start + MINUTE + work * MINUTE, "Stop"),
+              ];
+    const pull: MergedPull = { number, branch, createdAt: iso(start + 1.5 * HOUR), mergedAt: iso(start + 3 * HOUR) };
+    return { runs, pull, events };
 }
 
-export function many(count: number, fromDay: number, version?: string) {
-    return Array.from({ length: count }, (_, index) =>
-        shipped(fromDay + index, `feature/p${fromDay + index}`, fromDay + index, version === undefined ? {} : { version }),
-    );
+export function many(count: number, fromDay: number, options: ShipOptions = {}): Shipped[] {
+    return Array.from({ length: count }, (_, index) => shipped(fromDay + index, `feature/p${fromDay + index}`, fromDay + index, options));
 }
 
-export function withPulls(items: readonly ReturnType<typeof shipped>[]) {
+export function withPulls(items: readonly Shipped[], others: readonly MergedPull[] = []): Partial<DashboardInput> {
     return {
         runs: items.flatMap((item) => item.runs),
-        pulls: { state: "read" as const, reason: "", pulls: items.map((item) => item.pull) },
+        events: items.flatMap((item) => item.events),
+        pulls: { state: "read" as const, reason: "", pulls: [...items.map((item) => item.pull), ...others] },
     };
+}
+
+export function gardenPull(day: number, number = 900 + day): MergedPull {
+    const at = iso(START + day * 24 * HOUR);
+    return { number, branch: `chore/garden-${at.slice(0, 10)}`, createdAt: at, mergedAt: at };
+}
+
+export function gardened(input: Partial<DashboardInput>, ...days: number[]): Partial<DashboardInput> {
+    const read = input.pulls ?? { state: "read" as const, reason: "", pulls: [] };
+    return { ...input, pulls: { ...read, pulls: [...read.pulls, ...days.map((day) => gardenPull(day))] } };
 }

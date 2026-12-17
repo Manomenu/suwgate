@@ -1,23 +1,29 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+
+import type { PartStructure } from "./structure.ts";
 
 export const HISTORY_FILE = "suwgate-runs.jsonl";
 const MAX_HISTORY_BYTES = 5 * 1024 * 1024;
 
 export type RunMode = "quick" | "full" | "ship" | "step";
-export type ShipReason = "first" | "review" | "main" | "ci" | "change";
-export const SHIP_REASONS: readonly ShipReason[] = ["first", "review", "main", "ci", "change"];
+export type ShipReason = "first" | "main" | "ship" | "review" | "proof" | "ci" | "flaky" | "change";
+export type ChangeKind = "feature" | "behaviour change" | "bug fix" | "no code" | "refactor";
 export type RunSource = "cli" | "stop" | "pre-commit";
+export type Environment = "laptop" | "cloud" | "ci";
 
 interface StepRecord {
     id: string;
     verdict: "pass" | "fail" | "skip";
     seconds: number;
     failed?: string[];
+    passedOnRerun?: string[];
 }
 
 export interface RunRecord {
+    id?: string;
     at: string;
     mode: RunMode;
     source: RunSource;
@@ -30,12 +36,22 @@ export interface RunRecord {
     guards: Record<string, number>;
     excepted: Record<string, number>;
     ci: boolean;
+    cloud?: boolean;
     commit?: string;
     clean?: boolean;
     version?: string;
     reason?: ShipReason;
+    kind?: ChangeKind;
+    productLines?: number;
     run?: string;
+    structure?: PartStructure[];
 }
+
+export const inCloud = (env: NodeJS.ProcessEnv): boolean => env["CLAUDE_CODE_REMOTE"] === "true";
+
+export const environmentOf = (run: RunRecord): Environment => (run.ci ? "ci" : run.cloud === true ? "cloud" : "laptop");
+
+export type ShipFacts = Pick<RunRecord, "reason" | "kind" | "productLines">;
 
 function git(root: string, args: readonly string[]): string {
     try {
@@ -99,7 +115,7 @@ export function recordRun(root: string, record: RunRecord, maxBytes: number = MA
     try {
         const file = historyFile(root);
         if (file === null) return;
-        appendCapped(file, JSON.stringify(record), maxBytes);
+        appendCapped(file, JSON.stringify({ ...record, id: record.id ?? randomUUID() }), maxBytes);
     } catch {
         return;
     }
@@ -124,14 +140,38 @@ function counts(value: unknown): boolean {
     return typeof value === "object" && value !== null && Object.values(value).every((count) => typeof count === "number");
 }
 
+function optionalNames(value: unknown): boolean {
+    return value === undefined || strings(value);
+}
+
 function isStep(value: unknown): boolean {
-    const step = value as { id?: unknown; verdict?: unknown; seconds?: unknown; failed?: unknown } | null;
+    const step = value as { id?: unknown; verdict?: unknown; seconds?: unknown; failed?: unknown; passedOnRerun?: unknown } | null;
     return (
-        (step?.failed === undefined || (Array.isArray(step.failed) && step.failed.every((name: unknown) => typeof name === "string"))) &&
+        optionalNames(step?.failed) &&
+        optionalNames(step?.passedOnRerun) &&
         typeof step?.id === "string" &&
         typeof step.verdict === "string" &&
         STEP_VERDICTS.includes(step.verdict) &&
         typeof step.seconds === "number"
+    );
+}
+
+function strings(value: unknown): boolean {
+    return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isPart(value: unknown): boolean {
+    const part = value as Partial<Record<keyof PartStructure, unknown>> | null;
+    return (
+        typeof part?.profile === "string" &&
+        typeof part.files === "number" &&
+        typeof part.reach === "number" &&
+        strings(part.tangle) &&
+        Array.isArray(part.worst) &&
+        part.worst.every((worst: unknown) => {
+            const file = worst as { file?: unknown; dependencies?: unknown; tangledWith?: unknown } | null;
+            return typeof file?.file === "string" && typeof file.dependencies === "number" && strings(file.tangledWith);
+        })
     );
 }
 
@@ -151,7 +191,8 @@ function isRun(value: unknown): value is RunRecord {
         Array.isArray(run.ran) &&
         run.ran.every((id: unknown) => typeof id === "string") &&
         counts(run.guards) &&
-        counts(run.excepted)
+        counts(run.excepted) &&
+        (run.structure === undefined || (Array.isArray(run.structure) && run.structure.every(isPart)))
     );
 }
 

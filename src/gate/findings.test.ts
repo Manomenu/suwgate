@@ -1,0 +1,176 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { Gh } from "./ciHistory.ts";
+import { findingsOf, parseFindings, readMergedPulls } from "./findings.ts";
+import { formatReviewKinds, kindOf, REVIEW_KINDS } from "./reviewKinds.ts";
+
+let parent = "";
+let counter = 0;
+
+function repository(): string {
+    counter += 1;
+    const root = path.join(parent, `repo-${counter}`);
+    execFileSync("git", ["init", "-q", "-b", "master", root]);
+    return root;
+}
+
+function github(pulls: readonly { number: number; mergedAt: string; body: string }[]) {
+    const calls: string[][] = [];
+    const listed = pulls.map((pull) => ({ ...pull, headRefName: `feature/${pull.number}`, createdAt: pull.mergedAt }));
+    const run: Gh = (_root, args) => {
+        calls.push([...args]);
+        return Promise.resolve({ ok: true, stdout: JSON.stringify(listed), stderr: "" });
+    };
+    return { run, calls };
+}
+
+beforeAll(() => {
+    parent = mkdtempSync(path.join(tmpdir(), "suwgate-findings-"));
+});
+
+afterAll(() => {
+    rmSync(parent, { recursive: true, force: true });
+});
+
+describe("review kinds", () => {
+    it("AC-dashboard-54: suwgate review-kinds prints the closed list, as text and as data", () => {
+        const cli = path.join(import.meta.dirname, "..", "cli.ts");
+        const text = execFileSync("node", [cli, "review-kinds"], { encoding: "utf8" });
+        const data = JSON.parse(execFileSync("node", [cli, "review-kinds", "--json"], { encoding: "utf8" })) as unknown;
+
+        expect(data).toEqual(REVIEW_KINDS);
+        expect(text.trimEnd()).toBe(formatReviewKinds());
+    });
+
+    it("lists a closed set that ends in other and maps an unknown word to other", () => {
+        expect(REVIEW_KINDS.at(-1)?.kind).toBe("other");
+        expect(kindOf(" Weak Test ")).toBe("weak test");
+        expect(kindOf("typo in a name")).toBe("other");
+        expect(formatReviewKinds().split("\n")).toHaveLength(REVIEW_KINDS.length);
+    });
+});
+
+describe("parseFindings", () => {
+    it("reads kind, severity, guard, text and location of each line of the section", () => {
+        const body = [
+            "Summary",
+            "",
+            "## Review findings",
+            "- weak test · should-fix · a test at the boundary · the sum is never asserted (src/a.ts:12)",
+            "- surprise · nit · none · a name · with a dot (src/b.ts:3)",
+            "- hidden failure · blocker · lint rule · catch drops the error",
+            "",
+            "## Other",
+            "- not · a · finding",
+        ].join("\n");
+
+        expect(parseFindings(body, 7, "2026-12-10T00:00:00Z").findings).toEqual([
+            {
+                kind: "weak test",
+                severity: "should-fix",
+                guard: "a test at the boundary",
+                text: "the sum is never asserted",
+                location: "src/a.ts:12",
+                pull: 7,
+                mergedAt: "2026-12-10T00:00:00Z",
+                fixed: true,
+                why: null,
+            },
+            {
+                kind: "other",
+                severity: "nit",
+                guard: "none",
+                text: "a name · with a dot",
+                location: "src/b.ts:3",
+                pull: 7,
+                mergedAt: "2026-12-10T00:00:00Z",
+                fixed: true,
+                why: null,
+            },
+            {
+                kind: "hidden failure",
+                severity: "blocker",
+                guard: "lint rule",
+                text: "catch drops the error",
+                location: null,
+                pull: 7,
+                mergedAt: "2026-12-10T00:00:00Z",
+                fixed: true,
+                why: null,
+            },
+        ]);
+    });
+
+    it("AC-dashboard-54: leaves out the old section of guard candidates, which has no kinds, and reads the single line none as a review with no finding", () => {
+        expect(parseFindings("## Guard candidates\n- a guard · a finding (f.ts:1)\n", 3, "2026-12-01T00:00:00Z")).toEqual({
+            reviewed: false,
+            findings: [],
+        });
+        expect(parseFindings("## Review findings\nnone\n", 3, "2026-12-01T00:00:00Z")).toEqual({ reviewed: true, findings: [] });
+        expect(parseFindings("no section", 3, "2026-12-01T00:00:00Z")).toEqual({ reviewed: false, findings: [] });
+    });
+
+    it("AC-dashboard-60: reads whether the pull request fixed each finding and why it left one, and counts a line without it as fixed", () => {
+        const body = [
+            "## Review findings",
+            "- weak test · nit · none · a (a.ts:1) · fixed",
+            "- loose type · nit · none · b (b.ts:2) · left: the type comes from a library",
+            "- surprise · nit · none · c (c.ts:3)",
+        ].join("\n");
+
+        expect(parseFindings(body, 1, "2026-12-01T00:00:00Z").findings.map((one) => [one.text, one.location, one.fixed, one.why])).toEqual([
+            ["a", "a.ts:1", true, null],
+            ["b", "b.ts:2", false, "the type comes from a library"],
+            ["c", "c.ts:3", true, null],
+        ]);
+    });
+});
+
+describe("readMergedPulls", () => {
+    it("asks for every merged pull request the first time, then only for the days after the last pull request it kept and never reads a kept pull request again", async () => {
+        const root = repository();
+        const first = github([
+            { number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "## Review findings\n- weak test · nit · none · a (x:1)" },
+        ]);
+
+        const one = await readMergedPulls(root, first.run);
+        const second = github([
+            { number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "edited" },
+            { number: 2, mergedAt: "2026-12-12T10:00:00Z", body: "## Review findings\n- loose type · nit · none · b (y:2)" },
+        ]);
+        const two = await readMergedPulls(root, second.run);
+
+        expect(first.calls[0]?.join(" ")).not.toContain("merged:");
+        expect(second.calls[0]?.join(" ")).toContain("merged:>=2026-12-09");
+        expect(findingsOf(one).findings.map((finding) => finding.pull)).toEqual([1]);
+        expect(two.pulls.map((pull) => [pull.number, pull.branch])).toEqual([
+            [1, "feature/1"],
+            [2, "feature/2"],
+        ]);
+        expect(findingsOf(two).findings.map((finding) => [finding.pull, finding.kind])).toEqual([
+            [1, "weak test"],
+            [2, "loose type"],
+        ]);
+    });
+
+    it("keeps what it read and says why when gh fails, and keeps every pull request it read for good", async () => {
+        const root = repository();
+        await readMergedPulls(
+            root,
+            github([{ number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "## Review findings\n- weak test · nit · none · a" }]).run,
+        );
+        const failing: Gh = () => Promise.resolve({ ok: false, stdout: "", stderr: "not logged in\n" });
+
+        const failed = await readMergedPulls(root, failing);
+        const later = await readMergedPulls(root, github([]).run);
+
+        expect(failed).toMatchObject({ state: "unavailable", reason: "not logged in" });
+        expect(findingsOf(failed).findings).toHaveLength(1);
+        expect(findingsOf(later).findings).toHaveLength(1);
+    });
+});

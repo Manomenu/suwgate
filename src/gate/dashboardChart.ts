@@ -1,19 +1,20 @@
-import type { Point } from "./dashboard.ts";
+import { channelAt, type Figure, type Trend, type TrendPoint, type Unit } from "./trend.ts";
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SPARK_WIDTH = 120;
+const SPARK_HEIGHT = 26;
+const FEW_TEXT = 46;
 const WIDTH = 820;
-const HEIGHT = 200;
+const HEIGHT = 220;
 const LEFT = 56;
-const RIGHT = 12;
-const TOP = 12;
+const RIGHT = 16;
+const TOP = 16;
 const BOTTOM = 28;
 const LABELS = 6;
-const MARKER_LABEL = 60;
+const MARKER_GAP = 8;
 const TICK_CHARACTER = 6.5;
 
-export interface Series {
-    label: string;
-    points: readonly Point[];
-}
+const DAILY: ReadonlySet<Unit> = new Set(["%", "files", "pairs", "items"]);
 
 export interface Marker {
     at: string;
@@ -33,109 +34,233 @@ export function duration(seconds: number): string {
     return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
+export function day(iso: string): string {
+    const date = new Date(iso);
+    return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""}`;
+}
+
+const trim = (value: number, digits: number): string => String(Number(value.toFixed(digits)));
+
+export function valueText(value: number, unit: Unit): string {
+    switch (unit) {
+        case "min":
+            return duration(value * 60);
+        case "%":
+            return `${trim(value, value < 10 ? 1 : 0)}%`;
+        case "files":
+            return `${Math.round(value)} ${Math.round(value) === 1 ? "file" : "files"}`;
+        case "rounds":
+        case "stops":
+            return trim(value, 2);
+        default:
+            return trim(value, 1);
+    }
+}
+
+export function changeText(figure: Figure): string | null {
+    const { change, value, unit } = figure;
+    if (change === null || value === null) return null;
+    if (unit === "min" || unit === "files") {
+        const before = value - change;
+        if (before <= 0) return null;
+        const percent = Math.round((change / before) * 100);
+        return percent === 0 ? null : `${percent > 0 ? "▲" : "▼"} ${Math.abs(percent)}%`;
+    }
+    if (unit === "%") {
+        const points = Number(change.toFixed(1));
+        return points === 0 ? null : `${points > 0 ? "▲" : "▼"} ${Math.abs(points)} pp`;
+    }
+    const counted = Number(change.toFixed(unit === "rounds" || unit === "stops" ? 2 : 0));
+    return counted === 0 ? null : `${counted > 0 ? "+" : "−"}${Math.abs(counted)}`;
+}
+
+interface Scale {
+    x: (at: string) => number;
+    y: (value: number) => number;
+}
+
+function scaleOf(
+    points: readonly TrendPoint[],
+    trend: Trend,
+    box: { left: number; right: number; top: number; bottom: number },
+    floor: number | null,
+) {
+    const times = points.map((point) => Date.parse(point.at));
+    const start = Math.min(...times);
+    const end = Math.max(...times);
+    const last = points.at(-1);
+    const band =
+        trend.channel === null || last === undefined
+            ? []
+            : [channelAt(trend.channel, last.at), channelAt(trend.channel, points[0]?.at ?? last.at)];
+    const values = [...points.map((point) => point.value), ...band.flatMap((one) => [one.low, one.high])];
+    const top = Math.max(...values);
+    const bottom = floor ?? Math.min(...values);
+    const span = top - bottom || Math.abs(top) || 1;
+    const scale: Scale = {
+        x: (at) =>
+            box.left + (end === start ? (box.right - box.left) / 2 : ((Date.parse(at) - start) / (end - start)) * (box.right - box.left)),
+        y: (value) => box.bottom - ((value - bottom) / span) * (box.bottom - box.top),
+    };
+    return { scale, start, end, top, bottom: bottom };
+}
+
+const pointsOf = (scale: Scale, points: readonly TrendPoint[]): string =>
+    points.map((point) => `${scale.x(point.at).toFixed(1)},${scale.y(point.value).toFixed(1)}`).join(" ");
+
+function bandOf(scale: Scale, trend: Trend, from: string, to: string): string {
+    if (trend.channel === null) return "";
+    const a = channelAt(trend.channel, from);
+    const b = channelAt(trend.channel, to);
+    const corners = [
+        [from, a.high],
+        [to, b.high],
+        [to, b.low],
+        [from, a.low],
+    ] as const;
+    return `<polygon class="band" points="${corners.map(([at, value]) => `${scale.x(at).toFixed(1)},${scale.y(value).toFixed(1)}`).join(" ")}"/>`;
+}
+
+function carriedOn(scale: Scale, trend: Trend, garden: string | null, to: string): string {
+    if (trend.channel === null || garden === null) return "";
+    const a = channelAt(trend.channel, garden).trend;
+    const b = channelAt(trend.channel, to).trend;
+    return `<line class="carried" x1="${scale.x(garden).toFixed(1)}" y1="${scale.y(a).toFixed(1)}" x2="${scale.x(to).toFixed(1)}" y2="${scale.y(b).toFixed(1)}"/>`;
+}
+
+export function spark(figure: Figure, garden: string | null, gardens: readonly string[]): string {
+    const { points } = figure.trend;
+    const last = points.at(-1);
+    const first = points[0];
+    const box = { left: 2, right: SPARK_WIDTH - 4, top: 3, bottom: SPARK_HEIGHT - 3 };
+    if (last === undefined || first === undefined)
+        return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="no points yet"></svg>`;
+    const pulls = figure.trend.before + figure.trend.after;
+    if (figure.trend.channel === null) {
+        const { scale } = scaleOf(points, figure.trend, { ...box, left: FEW_TEXT }, null);
+        return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="too few for a trend"><polyline class="few" points="${pointsOf(scale, points)}"/><text class="few" x="2" y="${SPARK_HEIGHT / 2 + 3}">${pulls} ${DAILY.has(figure.unit) ? "days" : "PRs"}</text></svg>`;
+    }
+    const { scale, start, end } = scaleOf(points, figure.trend, box, null);
+    const ticks = gardens
+        .filter((at) => Date.parse(at) >= start && Date.parse(at) <= end)
+        .map((at) => `<line class="tick" x1="${scale.x(at).toFixed(1)}" x2="${scale.x(at).toFixed(1)}" y1="1" y2="${SPARK_HEIGHT - 1}"/>`)
+        .join("");
+    const tone = figure.trend.off ?? "flat";
+    return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="trend"${figure.trend.off === null ? "" : ` data-off="${figure.trend.off}"`}>${bandOf(scale, figure.trend, first.at, last.at)}${ticks}${carriedOn(scale, figure.trend, garden, last.at)}<polyline class="line" points="${pointsOf(scale, points)}"/><circle class="dot ${tone}" cx="${scale.x(last.at).toFixed(1)}" cy="${scale.y(last.value).toFixed(1)}" r="2.8"/></svg>`;
+}
+
 function niceTop(value: number): number {
     if (value <= 0) return 1;
     const step = 10 ** Math.floor(Math.log10(value));
     return [1, 2, 5, 10].map((factor) => factor * step).find((top) => top >= value) ?? value;
 }
 
-function scaleOf(seconds: number): { unit: string; size: number } {
-    if (seconds < 120) return { unit: "s", size: 1 };
-    if (seconds < 7200) return { unit: "min", size: 60 };
-    return { unit: "h", size: 3600 };
-}
-
-function anchorOf(index: number, count: number): string {
-    if (count === 1) return "middle";
-    if (index === 0) return "start";
-    return index === count - 1 ? "end" : "middle";
-}
-
-function firstWithData(series: readonly Series[]): number {
-    const lengths = series.map((one) => one.points.findIndex((point) => point.count > 0)).filter((index) => index >= 0);
-    return lengths.length === 0 ? 0 : Math.min(...lengths);
-}
-
-function segments(points: readonly { x: number; y: number | null }[]): string[] {
-    const runs: string[][] = [[]];
-    for (const point of points) {
-        if (point.y === null) runs.push([]);
-        else runs.at(-1)?.push(`${point.x.toFixed(1)},${point.y.toFixed(1)}`);
-    }
-    return runs.filter((run) => run.length > 0).map((run) => run.join(" "));
-}
-
-export function lineChart(title: string, all: readonly Series[], labelOf: (at: string) => string, markers: readonly Marker[] = []): string {
-    const from = firstWithData(all);
-    const series = all.map((one) => ({ label: one.label, points: one.points.slice(from) }));
-    const axis = series[0]?.points ?? [];
-    const count = axis.length;
-    const values = series.flatMap((one) => one.points.flatMap((point) => (point.medianSeconds === null ? [] : [point.medianSeconds])));
-    if (count === 0 || values.length === 0) return `<p class="empty">${escapeHtml(title)}: no point with at least five samples yet.</p>`;
-    const scale = scaleOf(Math.max(...values));
-    const top = niceTop(Math.max(...values) / scale.size) * scale.size;
-    const plotWidth = WIDTH - LEFT - RIGHT;
-    const plotHeight = HEIGHT - TOP - BOTTOM;
-    const x = (index: number): number => LEFT + (count === 1 ? plotWidth / 2 : (index / (count - 1)) * plotWidth);
-    const y = (value: number): number => TOP + plotHeight - (value / top) * plotHeight;
-    const start = Date.parse(axis[0]?.at ?? "");
-    const step = count > 1 ? Date.parse(axis[1]?.at ?? "") - start : 1;
-    const ticks = String(top / scale.size).startsWith("2") ? 4 : 5;
+export function bigChart(figure: Figure, title: string, garden: string | null, markers: readonly Marker[]): string {
+    const { points } = figure.trend;
+    const first = points[0];
+    const last = points.at(-1);
+    if (first === undefined || last === undefined) return "";
+    const box = { left: LEFT, right: WIDTH - RIGHT, top: TOP, bottom: HEIGHT - BOTTOM };
+    const found = scaleOf(points, figure.trend, box, 0);
+    const top = niceTop(found.top);
+    const span = top;
+    const scale: Scale = { x: found.scale.x, y: (value) => box.bottom - (value / span) * (box.bottom - box.top) };
+    const ticks = 4;
     const grid = Array.from({ length: ticks + 1 }, (_, index) => {
         const value = (top / ticks) * index;
-        return `<line class="grid" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y(value).toFixed(1)}" y2="${y(value).toFixed(1)}"/><text class="tick" x="${LEFT - 6}" y="${(y(value) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(`${Number((value / scale.size).toFixed(1))} ${scale.unit}`)}</text>`;
+        const y = scale.y(value).toFixed(1);
+        return `<line class="grid" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y}" y2="${y}"/><text class="label" x="${LEFT - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(valueText(value, figure.unit))}</text>`;
     }).join("");
-    const every = Math.max(1, Math.ceil(count / LABELS));
-    const labels = axis
+    const every = Math.max(1, Math.ceil(points.length / LABELS));
+    const labels = points
         .map((point, index) =>
             index % every === 0
-                ? `<text class="tick" x="${x(index).toFixed(1)}" y="${HEIGHT - 8}" text-anchor="${anchorOf(index, count)}">${escapeHtml(labelOf(point.at))}</text>`
+                ? `<text class="label" x="${scale.x(point.at).toFixed(1)}" y="${HEIGHT - 8}" text-anchor="middle">${escapeHtml(day(point.at))}</text>`
                 : "",
         )
         .join("");
-    const placed = markers.flatMap((marker) => {
-        const index = Math.min((Date.parse(marker.at) - start) / step, count - 1);
-        if (index < 0 || Date.parse(marker.at) >= start + count * step) return [];
-        return [{ at: LEFT + (count === 1 ? plotWidth / 2 : (index / (count - 1)) * plotWidth), label: marker.label }];
-    });
-    const named = placed.reduce<{ at: number; label: string }[]>((all, marker) => {
-        const previous = all.at(-1);
-        if (previous !== undefined && marker.at - previous.at < MARKER_LABEL) previous.label = `${previous.label}, ${marker.label}`;
-        else all.push({ ...marker });
-        return all;
-    }, []);
-    const marks = `${placed
-        .map(
-            (marker) =>
-                `<line class="marker" x1="${marker.at.toFixed(1)}" x2="${marker.at.toFixed(1)}" y1="${TOP}" y2="${TOP + plotHeight}"/>`,
-        )
-        .join("")}${named
+    const inside = markers.filter((marker) => marker.at >= first.at && marker.at <= last.at);
+    let freeFrom = Number.NEGATIVE_INFINITY;
+    const marks = inside
         .map((marker) => {
-            const nearEnd = marker.at + 4 + marker.label.length * TICK_CHARACTER > WIDTH - RIGHT;
-            return `<text class="tick" x="${(nearEnd ? marker.at - 4 : marker.at + 4).toFixed(1)}" y="${TOP + 10}" text-anchor="${nearEnd ? "end" : "start"}">${escapeHtml(marker.label)}</text>`;
-        })
-        .join("")}`;
-    const lines = series
-        .map((one, index) => {
-            const placed = one.points.map((point, at) => ({ x: x(at), y: point.medianSeconds === null ? null : y(point.medianSeconds) }));
-            const dots = one.points
-                .map((point, at) =>
-                    point.medianSeconds === null
-                        ? ""
-                        : `<circle class="s${index}" cx="${x(at).toFixed(1)}" cy="${y(point.medianSeconds).toFixed(1)}" r="3"><title>${escapeHtml(`${one.label}, ${labelOf(point.at)}: ${duration(point.medianSeconds)}, n=${point.count}`)}</title></circle>`,
-                )
-                .join("");
-            return `${segments(placed)
-                .map((points) => `<polyline class="s${index}" points="${points}"/>`)
-                .join("")}${dots}`;
+            const x = scale.x(marker.at);
+            const width = 4 + marker.label.length * TICK_CHARACTER;
+            const nearEnd = x + width > WIDTH - RIGHT;
+            const named = (nearEnd ? x - width : x) >= freeFrom;
+            if (named) freeFrom = Math.max(x, nearEnd ? x : x + width) + MARKER_GAP;
+            const text = named
+                ? `<text class="label" x="${(nearEnd ? x - 4 : x + 4).toFixed(1)}" y="${TOP - 4}" text-anchor="${nearEnd ? "end" : "start"}">${escapeHtml(marker.label)}</text>`
+                : "";
+            return `<line class="marker" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${TOP}" y2="${box.bottom}"/>${text}`;
         })
         .join("");
-    const legend =
-        series.length < 2
-            ? ""
-            : `<p class="legend">${series.map((one, index) => `<span class="key s${index}">${escapeHtml(one.label)}</span>`).join("")}</p>`;
-    const gap = series.some((one) => one.points.some((point) => point.medianSeconds === null))
-        ? " · a gap has fewer than five samples"
-        : "";
-    return `<figure class="chart"><figcaption>${escapeHtml(title + gap)}</figcaption><svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeHtml(title)}">${grid}${marks}${lines}${labels}</svg>${legend}</figure>`;
+    const dots = points
+        .map(
+            (point) =>
+                `<circle class="point" cx="${scale.x(point.at).toFixed(1)}" cy="${scale.y(point.value).toFixed(1)}" r="2.5"><title>${escapeHtml(`${day(point.at)}: ${valueText(point.value, figure.unit)}`)}</title></circle>`,
+        )
+        .join("");
+    const broke =
+        figure.trend.off === "worse"
+            ? `<circle class="broke" cx="${scale.x(last.at).toFixed(1)}" cy="${scale.y(last.value).toFixed(1)}" r="7"/>`
+            : "";
+    const few = figure.trend.channel === null ? " few" : "";
+    return `<svg class="chart" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeHtml(title)}">${bandOf(scale, figure.trend, first.at, last.at)}${grid}${marks}${carriedOn(scale, figure.trend, garden, last.at)}<polyline class="line${few}" points="${pointsOf(scale, points)}"/>${dots}${broke}${labels}</svg>`;
+}
+
+function sumScale(sums: readonly number[], low: number, high: number, box: { left: number; right: number; top: number; bottom: number }) {
+    const span = high - low || 1;
+    return {
+        x: (index: number) =>
+            sums.length === 1 ? (box.left + box.right) / 2 : box.left + (index / (sums.length - 1)) * (box.right - box.left),
+        y: (value: number) => box.bottom - ((value - low) / span) * (box.bottom - box.top),
+    };
+}
+
+const sumPoints = (sums: readonly number[], scale: { x: (index: number) => number; y: (value: number) => number }): string =>
+    sums.map((value, index) => `${scale.x(index).toFixed(1)},${scale.y(value).toFixed(1)}`).join(" ");
+
+export function sumSpark(sums: readonly number[], threshold: number): string {
+    const last = sums.at(-1);
+    const empty = `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="no pull request counted yet"></svg>`;
+    if (last === undefined) return empty;
+    const box = { left: 2, right: SPARK_WIDTH - 4, top: 3, bottom: SPARK_HEIGHT - 3 };
+    const scale = sumScale(sums, Math.min(0, ...sums), Math.max(threshold, ...sums), box);
+    const y = scale.y(threshold).toFixed(1);
+    return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="sum toward garden"><line class="threshold" x1="${box.left}" x2="${box.right}" y1="${y}" y2="${y}"/><polyline class="line" points="${sumPoints(sums, scale)}"/><circle class="dot flat" cx="${scale.x(sums.length - 1).toFixed(1)}" cy="${scale.y(last).toFixed(1)}" r="2.8"/></svg>`;
+}
+
+export function sumChart(sums: readonly number[], threshold: number, label: string, title: string): string {
+    if (sums.length === 0) return "";
+    const box = { left: LEFT, right: WIDTH - RIGHT, top: TOP, bottom: HEIGHT - BOTTOM };
+    const highest = Math.max(threshold, ...sums);
+    const lowest = Math.min(0, ...sums);
+    const step = niceTop((highest - lowest) / LABELS);
+    const low = Math.floor(lowest / step) * step;
+    const ticks = Math.max(1, Math.ceil((highest - low) / step));
+    const scale = sumScale(sums, low, low + ticks * step, box);
+    const grid = Array.from({ length: ticks + 1 }, (_, index) => {
+        const value = low + step * index;
+        const y = scale.y(value).toFixed(1);
+        return `<line class="grid" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y}" y2="${y}"/><text class="label" x="${LEFT - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(trim(value, 1))}</text>`;
+    }).join("");
+    const every = Math.max(1, Math.ceil(sums.length / LABELS));
+    const lastIndex = sums.length - 1;
+    const labels = sums
+        .map((_, index) => index)
+        .filter((index) => index === lastIndex || (index % every === 0 && lastIndex - index >= every / 2))
+        .map((index) => {
+            const anchor = lastIndex === 0 ? "middle" : index === lastIndex ? "end" : index === 0 ? "start" : "middle";
+            return `<text class="label" x="${scale.x(index).toFixed(1)}" y="${HEIGHT - 8}" text-anchor="${anchor}">PR ${index + 1}</text>`;
+        })
+        .join("");
+    const y = scale.y(threshold);
+    const line = `<line class="threshold" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="label threshold" x="${WIDTH - RIGHT}" y="${(y - 5).toFixed(1)}" text-anchor="end">${escapeHtml(label)}</text>`;
+    const dots = sums
+        .map(
+            (value, index) =>
+                `<circle class="point" cx="${scale.x(index).toFixed(1)}" cy="${scale.y(value).toFixed(1)}" r="2.5"><title>${escapeHtml(`PR ${index + 1}: ${trim(value, 2)}`)}</title></circle>`,
+        )
+        .join("");
+    return `<svg class="chart" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeHtml(title)}">${grid}${line}<polyline class="line" points="${sumPoints(sums, scale)}"/>${dots}${labels}</svg>`;
 }

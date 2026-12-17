@@ -14,7 +14,7 @@ One line per top-level folder (at most 300 characters each).
 - `ci/` — CI infrastructure for the repositories that call suwgate's workflows: `renovate-holds.sh`, the check of the preset's version holds; `self-hosted/`, the switch that moves private repositories onto local runners while the account's Actions minutes are used up, its systemd units and setup.
 - `.github/` — `workflows/ci.yml`: the gate on every push and pull request (suwgate checks itself from the sources), then on `master` the release of the CLI with changesets and npm trusted publishing.
 - `renovate/` — `default.json`, the Renovate preset every repository of the stack gets from `.github/renovate-global.json`, which `workflows/renovate.yml` runs ([ci.md](ci.md)); a folder of its own because presets are referenced by path; `holds.json`, what each version hold of the preset follows.
-- `.claude/` — the committed Claude Code settings: the Stop hook runs the quick gate, the PreToolUse hooks refuse an agent's edit of the gate and of generated files, and a pull request without a ship record; all are `suwgate hook` commands run from the sources.
+- `.claude/` — the committed Claude Code settings: the Stop hook runs the quick gate, the PreToolUse hooks refuse an edit of generated files and a pull request without a ship record, and say when an edit mixes the gate with product code; all are `suwgate hook` commands run from the sources.
 - `.githooks/` — `pre-commit`: `suwgate hook pre-commit` from the sources (gitleaks on what is staged, Prettier on it, then the quick gate); `pre-push`: `suwgate hook pre-push` (a ship record for the pushed tree); `just sync` enables them.
 - `.config/` — `dotnet-tools.json`: CSharpier at a pinned version, for the `dotnet-format` step.
 - `.vscode/` — the editor's glue: recommended extensions, formatter per language, `yaml.schemas` for `suwgate.yml`, tasks that run the gate. No style rules.
@@ -54,17 +54,41 @@ an agent's turn that left uncommitted changes, and a gate that takes minutes get
 Every run through `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to `suwgate-runs.jsonl` in the
 git common directory (`src/gate/history.ts`), so every worktree of a repository shares one history and nothing is committed; `suwgate step` does
 not record. The line holds the mode, the verdict, the times, the steps, the ids of the guards that ran and the number of findings per guard that
-failed the run or that an exception let through, which the guards step hands over as data next to its text. A write error is swallowed, so
+failed the run or that an exception let through, which the guards step hands over as data next to its text, and where the run happened: `ci`
+when `CI` is set, `cloud` when Claude Code sets `CLAUDE_CODE_REMOTE=true` in a cloud session (Claude Code's environment variables reference),
+and neither on a laptop, so a line written before the mark existed reads as the laptop. A write error is swallowed, so
 recording never changes a verdict, and a file above 5 MB loses its oldest half; `suwgate stats` reads it.
+Every run and timing event carries a random `id`. In a cloud session, whose clone vanishes with it and which can push only branches, each
+write then starts a detached sender (`suwgate history send`, hidden, one at a time through a lock file in the git common directory), so no
+run or hook waits for the network; it sends every record whose id is not yet in `suwgate-history-sent` as its own file (`runs/<id>.json`, `timing/<id>.json`) in its own
+commit on the branch `suwgate-history` of origin (`src/gate/historyBranch.ts`), built with plumbing on the fetched tip in a temporary index, so
+the working tree, the index and the checked-out branch stay as they were; a rejected push fetches and builds again, at most five times, and any
+failure leaves the records for the next write. The dashboard fetches that branch into a ref of its own, outside the branches, and joins it with the local
+records, each id once; the pre-push hook lets the branch through by name.
+
+A full gate (`suwgate check` without `--quick`, so every run in CI) also measures the structure of the code (`src/gate/structure.ts`),
+a measurement and not a guard: it never fails the run, and an error leaves it out of the record. For each profile whose code has
+dependencies between files (`web` and `library`: the TypeScript and JavaScript files of its directory, linked by their relative and
+`tsconfig.json`-mapped imports; `dotnet`: the C# files, linked by name to the files that declare the types they name, where the file's
+namespace, its enclosing ones and the usings see them, or by the type's qualified name) the record's `structure` holds the reach of a
+change (the mean share of the part's files a change of one file can reach, itself included: the propagation cost of MacCormack,
+Rusnak and Baldwin 2006), the files of the largest tangle (the largest strongly connected component of at least two files) and at most
+ten worst files: the tangle's, then those with the most dependencies, each with its dependencies inside its own tangle.
 
 `suwgate dashboard` (`src/gate/dashboardFile.ts`) reads the same history, the merged pull requests (`gh pr list`), the branches not merged
 into `master`, the timing file and `suwgate doctor`'s checks, and writes one read-only HTML page: `src/gate/dashboard.ts` collects every
 answer from injected inputs, `src/gate/dashboardPage.ts` renders it with the line charts of `src/gate/dashboardChart.ts` (pure, no script,
 no resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes
-from the hooks' side (the checks of `suwgate doctor`, the cleaning trace of `suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives
+from the hooks' side (the checks of `suwgate doctor`) arrives
 as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run. A run records its commit, whether the tree was
-clean and the version of suwgate; a ship run also the reason of its round, which `src/gate/shipReason.ts` works out from git and the
-history.
+clean and the version of suwgate; a ship run also the reason of its round, which `src/gate/shipReason.ts` works out from git, the
+history and the timing file, and the kind of the change with its lines of product code, which `src/gate/changeKind.ts` reads from the
+diff against the merge base.
+
+The exceptions to the rules of question 8 come from `ruleExceptions()` (`src/gate/ruleExceptions.ts`): the entries of the registry garden keeps ([usage.md](usage.md)), which
+`/suwgate:garden` writes and the guard `garden-registry` validates, joined with the exceptions and skips of `suwgate.yml`, the skipped tests
+and the linter directives it scans for; whether an exception's code changed since garden looked comes from git when it is read, so ship
+records nothing for it.
 
 `suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`hookRows`, `attentionOf`, `flakyTests`) and local data only; the plugin's hook prints it at session start.
 

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
 export type ReportFormat = "vitest" | "playwright" | "xunit";
@@ -217,6 +217,56 @@ export function failedTests(run: string, step: string): string[] {
     ]
         .filter((name) => name !== "")
         .slice(0, FAILED_SHOWN)
+        .map((name) => name.slice(0, NAME_LENGTH));
+}
+
+function reportFiles(run: string, step: string): string[] {
+    return (["vitest", "playwright", "xunit"] as const).map((format) => reportLocation(run, step, format));
+}
+
+export function clearReports(run: string, step: string): void {
+    for (const location of reportFiles(run, step)) rmSync(location, { recursive: true, force: true });
+}
+
+function regexAlternatives(names: readonly string[]): string {
+    return `(${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
+}
+
+function xunitMethod(name: string): string {
+    return name.replace(/\(.*$/s, "");
+}
+
+export function rerunArguments(run: string, step: string): string[] {
+    const vitest = vitestFailed(parsed(reportLocation(run, step, "vitest"))).filter((name) => name !== "");
+    if (vitest.length > 0) return ["-t", regexAlternatives(vitest)];
+    const playwright = playwrightFailed(parsed(reportLocation(run, step, "playwright"))).filter((name) => name !== "");
+    if (playwright.length > 0) return ["--grep", regexAlternatives(playwright)];
+    const xunit = files(reportLocation(run, step, "xunit"), ".xml")
+        .flatMap((report) => xunitFailed(readFileSync(report, "utf8")))
+        .filter((name) => name !== "")
+        .map(xunitMethod);
+    return xunit.length === 0 ? [] : ["--filter-method", ...new Set(xunit)];
+}
+
+export function passedTests(run: string, step: string): string[] {
+    const vitest = (parsed(reportLocation(run, step, "vitest")) as VitestReport).testResults ?? [];
+    const playwright = (parsed(reportLocation(run, step, "playwright")) as PlaywrightReport).suites ?? [];
+    return [
+        ...vitest
+            .flatMap((file) => file.assertionResults ?? [])
+            .filter((one) => one.status === "passed")
+            .map((one) => one.fullName ?? ""),
+        ...playwright
+            .flatMap((suite) => specsOf(suite, []))
+            .filter((spec) => spec.statuses.length > 0 && spec.statuses.every((status) => status === "expected" || status === "flaky"))
+            .map((spec) => spec.title),
+        ...files(reportLocation(run, step, "xunit"), ".xml").flatMap((report) =>
+            Array.from(readFileSync(report, "utf8").matchAll(XUNIT_TEST), (tag) => tag[1] ?? "")
+                .filter((attributes) => /\bresult="Pass"/.test(attributes))
+                .map((attributes) => unescaped(/\bname="([^"]*)"/.exec(attributes)?.[1] ?? "")),
+        ),
+    ]
+        .filter((name) => name !== "")
         .map((name) => name.slice(0, NAME_LENGTH));
 }
 

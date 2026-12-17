@@ -8,7 +8,7 @@ when_to_use: A repository has suwgate.yml and you run its gate, read a red step,
 
 suwgate is the one quality gate of a repository: `suwgate.yml` names the profiles, `suwgate check` runs their steps plus the repository guards. Hooks run the quick gate when a turn leaves uncommitted changes and before every commit, and refuse a push or a pull request without a ship record.
 
-Describes suwgate 0.35.1.
+Describes suwgate 0.36.0.
 
 Use the repository's own binary: `pnpm exec suwgate`, or the line `AGENTS.md` names (in the suwgate repository, `node src/cli.ts`). `suwgate --help` describes every command and flag; this skill lists only what an agent uses.
 
@@ -24,7 +24,7 @@ Use the repository's own binary: `pnpm exec suwgate`, or the line `AGENTS.md` na
 
 - Never run the full gate (`suwgate check` without `--quick`): CI runs it.
 - A pull request goes through `/suwgate:ship`, which decides by the size of the change what runs besides the gate.
-- Never weaken a guard to make a change pass: fix the change. A guard's message states the fix. Exceptions live in `suwgate.yml`, each with a reason; the owner edits it, and the hooks refuse `--no-verify` and an edit of the gate.
+- Never weaken a guard to make a change pass: fix the change. A guard's message states the fix. Exceptions live in `suwgate.yml`, each with a reason. A change of the gate (`suwgate.yml`, workflows, hooks, lint, type and build configs) goes on a branch and pull request of its own, never with product code, with the reason of each change under `## Gate changes` in its description; the `gate-changes` guard refuses a branch with both, the edit hook says so as you edit, and the hooks refuse `--no-verify`.
 - Holdout scenarios run only in CI and you see only the names that failed: fix the behaviour, never ask to see a scenario or write a test that stands in for one.
 
 ## Reading the output

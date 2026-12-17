@@ -10,12 +10,15 @@ import { guardEdit, type EditHookSettings } from "./guardEdit.ts";
 const PROJECT = "/work/app";
 const EVERY_PROFILE = ["web", "library", "dotnet", "database"];
 
-function edit(file: string, options: { allowGateEdit?: boolean; profiles?: string[]; settings?: EditHookSettings; root?: string } = {}) {
+function project(root: string, profiles: string[] = EVERY_PROFILE, settings: EditHookSettings = {}, notice: string | null = null) {
+    return { root, profiles, settings, notice: () => notice };
+}
+
+function edit(file: string, options: { profiles?: string[]; settings?: EditHookSettings; root?: string; notice?: string } = {}) {
     const root = options.root ?? PROJECT;
     return guardEdit(
         JSON.stringify({ tool_name: "Edit", tool_input: { file_path: file.startsWith("/") ? file : `${root}/${file}` } }),
-        { root, profiles: options.profiles ?? EVERY_PROFILE, settings: options.settings ?? {} },
-        options.allowGateEdit ?? false,
+        project(root, options.profiles, options.settings, options.notice ?? null),
     );
 }
 
@@ -38,43 +41,10 @@ function repositoryWith(files: string[]): string {
 }
 
 describe("the edit hook", () => {
-    it.each([
-        "suwgate.yml",
-        "criteria.json",
-        ".claude/settings.json",
-        ".github/workflows/ci.yml",
-        ".githooks/pre-commit",
-        ".editorconfig",
-        "Myapp.Web/.editorconfig",
-    ])("refuses an agent's edit of %s in every repository and sends it to the owner", (file) => {
-        const verdict = edit(file, { profiles: ["database"] });
+    it("passes the notice about the branch on to the agent without refusing the edit", () => {
+        const verdict = edit("suwgate.yml", { notice: "this branch also changes product code" });
 
-        expect(verdict.exitCode).toBe(2);
-        expect(verdict.message).toContain("ALLOW_GATE_EDIT=1 claude");
-        expect(verdict.message).toContain("ask the user");
-    });
-
-    it.each([
-        ["web", "Myapp.Web/eslint.config.js"],
-        ["web", "Myapp.Web/tsconfig.app.json"],
-        ["web", "Myapp.Web/playwright.config.ts"],
-        ["library", "knip.json"],
-        ["library", "knip.config.ts"],
-        ["web", "Myapp.Web/prettier.config.js"],
-        ["library", "vitest.config.ts"],
-        ["library", ".changeset/config.json"],
-        ["library", ".storybook/main.ts"],
-        ["dotnet", "Directory.Build.props"],
-        ["dotnet", "BannedSymbols.txt"],
-        ["dotnet", "Myapp.Gate/layers.json"],
-    ])("refuses the gate files of the %s profile: %s", (profile, file) => {
-        expect(edit(file, { profiles: [profile] }).exitCode).toBe(2);
-        expect(edit(file, { profiles: ["database"] }).exitCode).toBe(0);
-    });
-
-    it("lets the owner's session edit the gate", () => {
-        expect(edit("suwgate.yml", { allowGateEdit: true }).exitCode).toBe(0);
-        expect(edit("Directory.Build.props", { allowGateEdit: true }).exitCode).toBe(0);
+        expect(verdict).toEqual({ exitCode: 0, message: "", context: "this branch also changes product code" });
     });
 
     it.each([
@@ -83,25 +53,22 @@ describe("the edit hook", () => {
         ["dotnet/Suwgate.Tests/packages.lock.json", "dotnet restore"],
         ["Myapp.Web/src/api/openapi.d.ts", "API types"],
         ["contract/openapi.json", "API contract"],
-    ])("refuses the generated %s with the command that regenerates it, even in the owner's session", (file, command) => {
-        const verdict = edit(file, { allowGateEdit: true });
+    ])("refuses the generated %s with the command that regenerates it", (file, command) => {
+        const verdict = edit(file);
 
         expect(verdict.exitCode).toBe(2);
         expect(verdict.message).toContain(command);
     });
 
-    it("takes the repository's own gate files and generated files from its settings", () => {
+    it("takes the repository's own generated files from its settings", () => {
         const settings = {
-            protected: ["visual/*.visual.ts", "gate/**"],
             generated: [
                 { path: "src/theme/palette.css", command: "just palette" },
                 { path: "visual/snapshots/**", command: "gate/scripts/visual.sh --update" },
             ],
         };
 
-        expect(edit("visual/stories.visual.ts", { settings }).exitCode).toBe(2);
-        expect(edit("gate/consumer/app.tsx", { settings }).exitCode).toBe(2);
-        expect(edit("src/theme/palette.css", { settings, allowGateEdit: true }).message).toContain("just palette");
+        expect(edit("src/theme/palette.css", { settings }).message).toContain("just palette");
         expect(edit("visual/snapshots/1920x1080/button--variants.png", { settings }).message).toContain("visual.sh --update");
         expect(edit("src/theme/theme.css", { settings }).exitCode).toBe(0);
     });
@@ -111,51 +78,52 @@ describe("the edit hook", () => {
 
         const verdict = edit("Myapp.Server.Tests/Characterization/NotesRecorded.cs", { root, profiles: ["dotnet"] });
         expect(verdict.exitCode).toBe(2);
-        expect(verdict.message).toContain("ALLOW_GATE_EDIT=1 claude");
+        expect(verdict.message).toContain("not the recording");
         expect(edit("Myapp.Server.Tests/Characterization/New.cs", { root, profiles: ["dotnet"] }).exitCode).toBe(0);
-        expect(
-            edit("Myapp.Server.Tests/Characterization/NotesRecorded.cs", { root, profiles: ["dotnet"], allowGateEdit: true }).exitCode,
-        ).toBe(0);
         expect(
             edit("Myapp.Server.Tests/Golden/Report.txt", { root, profiles: ["dotnet"], settings: { recordings: ["**/Golden/**"] } })
                 .exitCode,
         ).toBe(0);
     });
 
-    it("refuses an existing migration even in the owner's session, and lets the next one be added", () => {
+    it("refuses an existing migration, and lets the next one be added", () => {
         const root = repositoryWith(["Myapp.Server/Database/Migrations/up/0001_notes.sql", "db/0001_first.sql"]);
 
-        const verdict = edit("Myapp.Server/Database/Migrations/up/0001_notes.sql", { root, profiles: ["database"], allowGateEdit: true });
+        const verdict = edit("Myapp.Server/Database/Migrations/up/0001_notes.sql", { root, profiles: ["database"] });
         expect(verdict.exitCode).toBe(2);
         expect(verdict.message).toContain("next free number");
         expect(edit("Myapp.Server/Database/Migrations/up/0002_tags.sql", { root, profiles: ["database"] }).exitCode).toBe(0);
         expect(edit("db/0001_first.sql", { root, profiles: ["database"], settings: { migrations: ["db/*.sql"] } }).exitCode).toBe(2);
     });
 
-    it.each(["src/gate/config.ts", "README.md", "AGENTS.md", "docs/suwgate.yml.md", "package.json", "Myapp.Server/Notes/NoteStore.cs"])(
-        "leaves %s editable",
-        (file) => {
-            expect(edit(file).exitCode).toBe(0);
-        },
-    );
+    it.each([
+        "suwgate.yml",
+        ".github/workflows/ci.yml",
+        "Directory.Build.props",
+        "src/gate/config.ts",
+        "README.md",
+        "AGENTS.md",
+        "docs/suwgate.yml.md",
+        "package.json",
+        "Myapp.Server/Notes/NoteStore.cs",
+    ])("leaves %s editable", (file) => {
+        expect(edit(file).exitCode).toBe(0);
+    });
 
     it.each([
-        "/elsewhere/other-repo/suwgate.yml",
-        "/elsewhere/other-repo/Web/eslint.config.js",
-        "/elsewhere/other-repo/Web/tsconfig.json",
-        "/elsewhere/other-repo/.claude/settings.json",
+        "/elsewhere/other-repo/pnpm-lock.yaml",
         "/elsewhere/other-repo/Web/pnpm-lock.yaml",
-        "/work/app-two/suwgate.yml",
-        "/work/app/../app-two/Directory.Build.props",
+        "/work/app-two/pnpm-lock.yaml",
+        "/work/app/../app-two/pnpm-lock.yaml",
     ])("guards only its own project: %s belongs to another one and stays editable", (file) => {
         expect(edit(file).exitCode).toBe(0);
     });
 
     it("reads Windows paths and ignores input it cannot read", () => {
-        const windows = JSON.stringify({ tool_input: { file_path: "C:\\work\\app\\suwgate.yml" } });
+        const windows = JSON.stringify({ tool_input: { file_path: "C:\\work\\app\\pnpm-lock.yaml" } });
 
-        expect(guardEdit(windows, { root: "C:\\work\\app", profiles: [], settings: {} }, false).exitCode).toBe(2);
-        expect(guardEdit(windows, { root: "C:\\work\\other", profiles: [], settings: {} }, false).exitCode).toBe(0);
-        expect(guardEdit("not json", { root: PROJECT, profiles: [], settings: {} }, false).exitCode).toBe(0);
+        expect(guardEdit(windows, project("C:\\work\\app", [])).exitCode).toBe(2);
+        expect(guardEdit(windows, project("C:\\work\\other", [])).exitCode).toBe(0);
+        expect(guardEdit("not json", project(PROJECT, [], {}, "never read")).exitCode).toBe(0);
     });
 });

@@ -43,13 +43,17 @@ interface Artifact {
     runUrl: string;
 }
 
-export const gh: Gh = (root, args) =>
-    new Promise((resolve) => {
-        execFile("gh", [...args], { cwd: root, timeout: GH_TIMEOUT_MS, maxBuffer: GH_BUFFER_BYTES }, (error, stdout, stderr) => {
-            const missing = error !== null && (error as NodeJS.ErrnoException).code === "ENOENT";
-            resolve({ ok: error === null, stdout, stderr: missing ? "the gh command is not installed" : stderr });
+export const ghWithin =
+    (timeout: number): Gh =>
+    (root, args) =>
+        new Promise((resolve) => {
+            execFile("gh", [...args], { cwd: root, timeout, maxBuffer: GH_BUFFER_BYTES }, (error, stdout, stderr) => {
+                const missing = error !== null && (error as NodeJS.ErrnoException).code === "ENOENT";
+                resolve({ ok: error === null, stdout, stderr: missing ? "the gh command is not installed" : stderr });
+            });
         });
-    });
+
+export const gh: Gh = ghWithin(GH_TIMEOUT_MS);
 
 export function readCiRuns(root: string): RunRecord[] {
     const file = inCommonDir(root, CI_HISTORY_FILE);
@@ -174,7 +178,7 @@ function keyOf(record: RunRecord): string {
     return `${record.run ?? ""}|${record.at}`;
 }
 
-function replace(file: string, text: string): void {
+export function replace(file: string, text: string): void {
     const draft = `${file}.${process.pid}.tmp`;
     writeFileSync(draft, text);
     renameSync(draft, file);

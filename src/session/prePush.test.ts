@@ -57,6 +57,12 @@ describe("the pre-push hook", () => {
         expect(prePush(`refs/heads/feature/x ${later} refs/heads/feature/x ${ZEROS}\n`, root).exitCode).toBe(1);
     });
 
+    it("lets the cloud's records through, which the sender pushes as a commit with no branch of its own", () => {
+        const sha = commit("a.txt");
+
+        expect(prePush(`${sha} ${sha} refs/heads/suwgate-history ${ZEROS}\n`, root).exitCode).toBe(0);
+    });
+
     it("lets tags and deletions through", () => {
         const sha = commit("a.txt");
 

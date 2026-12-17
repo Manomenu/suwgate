@@ -7,11 +7,23 @@ import { parse } from "yaml";
 import { loadConfig, MAX_ALIASES, type Catalog, type Config } from "./config.ts";
 import type { GuardException } from "./contract.ts";
 import { sameException } from "./guardsStep.ts";
-import { branchOf, headOf, recordRun, suwgateVersion, type RunMode, type RunRecord, type RunSource, type ShipReason } from "./history.ts";
+import {
+    branchOf,
+    headOf,
+    inCloud,
+    recordRun,
+    suwgateVersion,
+    type RunMode,
+    type RunRecord,
+    type RunSource,
+    type ShipFacts,
+} from "./history.ts";
 import { allSteps, GUARDS_STEP, listSteps, plan, type Target } from "./plan.ts";
+import { sendHistory } from "./historyBranch.ts";
 import { report } from "./report.ts";
 import { changedFiles, fileOnMaster, repositoryFiles, repositoryRoot } from "./repository.ts";
-import { runSteps, type StepResult } from "./runner.ts";
+import { rerunStep, runSteps, type StepResult } from "./runner.ts";
+import { measureStructure, type PartStructure } from "./structure.ts";
 
 const DEFAULT_QUICK_LIMIT_SECONDS = 20;
 
@@ -23,7 +35,7 @@ export interface CheckOptions {
     catalog: Catalog;
     mode?: RunMode;
     source?: RunSource;
-    reason?: ShipReason;
+    ship?: ShipFacts;
     without?: readonly string[];
 }
 
@@ -97,18 +109,19 @@ async function run(
         target?: Target;
         without?: readonly string[];
         runFolder?: string;
-        recorded?: { mode: RunMode; source: RunSource; reason?: ShipReason };
+        recorded?: { mode: RunMode; source: RunSource; ship?: ShipFacts };
     },
 ): Promise<CheckResult> {
     const { root, config } = prepared;
     let changed: readonly string[] | undefined;
     const merged = mergedOnceExceptions(root, config);
+    const files = repositoryFiles(root);
     const steps = plan({
         root,
         quick: options.quick,
         config,
         catalog: options.catalog,
-        files: repositoryFiles(root),
+        files,
         changed: () => (changed ??= changedFiles(root)),
         merged,
         ...(options.target === undefined ? {} : { target: options.target }),
@@ -118,14 +131,23 @@ async function run(
     const keep = options.runFolder !== undefined;
     const runFolder = options.runFolder ?? mkdtempSync(path.join(tmpdir(), "suwgate-run-"));
     const failedTests = new Map<string, string[]>();
-    const results = await runSteps(
-        steps,
-        { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder },
-        prepared.stepLimit,
-    )
-        .then((finished) => {
+    const passedOnRerun = new Map<string, string[]>();
+    const stepEnv = { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder };
+    const rerunsFailed = (options.env["CI"] ?? "") !== "" && !options.quick && options.target === undefined;
+    const results = await runSteps(steps, stepEnv, prepared.stepLimit)
+        .then(async (finished) => {
             for (const result of finished.filter((one) => one.status === "fail")) {
-                failedTests.set(result.step.id, options.catalog.failedTests?.(runFolder, result.step.id) ?? []);
+                const id = result.step.id;
+                failedTests.set(id, options.catalog.failedTests?.(runFolder, id) ?? []);
+                const args = rerunsFailed ? (options.catalog.rerunArguments?.(runFolder, id) ?? []) : [];
+                if (args.length === 0) continue;
+                options.catalog.clearReports?.(runFolder, id);
+                await rerunStep(result.step, args, stepEnv, prepared.stepLimit);
+                const passed = new Set(options.catalog.passedTests?.(runFolder, id) ?? []);
+                passedOnRerun.set(
+                    id,
+                    (failedTests.get(id) ?? []).filter((name) => passed.has(name)),
+                );
             }
             return finished;
         })
@@ -153,12 +175,16 @@ async function run(
                 root,
                 results,
                 failedTests,
+                passedOnRerun,
                 passed,
                 elapsed: (performance.now() - began) / 1000,
                 overBudget: quickLimit !== null && totalSeconds > quickLimit && results.every((result) => result.status !== "fail"),
                 ci: (options.env["CI"] ?? "") !== "",
+                cloud: inCloud(options.env),
+                ...(options.recorded.mode === "full" ? measured(root, config, files) : {}),
             }),
         );
+        sendHistory(root, options.env);
     }
     return { exitCode: passed ? 0 : 1, text };
 }
@@ -166,14 +192,17 @@ async function run(
 function runRecord(input: {
     mode: RunMode;
     source: RunSource;
-    reason?: ShipReason;
+    ship?: ShipFacts;
     root: string;
     results: readonly StepResult[];
     failedTests: ReadonlyMap<string, string[]>;
+    passedOnRerun: ReadonlyMap<string, string[]>;
     passed: boolean;
     elapsed: number;
     overBudget: boolean;
     ci: boolean;
+    cloud: boolean;
+    structure?: PartStructure[];
 }): RunRecord {
     const tally = input.results.find((result) => result.guards !== undefined)?.guards;
     return {
@@ -186,21 +215,33 @@ function runRecord(input: {
         overBudget: input.overBudget,
         steps: input.results.map((result) => {
             const failed = input.failedTests.get(result.step.id) ?? [];
+            const rerun = input.passedOnRerun.get(result.step.id) ?? [];
             return {
                 id: result.step.id,
                 verdict: result.status,
                 seconds: tenths(result.elapsed ?? 0),
                 ...(failed.length === 0 ? {} : { failed }),
+                ...(rerun.length === 0 ? {} : { passedOnRerun: rerun }),
             };
         }),
         ran: tally?.ran ?? [],
         guards: tally?.failed ?? {},
         excepted: tally?.excepted ?? {},
         ci: input.ci,
+        ...(input.cloud ? { cloud: true } : {}),
         ...headOf(input.root),
         version: suwgateVersion(),
-        ...(input.reason === undefined ? {} : { reason: input.reason }),
+        ...input.ship,
+        ...(input.structure === undefined ? {} : { structure: input.structure }),
     };
+}
+
+function measured(root: string, config: Config, files: readonly string[]): { structure?: PartStructure[] } {
+    try {
+        return { structure: measureStructure(root, config.profiles, config.directories, files) };
+    } catch {
+        return {};
+    }
 }
 
 function tenths(seconds: number): number {
@@ -216,7 +257,7 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
         recorded: {
             mode: options.mode ?? (options.quick ? "quick" : "full"),
             source: options.source ?? "cli",
-            ...(options.reason === undefined ? {} : { reason: options.reason }),
+            ...(options.ship === undefined ? {} : { ship: options.ship }),
         },
     });
 }

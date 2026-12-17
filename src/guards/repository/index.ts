@@ -7,6 +7,8 @@ import { configContents } from "./configContents.ts";
 import { dependencyDirection } from "./dependencyDirection.ts";
 import { docsPaths } from "./docsPaths.ts";
 import { forbiddenNames } from "./forbiddenNames.ts";
+import { gateChanges } from "./gateChanges.ts";
+import { gardenRegistry } from "./gardenRegistry.ts";
 import { hooks } from "./hooks.ts";
 import { humanDocs } from "./humanDocs.ts";
 import { imagePins } from "./imagePins.ts";
@@ -39,8 +41,10 @@ export const repositoryGuards: readonly Guard[] = [
     noRawColors,
     dependencyDirection,
     hooks,
+    gateChanges,
     suwfrontkitWiring,
     testTiming,
     humanDocs,
     mediaRecipes,
+    gardenRegistry,
 ];

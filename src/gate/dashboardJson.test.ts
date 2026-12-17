@@ -1,38 +1,75 @@
 import { describe, expect, it } from "vitest";
 
-import { collected, many, withPulls } from "./dashboardTesting.ts";
+import { collected, gardenPull, many, withPulls } from "./dashboardTesting.ts";
 import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 
 describe("suwgate dashboard --json", () => {
-    it("AC-dashboard-21: is one object with a schema version, the sources, the attention panel and every question", () => {
+    it("AC-dashboard-21: is one object with a schema version, the sources, the panel and every question", () => {
         const json = JSON.parse(JSON.stringify(dashboardJson(collected()))) as Record<string, unknown>;
 
-        expect(Object.keys(json)).toEqual([
-            "schemaVersion",
-            "repository",
-            "days",
-            "generated",
+        expect(json["schemaVersion"]).toBe(4);
+        expect(json["generated"]).toBe("2026-12-02T10:40:00.000Z");
+        for (const key of [
             "sources",
-            "attention",
-            "pullTimes",
+            "now",
+            "later",
+            "garden",
+            "flaky",
+            "machine",
+            "cost",
             "work",
             "rounds",
             "asked",
             "parallel",
-            "flaky",
-        ]);
-        expect(json["schemaVersion"]).toBe(2);
-        expect(json["generated"]).toBe("2026-12-02T10:40:00.000Z");
+            "structure",
+            "findings",
+            "exceptions",
+            "breakouts",
+        ])
+            expect(json).toHaveProperty(key);
     });
 
-    it("AC-dashboard-21: gives the same numbers as the page for the same input", () => {
-        const data = collected({ ...withPulls(many(5, 0)), garden: null });
-        const json = dashboardJson(data) as { pullTimes: { medianSeconds: number }; attention: { text: string }[] };
+    it("AC-dashboard-21: never has less than the page: every panel item, every number with its change and line, every break-out with its channel and points", () => {
+        const data = collected({
+            ...withPulls(
+                [
+                    ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
+                    ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60 }),
+                ],
+                [gardenPull(30)],
+            ),
+            wall: [{ name: "force pushes blocked", state: "broken", detail: "enable it" }],
+        });
+        const json = JSON.parse(JSON.stringify(dashboardJson(data))) as {
+            now: { text: string; fix: string }[];
+            cost: { rows: { pulls: number; work: { value: number; change: number; trend: { points: unknown[] } } }[] };
+            breakouts: { question: number; row: string; column: string; figure: { trend: { channel: unknown; points: unknown[] } } }[];
+        };
         const html = renderDashboard(data);
 
-        expect(json.pullTimes.medianSeconds).toBe(3 * 3600);
-        expect(html).toContain("A pull request takes 3 h");
-        for (const item of json.attention) expect(html).toContain(item.text);
+        for (const item of json.now) expect(html).toContain(item.fix);
+        expect(json.cost.rows[0]?.pulls).toBe(17);
+        expect(json.cost.rows[0]?.work.trend.points.length).toBeGreaterThan(0);
+        expect(json.breakouts.map((one) => [one.question, one.row, one.column])).toContainEqual([1, "feature · small", "agent work"]);
+        expect(json.breakouts[0]?.figure.trend.channel).not.toBeNull();
+    });
+
+    it("AC-dashboard-61: lists every item waiting for garden and every pull request of the sum with what it adds", () => {
+        const data = collected({
+            ...withPulls(many(6, 0, { kind: "feature", lines: 50, workMinutes: 20 })),
+            gateChanges: [
+                { pull: 139, mergedAt: "2026-11-20T00:00:00Z", files: ["suwgate.yml", "ci.yml"], reason: "the cloud has no browser" },
+            ],
+        });
+        const json = JSON.parse(JSON.stringify(dashboardJson(data))) as {
+            garden: { countedPulls: { number: number; adds: number }[]; queue: { gateChanges: { pull: number; files: string[] }[] } };
+        };
+
+        expect(json.garden.queue.gateChanges.map((one) => [one.pull, one.files])).toEqual([[139, ["suwgate.yml", "ci.yml"]]]);
+        expect(json.garden.countedPulls.map((one) => [one.number, one.adds])).toEqual(
+            data.garden.countedPulls.map((one) => [one.number, 0]),
+        );
+        expect(json.garden.countedPulls).toHaveLength(6);
     });
 });

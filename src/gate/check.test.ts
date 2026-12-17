@@ -278,6 +278,91 @@ describe("the gate as ship runs it", () => {
         expect(recorded?.steps.find((step) => step.id === "lint")).not.toHaveProperty("failed");
     });
 
+    const flaky = (rerunAsked: string[][]): Catalog => ({
+        ...redSuite,
+        stepsFor: () =>
+            toolSteps.map((step) =>
+                step.id === "full-test" ? { ...step, run: 'echo "ran with: $*"; [ $# -gt 0 ] && exit 0; exit 1' } : step,
+            ),
+        failedTests: (_run, step) => (step === "full-test" ? ["notes > trims", "notes > splits"] : []),
+        rerunArguments: (_run, step) => (step === "full-test" ? ["-t", "(notes > trims|notes > splits)"] : []),
+        clearReports: () => {
+            rerunAsked.push(["cleared"]);
+        },
+        passedTests: () => ["notes > trims"],
+    });
+
+    it("AC-dashboard-44: in CI reruns the failed tests of a red step once, records which passed, and the run stays red", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        const events: string[][] = [];
+
+        const result = await check({
+            cwd: root,
+            quick: false,
+            verbose: false,
+            env: { PATH: process.env["PATH"], CI: "true" },
+            catalog: flaky(events),
+            mode: "full",
+        });
+
+        expect(result.exitCode).toBe(1);
+        expect(events).toEqual([["cleared"]]);
+        expect(
+            readRuns(root)
+                .at(-1)
+                ?.steps.find((step) => step.id === "full-test"),
+        ).toMatchObject({
+            verdict: "fail",
+            failed: ["notes > trims", "notes > splits"],
+            passedOnRerun: ["notes > trims"],
+        });
+    });
+
+    it("AC-dashboard-44: does not rerun outside CI", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        const events: string[][] = [];
+
+        await check({ cwd: root, quick: false, verbose: false, env: { PATH: process.env["PATH"] }, catalog: flaky(events), mode: "full" });
+
+        expect(events).toEqual([]);
+        expect(
+            readRuns(root)
+                .at(-1)
+                ?.steps.find((step) => step.id === "full-test"),
+        ).not.toHaveProperty("passedOnRerun");
+    });
+
+    it("AC-dashboard-46: a full gate records the reach of a change and the largest tangle of each part with dependencies between files", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web, dotnet, database]\ndirectories:\n  web: app\n", "README.md": "x" });
+        mkdirSync(path.join(root, "app"));
+        writeFileSync(path.join(root, "app", "a.ts"), 'import { b } from "./b.ts";\nexport const a = 1;');
+        writeFileSync(path.join(root, "app", "b.ts"), 'import { a } from "./a.ts";\nexport const b = a;');
+        writeFileSync(path.join(root, "app", "c.ts"), 'import { a } from "./a.ts";');
+        writeFileSync(path.join(root, "Thing.cs"), "namespace App;\npublic sealed class Thing { }");
+
+        await run(root);
+        await run(root, true);
+        await check({ cwd: root, quick: false, verbose: false, env: { PATH: process.env["PATH"] }, catalog, mode: "ship" });
+
+        const [full, quick, ship] = readRuns(root);
+        expect(full?.structure).toEqual([
+            {
+                profile: "web",
+                files: 3,
+                reach: 0.7778,
+                tangle: ["app/a.ts", "app/b.ts"],
+                worst: [
+                    { file: "app/a.ts", dependencies: 1, tangledWith: ["app/b.ts"] },
+                    { file: "app/b.ts", dependencies: 1, tangledWith: ["app/a.ts"] },
+                    { file: "app/c.ts", dependencies: 1, tangledWith: [] },
+                ],
+            },
+            { profile: "dotnet", files: 1, reach: 1, tangle: [], worst: [] },
+        ]);
+        expect(quick).not.toHaveProperty("structure");
+        expect(ship).not.toHaveProperty("structure");
+    });
+
     it("leaves out the steps it is told to, and runs the rest of the full gate", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
 
@@ -352,7 +437,7 @@ describe("suwgate step", () => {
         ]);
     });
 
-    it("AC-dashboard-30: records with a ship run why its round runs", async () => {
+    it("AC-dashboard-30: records with a ship run why its round runs, the kind of the change and its product lines", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "" });
 
         await check({
@@ -362,10 +447,12 @@ describe("suwgate step", () => {
             env: { PATH: process.env["PATH"] },
             catalog: toolCatalog,
             mode: "ship",
-            reason: "review",
+            ship: { reason: "review", kind: "refactor", productLines: 12 },
         });
 
-        expect(readRuns(root).map((run) => [run.mode, run.reason])).toEqual([["ship", "review"]]);
+        expect(readRuns(root).map((run) => [run.mode, run.reason, run.kind, run.productLines])).toEqual([
+            ["ship", "review", "refactor", 12],
+        ]);
     });
 
     it("runs a step with the steps it needs, not those it only waits for, and hands it the arguments after --", async () => {
@@ -532,6 +619,15 @@ describe("the run history", () => {
             excepted: { style: 1 },
             ci: true,
         });
+    });
+
+    it("AC-dashboard-9: marks a run in a Claude Code cloud session, and leaves a laptop run without the mark", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+
+        await run(root, true, { CLAUDE_CODE_REMOTE: "true" });
+        await run(root, true);
+
+        expect(history(root).map((line) => line["cloud"])).toEqual([true, undefined]);
     });
 
     it("records a quick run over its budget as green and over budget", async () => {
