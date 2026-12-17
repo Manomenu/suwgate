@@ -457,7 +457,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h3>Gdy agent zmienia bramkę</h3>
   <ul class="checks">
     <li><code>AC-gate-changes-1</code> <b>Bez blokady.</b> Agent zmienia pliki bramki (konfigurację suwgate, workflow CI, konfiguracje narzędzi, które bramka chroni) bez zgody i bez specjalnej sesji, niezależnie od tego, czym to robi.</li>
-    <li><code>AC-gate-changes-2</code> <b>Zawsze osobno.</b> Szybka bramka i ship odrzucają gałąź, która zmienia pliki bramki i kod produktu naraz. Komunikat mówi, żeby zmianę bramki przenieść do osobnego PR-a. Takim PR-em ship nie zatrzymuje się na proof, a po zielonym CI scala go sam.</li>
+    <li><code>AC-gate-changes-2</code> <b>Zawsze osobno.</b> Wspólne zasady (AGENTS.shared.md) mówią agentowi z góry, że zmiana plików bramki idzie w osobnym PR-ze z powodem. Gdy agent zmienia plik bramki na gałęzi z kodem produktu albo odwrotnie, hak mówi mu to od razu przy edycji, bez blokowania. Szybka bramka i ship odrzucają gałąź, która zmienia pliki bramki i kod produktu naraz. Komunikat mówi, żeby zmianę bramki przenieść do osobnego PR-a. Takim PR-em ship nie zatrzymuje się na proof, a po zielonym CI scala go sam.</li>
     <li><code>AC-gate-changes-3</code> <b>Widocznie, do sprawdzenia przez garden.</b> Każda zmiana plików bramki scalona od ostatniego sprzątania jest w kolejce garden (pytanie 9 dashboardu) z PR-em i powodem z jego opisu, a nowy wyjątek albo pominięcie również w pytaniu 8.</li>
   </ul>
 </section>
