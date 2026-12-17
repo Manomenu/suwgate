@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.40.6
+
+### Patch Changes
+
+- ship runs a new or changed e2e test 10 times as 10 runs of the e2e step, each against a fresh database and server, so a test that adds fixed data no longer fails its second run. Each run costs the step's fixed start (about 22 s in suwstocks) on top of its tests.
+
 ## 0.40.5
 
 ### Patch Changes

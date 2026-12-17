@@ -103,30 +103,39 @@ describe("ship", () => {
         expect(received.filter((arg) => !arg.startsWith("--"))).toEqual(["web/e2e/notes.e2e.ts"]);
     });
 
-    it("AC-test-bindings-2: ship runs each new or changed e2e test 10 times in a row without retries, and one failure stops it naming the test as flaky before merge", async () => {
+    it("AC-test-bindings-2: ship runs each new or changed e2e test 10 times in a row without retries, each run a fresh e2e step, and one failure stops it naming the test as flaky before merge", async () => {
         git("checkout", "-qb", "feature/x");
         commit("web/e2e/notes.e2e.ts");
-        let received: readonly string[] = [];
+        const runs: (readonly string[])[] = [];
 
-        const verdict = await ship(root, {
+        const passed = await ship(root, {
             changedFiles: () => changedFiles(root),
             gate: green,
-            e2e: (args) => {
-                received = args;
-                return Promise.resolve({
-                    exitCode: 1,
-                    text: "1 failed",
-                    failed: [`notes › ${["AC", "notes", "1"].join("-")}: saves a note`],
-                });
-            },
+            e2e: (args) => (runs.push(args), green()),
         });
 
-        expect(received).toEqual(
-            expect.arrayContaining(["web/e2e/notes.e2e.ts", "--repeat-each=10", "--retries=0", "--workers=1", "--max-failures=1"]),
-        );
-        expect(verdict.exitCode).toBe(1);
-        expect(verdict.message).toContain("saves a note failed within 10 runs in a row");
-        expect(verdict.message).toContain("flaky before it is even merged");
+        expect(passed.exitCode).toBe(0);
+        expect(runs).toEqual(Array.from({ length: 10 }, () => ["web/e2e/notes.e2e.ts", "--retries=0", "--max-failures=1"]));
+
+        rmSync(path.resolve(root, git("rev-parse", "--git-path", "suwgate-ship")));
+        let calls = 0;
+        const failed = await ship(root, {
+            changedFiles: () => changedFiles(root),
+            gate: green,
+            e2e: () =>
+                ++calls < 3
+                    ? green()
+                    : Promise.resolve({
+                          exitCode: 1,
+                          text: "1 failed",
+                          failed: [`notes › ${["AC", "notes", "1"].join("-")}: saves a note`],
+                      }),
+        });
+
+        expect(calls).toBe(3);
+        expect(failed.exitCode).toBe(1);
+        expect(failed.message).toContain("saves a note failed in run 3 of 10 in a row, each run against a fresh database");
+        expect(failed.message).toContain("flaky before it is even merged");
         expect(() => record()).toThrow();
     });
 
