@@ -278,6 +278,60 @@ describe("the gate as ship runs it", () => {
         expect(recorded?.steps.find((step) => step.id === "lint")).not.toHaveProperty("failed");
     });
 
+    const flaky = (rerunAsked: string[][]): Catalog => ({
+        ...redSuite,
+        stepsFor: () =>
+            toolSteps.map((step) =>
+                step.id === "full-test" ? { ...step, run: 'echo "ran with: $*"; [ $# -gt 0 ] && exit 0; exit 1' } : step,
+            ),
+        failedTests: (_run, step) => (step === "full-test" ? ["notes > trims", "notes > splits"] : []),
+        rerunArguments: (_run, step) => (step === "full-test" ? ["-t", "(notes > trims|notes > splits)"] : []),
+        clearReports: () => {
+            rerunAsked.push(["cleared"]);
+        },
+        passedTests: () => ["notes > trims"],
+    });
+
+    it("AC-dashboard-44: in CI reruns the failed tests of a red step once, records which passed, and the run stays red", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        const events: string[][] = [];
+
+        const result = await check({
+            cwd: root,
+            quick: false,
+            verbose: false,
+            env: { PATH: process.env["PATH"], CI: "true" },
+            catalog: flaky(events),
+            mode: "full",
+        });
+
+        expect(result.exitCode).toBe(1);
+        expect(events).toEqual([["cleared"]]);
+        expect(
+            readRuns(root)
+                .at(-1)
+                ?.steps.find((step) => step.id === "full-test"),
+        ).toMatchObject({
+            verdict: "fail",
+            failed: ["notes > trims", "notes > splits"],
+            passedOnRerun: ["notes > trims"],
+        });
+    });
+
+    it("AC-dashboard-44: does not rerun outside CI", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        const events: string[][] = [];
+
+        await check({ cwd: root, quick: false, verbose: false, env: { PATH: process.env["PATH"] }, catalog: flaky(events), mode: "full" });
+
+        expect(events).toEqual([]);
+        expect(
+            readRuns(root)
+                .at(-1)
+                ?.steps.find((step) => step.id === "full-test"),
+        ).not.toHaveProperty("passedOnRerun");
+    });
+
     it("leaves out the steps it is told to, and runs the rest of the full gate", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
 

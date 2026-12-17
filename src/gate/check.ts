@@ -11,7 +11,7 @@ import { branchOf, headOf, recordRun, suwgateVersion, type RunMode, type RunReco
 import { allSteps, GUARDS_STEP, listSteps, plan, type Target } from "./plan.ts";
 import { report } from "./report.ts";
 import { changedFiles, fileOnMaster, repositoryFiles, repositoryRoot } from "./repository.ts";
-import { runSteps, type StepResult } from "./runner.ts";
+import { rerunStep, runSteps, type StepResult } from "./runner.ts";
 
 const DEFAULT_QUICK_LIMIT_SECONDS = 20;
 
@@ -118,14 +118,23 @@ async function run(
     const keep = options.runFolder !== undefined;
     const runFolder = options.runFolder ?? mkdtempSync(path.join(tmpdir(), "suwgate-run-"));
     const failedTests = new Map<string, string[]>();
-    const results = await runSteps(
-        steps,
-        { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder },
-        prepared.stepLimit,
-    )
-        .then((finished) => {
+    const passedOnRerun = new Map<string, string[]>();
+    const stepEnv = { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder };
+    const rerunsFailed = (options.env["CI"] ?? "") !== "" && !options.quick && options.target === undefined;
+    const results = await runSteps(steps, stepEnv, prepared.stepLimit)
+        .then(async (finished) => {
             for (const result of finished.filter((one) => one.status === "fail")) {
-                failedTests.set(result.step.id, options.catalog.failedTests?.(runFolder, result.step.id) ?? []);
+                const id = result.step.id;
+                failedTests.set(id, options.catalog.failedTests?.(runFolder, id) ?? []);
+                const args = rerunsFailed ? (options.catalog.rerunArguments?.(runFolder, id) ?? []) : [];
+                if (args.length === 0) continue;
+                options.catalog.clearReports?.(runFolder, id);
+                await rerunStep(result.step, args, stepEnv, prepared.stepLimit);
+                const passed = new Set(options.catalog.passedTests?.(runFolder, id) ?? []);
+                passedOnRerun.set(
+                    id,
+                    (failedTests.get(id) ?? []).filter((name) => passed.has(name)),
+                );
             }
             return finished;
         })
@@ -153,6 +162,7 @@ async function run(
                 root,
                 results,
                 failedTests,
+                passedOnRerun,
                 passed,
                 elapsed: (performance.now() - began) / 1000,
                 overBudget: quickLimit !== null && totalSeconds > quickLimit && results.every((result) => result.status !== "fail"),
@@ -170,6 +180,7 @@ function runRecord(input: {
     root: string;
     results: readonly StepResult[];
     failedTests: ReadonlyMap<string, string[]>;
+    passedOnRerun: ReadonlyMap<string, string[]>;
     passed: boolean;
     elapsed: number;
     overBudget: boolean;
@@ -186,11 +197,13 @@ function runRecord(input: {
         overBudget: input.overBudget,
         steps: input.results.map((result) => {
             const failed = input.failedTests.get(result.step.id) ?? [];
+            const rerun = input.passedOnRerun.get(result.step.id) ?? [];
             return {
                 id: result.step.id,
                 verdict: result.status,
                 seconds: tenths(result.elapsed ?? 0),
                 ...(failed.length === 0 ? {} : { failed }),
+                ...(rerun.length === 0 ? {} : { passedOnRerun: rerun }),
             };
         }),
         ran: tally?.ran ?? [],

@@ -16,6 +16,11 @@ pins, tool versions) is fixed here. `gate.yml` derives the rest: the runner is `
 `database-up` step starts the database, in CI as on a laptop (`suwgate dev db up` with a `dev` section, which runs `dev.database.up`
 where a repository has its own script).
 
+In CI the full gate reruns the failed tests of a red step once, alone, on the same commit (`vitest -t`, `playwright --grep`,
+`dotnet test --filter-method`, from the names the step's report holds); a step without test names is not rerun. The run stays red
+whatever the result: the names that passed on the second try are recorded as `passedOnRerun` on that step of the run record, and such
+a test is flaky.
+
 `gate.yml` outputs `proven`: `true` when the push's tree had already passed and the gate was skipped.
 
 The main branch of a repository that calls `gate.yml` must require the gate's check (the caller's job name, then `/ gate`, e.g. `gate / gate`)

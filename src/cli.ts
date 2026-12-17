@@ -23,7 +23,17 @@ import { formatReviewKinds, REVIEW_KINDS } from "./gate/reviewKinds.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
-import { discoverApiIn, dotnetGuards, failedTests, holdoutStep, stepsFor, verdict } from "./profiles/index.ts";
+import {
+    clearReports,
+    discoverApiIn,
+    dotnetGuards,
+    failedTests,
+    holdoutStep,
+    passedTests,
+    rerunArguments,
+    stepsFor,
+    verdict,
+} from "./profiles/index.ts";
 import { readTimes, reportLocation } from "./profiles/reports.ts";
 import { doctor, type DoctorVerdict } from "./session/doctor.ts";
 import { lastGarden, parseFound, recordGarden } from "./session/gardenRecord.ts";
@@ -110,7 +120,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
 Every step has a ceiling (SUWGATE_STEP_LIMIT seconds overrides them all). A step whose tool is missing is SKIP,
 and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage or suwgate.yml problem.`;
 
-const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests };
+const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests, rerunArguments, clearReports, passedTests };
 
 function editHookProject(root: string): EditHookProject {
     const loaded = loadConfig(root, catalog);
