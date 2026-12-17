@@ -1,10 +1,26 @@
 # @maniumek/suwgate
 
+## 0.40.0
+
+### Minor Changes
+
+- The dashboard tells flaky tests from machine-dependent ones. A test is flaky when it both passed and failed on the same commit and the same machine (a pass on CI's rerun counts), wherever else it ran; it is machine-dependent only when it failed twice or more on one machine and passed twice or more on another, on the same commit; a pass counts only from a run of the whole gate, never from ship's run of the changed e2e tests. A step of one run where 5 or more tests failed is one broken run (in `--json` under `broken`), not that many flaky tests. Every run records the first line of each failed test's error (`errors` on the step, at most 200 characters, connection strings, passwords and tokens hidden); the panel lists each flaky or machine item's tests with that line behind ▸, and `--json` has it as `error`. `dashboard --json` is now `schemaVersion` 5: `flaky` and `machine` gain `error`, panel items may carry `list`, and `broken` is new; a reader of version 4 reads the new fields or ignores them. A catalog's `failedTests` now returns `{ name, message }`.
+
 ## 0.39.0
 
 ### Minor Changes
 
-- The dashboard tells flaky tests from machine-dependent ones. A test is flaky when it both passed and failed on the same commit and the same machine (a pass on CI's rerun counts), wherever else it ran; it is machine-dependent only when it failed twice or more on one machine and passed twice or more on another, on the same commit. A step of one run where 5 or more tests failed is one broken run (in `--json` under `broken`), not that many flaky tests. Every run records the first line of each failed test's error (`errors` on the step, at most 200 characters, connection strings, passwords and tokens hidden); the panel lists each flaky or machine item's tests with that line behind ▸, and `--json` has it as `error`. `dashboard --json` is now `schemaVersion` 5: `flaky` and `machine` gain `error`, panel items may carry `list`, and `broken` is new; a reader of version 4 reads the new fields or ignores them. A catalog's `failedTests` now returns `{ name, message }`.
+- The shared PostgreSQL of a repository's checkouts no longer goes down under their tests.
+  
+  - `suwgate dev db down` stops only `dev.compose.extraServices` and leaves the database running, because the tests of every checkout
+    use it: stopping it with the dev stack failed their gates. It prints the compose command that stops the database anyway.
+  - New guard `compose-postgres` (set `stack`): a PostgreSQL service of a compose file must bound its healthcheck's `pg_isready`
+    with its own `-t` shorter than the healthcheck's `timeout` (under load the container engine killed the check while it held a
+    connection, and PostgreSQL restarted every connection), and must raise `max_connections` to at least 400.
+  
+  What a repository must change: in the database service of `compose.yaml`, write the healthcheck as
+  `pg_isready -t 2 ...` with `timeout: 10s`, and add `command: ["postgres", "-c", "max_connections=400"]`, then recreate the container
+  (`suwgate dev db up`).
 
 ## 0.38.0
 

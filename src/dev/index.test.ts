@@ -68,6 +68,31 @@ describe("suwgate dev", () => {
         expect(failing.err).toEqual(["suwgate.yml has no dev section"]);
     });
 
+    it("AC-shared-test-database-1: db down stops the extra services only, leaves the database running and says why and how to stop it", async () => {
+        const { io, out } = recordingIo();
+        const { exec, calls } = fakeExec();
+        const { env } = environment(() => settingsOf({ name: "myapp", compose: { extraServices: ["mail"] } }));
+
+        expect(await dev(["db", "down"], { ...env, io, exec })).toBe(0);
+
+        expect(calls.map((call) => call.argv)).toEqual([
+            ["docker", "compose", "-f", "/repo/compose.yaml", "--profile", "db", "stop", "mail"],
+        ]);
+        expect(out.join("\n")).toContain("the database keeps running: the tests of every checkout of this repository use it");
+        expect(out.join("\n")).toContain("to stop it anyway: docker compose -f /repo/compose.yaml --profile db stop db");
+    });
+
+    it("AC-shared-test-database-1: db down without extra services runs nothing", async () => {
+        const { io, out } = recordingIo();
+        const { exec, calls } = fakeExec();
+        const { env } = environment();
+
+        expect(await dev(["db", "down"], { ...env, io, exec })).toBe(0);
+
+        expect(calls).toEqual([]);
+        expect(out.join("\n")).toContain("the database keeps running");
+    });
+
     it("runs a command with the settings of the repository", async () => {
         const { env, out } = environment();
         expect(await dev(["db", "up"], env)).toBe(0);
