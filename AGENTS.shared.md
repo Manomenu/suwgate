@@ -51,8 +51,12 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
   force-push or deleting an unmerged branch.
 - An agent merges a pull request on a green CI, and one with a PR proof only after the owner agreed with that proof; the owner
   never has to click the merge. An agent may release. Only CI publishes: nobody logs in to a registry.
-- A branch merged into `master` is deleted right after the merge: local, remote and its worktree, with `git branch -d`, which
-  refuses unmerged work. Needed again? Start a new one from `master`.
+- A branch merged into `master` is deleted right after the merge: local, remote and its worktree. The main checkout (the
+  repository root) is the owner's and may run his dev server: nothing is checked out, switched, pulled or merged there, also
+  not to make a delete pass. Run `git fetch --prune origin` and `git worktree remove <path>`, then `git branch -d <branch>`;
+  when it refuses only because the local `master` is behind, delete with `git branch -D <branch>` once
+  `git merge-base --is-ancestor <branch> origin/master` passes or, after a squash merge, `gh pr view <branch> --json state`
+  says `MERGED`. Needed again? Start a new one from `master`.
 - A change with a red gate is not committed: it stays in the working tree and the summary says why.
 - One task, one branch. Unrelated refactors, renames, version bumps and fixes go to their own branch or into `TODO.md`; say so
   once when you reach for one, and put it in if the owner confirms.

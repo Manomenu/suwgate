@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.40.2
+
+### Patch Changes
+
+- The shared rules delete a merged branch without moving the main checkout: `git fetch --prune origin`, `git worktree remove`, `git branch -d`, and when it refuses only because the local `master` is behind, `git branch -D` once the branch is in `origin/master` or its pull request is merged; never a checkout, pull or merge in the repository root. The ship skill merges `origin/master` only in the branch's own folder.
+
 ## 0.40.1
 
 ### Patch Changes
