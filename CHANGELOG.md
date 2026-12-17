@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.36.3
+
+### Patch Changes
+
+- Nobody reads the diff: a change on the always-careful list is a pull request of its own and merges like any other.
+
 ## 0.36.2
 
 ### Patch Changes

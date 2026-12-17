@@ -82,8 +82,9 @@ cannot see:
 
 ## Review
 
-A person also reads the diff only when the change touches the always-careful list that `AGENTS.md` names. The list is revised
-after incidents.
+Nobody reads the diff. A change that touches the always-careful list that `AGENTS.md` names is a pull request of its own, never
+mixed with another change, so it can be found and reverted alone; it merges like any other, and its review by a separate agent
+is never dropped. The list is revised after incidents.
 
 ## Docs, names and secrets
 
