@@ -345,7 +345,7 @@ function flakyItems(flaky: readonly RerunTest[]): AttentionItem[] {
     return [
         ...groups.map((group) => ({
             kind: "flaky" as const,
-            text: `${plural(group.length, "test")} of ${group[0]?.step ?? ""} failed together in the same ${plural(group[0]?.runs.length ?? 0, "run")}: one shared cause (the stack, the network or an external service)`,
+            text: `${plural(group.length, "test")} of ${group[0]?.step ?? ""} failed together in ${(group[0]?.runs.length ?? 0) === 1 ? "one run" : `the same ${String(group[0]?.runs.length ?? 0)} runs`}: one shared cause (the stack, the network or an external service)`,
             fix: "find the shared cause",
             list: named(group),
         })),
