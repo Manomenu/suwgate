@@ -10,7 +10,7 @@ loopback, its data in a named volume that survives down. Needs docker (on Fedora
 A repository whose database is not a compose service names its own commands in dev.database.up and dev.database.psql:
 up and psql run them, the other commands are its own.
   up       start it (and dev.compose.extraServices), or leave it running, and wait until it answers; prints its address
-  down     stop it, the data stays in the volume
+  down     stop dev.compose.extraServices; the database keeps running, because the tests of every checkout use it
   reset    delete the containers and the volume with all the data, after asking (--yes does not ask)
   psql     psql in it as its owner in the app's database, e.g. suwgate dev db psql -d postgres -c "select 1"
   logs     follow its log
@@ -28,7 +28,8 @@ const NO_DAEMON =
     "suwgate dev db: docker answers nothing, so its daemon is not running: start it (sudo systemctl start docker; in a container without systemd, such as a cloud session: sudo dockerd > /tmp/dockerd.log 2>&1 &), then run this again";
 
 export type DbCommand =
-    | { kind: "up" | "down" | "logs" | "status" }
+    | { kind: "up" | "logs" | "status" }
+    | { kind: "down" }
     | { kind: "prune" }
     | { kind: "reset"; yes: boolean }
     | { kind: "psql"; args: readonly string[] };
@@ -67,14 +68,14 @@ export function databaseUrl(settings: DevSettings): string {
     return `postgresql://${user}:${password}@localhost:${settings.ports.database}/${name}`;
 }
 
-export function dbArgv(settings: DevSettings, command: Exclude<DbCommand, { kind: "prune" }>, interactive: boolean): string[] {
+type ComposeCommand = Exclude<DbCommand, { kind: "prune" | "down" }>;
+
+export function dbArgv(settings: DevSettings, command: ComposeCommand, interactive: boolean): string[] {
     const base = composeBase(settings);
     const service = settings.compose.databaseService;
     switch (command.kind) {
         case "up":
             return [...base, "up", "-d", "--wait", ...databaseServices(settings)];
-        case "down":
-            return [...base, "stop", ...databaseServices(settings)];
         case "reset":
             return [...base, "down", "--volumes"];
         case "psql":
@@ -169,6 +170,19 @@ export async function pruneDatabases(settings: DevSettings, exec: Exec, io: Io, 
     return 0;
 }
 
+async function stopExtraServices(settings: DevSettings, exec: Exec, io: Io): Promise<number> {
+    const { extraServices, databaseService } = settings.compose;
+    if (extraServices.length > 0) {
+        const { status } = await exec([...composeBase(settings), "stop", ...extraServices]);
+        if (status !== 0) return status;
+        io.out(`stopped ${extraServices.join(", ")}`);
+    }
+    io.out(
+        `the database keeps running: the tests of every checkout of this repository use it, and stopping it fails their gates; to stop it anyway: ${composeBase(settings).join(" ")} stop ${databaseService}`,
+    );
+    return 0;
+}
+
 export async function runDb(command: DbCommand, environment: DbEnvironment): Promise<number> {
     const { settings, exec, io } = environment;
     if (command.kind === "prune") {
@@ -179,6 +193,7 @@ export async function runDb(command: DbCommand, environment: DbEnvironment): Pro
     }
     const own = ownCommand(settings, command);
     if (own !== null) return runOwn(own, command, environment);
+    if (command.kind === "down") return stopExtraServices(settings, exec, io);
     if (command.kind === "reset" && !command.yes) {
         const answer = await environment.ask("Delete the local database with all its data? [y/N] ");
         if (answer.trim() !== "y") {
@@ -201,7 +216,6 @@ export async function runDb(command: DbCommand, environment: DbEnvironment): Pro
         return 0;
     }
     const { status } = await exec(argv);
-    if (status === 0 && command.kind === "down") io.out("stopped (the data stays in the volume)");
     if (status === 0 && command.kind === "reset") io.out("deleted; `suwgate dev db up` starts an empty one");
     return status;
 }

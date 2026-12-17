@@ -416,6 +416,7 @@ source. Every guard of this table is listed, with its set:
 | `media-recipes`                      | stack | a web app has `just record` and `just screenshot`, its own tools built from blocks for the videos and pictures of a PR proof or a recap           |
 | `image-pins`                         | stack | every container image is pinned to a version                                                                                                      |
 | `compose-ports`                      | stack | compose publishes ports on the loopback only                                                                                                      |
+| `compose-postgres`                   | stack | a compose PostgreSQL service bounds its healthcheck's `pg_isready` (`-t`) below the healthcheck's `timeout` and takes at least 400 connections    |
 | `dependency-direction`               | stack | a library never depends on an application, and no repository depends on a package its settings forbid                                             |
 | `connection-host`                    | stack | a connection string names the host by its address                                                                                                 |
 | `appsettings-bound`                  | stack | every section of `appsettings*.json` is read by the code                                                                                          |
