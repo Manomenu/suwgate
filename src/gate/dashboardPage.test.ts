@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DashboardInput } from "./dashboard.ts";
 import { collected, gardened, gardenPull, many, shipped, withPulls } from "./dashboardTesting.ts";
-import { renderDashboard } from "./dashboardPage.ts";
+import { INFO_TOGGLE, renderDashboard } from "./dashboardPage.ts";
 
 const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions", "garden"];
 
@@ -61,13 +61,14 @@ describe("the dashboard page", () => {
         const html = page();
 
         for (const id of ["attention", ...SECTIONS]) expect(html).toContain(`<section id="${id}"`);
-        expect(html).not.toMatch(/<script|<link|src="http|href="http/);
+        expect(html).not.toMatch(/<script[^>]* src=|<link|src="http|href="http|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|import\(/);
     });
 
-    it("AC-dashboard-2: has no button, form or script: the only inputs choose which chart or which row's items are open", () => {
+    it("AC-dashboard-2: has no button, form or script but the one that opens and closes ⓘ: the only inputs choose which chart or which row's items are open", () => {
         const html = page(busy());
 
-        expect(html).not.toMatch(/<button|<form|<script/);
+        expect(html.split(INFO_TOGGLE)).toHaveLength(2);
+        expect(html.replace(INFO_TOGGLE, "")).not.toMatch(/<button|<form|<script/);
         expect([...html.matchAll(/<input [^>]*>/g)].every(([input]) => /type="(radio|checkbox)"/.test(input))).toBe(true);
     });
 
@@ -176,7 +177,7 @@ describe("the dashboard page", () => {
         const html = page(busy());
         const cost = section(html, "cost");
 
-        expect(cost).toMatch(/<label class="pick" for="cost-d0"[^>]*><svg class="spark"/);
+        expect(cost).toMatch(/<label class="opens pick" title="show its chart" for="cost-d0"[^>]*><svg class="spark"/);
         expect(cost).toContain('<input class="pickin" type="radio" name="cost-d" id="cost-none" checked>');
         expect(cost.match(/ checked>/g)).toHaveLength(1);
         expect(cost).toMatch(
@@ -218,7 +219,7 @@ describe("the dashboard page", () => {
         const own = section(html, "attention");
 
         expect(own).toMatch(
-            /<input class="pickin" type="checkbox" id="now-unseen"><span class="mark">unseen<\/span><label class="open" for="now-unseen">1 pull request merged [^<]+<\/label>/,
+            /<input class="pickin" type="checkbox" id="now-unseen"><label class="opens open" for="now-unseen"><span class="mark">unseen<\/span>1 pull request merged [^<]+<\/label>/,
         );
         expect(own).toMatch(/<tr class="gq now-unseen sub last"><td class="name">#43<\/td><\/tr>/);
         expect(html).toContain("#attention:has(#now-unseen:checked) tr.now-unseen{display:table-row}");
@@ -229,7 +230,9 @@ describe("the dashboard page", () => {
         const own = section(html, "garden");
 
         expect(text(own)).toMatch(/sum toward garden \d+(\.\d)? of \d+(\.\d)? PRs?/);
-        expect(own).toMatch(/<label class="pick" for="garden-d0"[^>]*><svg class="spark"[^>]*><line class="threshold"/);
+        expect(own).toMatch(
+            /<label class="opens pick" title="show its chart" for="garden-d0"[^>]*><svg class="spark"[^>]*><line class="threshold"/,
+        );
         expect(own).toMatch(
             /<div class="cr cr-garden-d0"><div class="crhead"><span>Sum toward garden · each pull request since the garden of [^<]+<\/span>/,
         );
@@ -253,7 +256,7 @@ describe("the dashboard page", () => {
         expect(text(own)).toContain("#139 · suwgate.yml, ci.yml · “the cloud has no browser”");
         expect(text(own)).toContain("exceptions whose code changed 1 question 8");
         expect(text(own)).toContain("retry when fetching prices · a.ts");
-        expect(own).toContain('<input class="pickin" type="checkbox" id="gq-gateChanges"><label class="open" for="gq-gateChanges">');
+        expect(own).toContain('<input class="pickin" type="checkbox" id="gq-gateChanges"><label class="opens open" for="gq-gateChanges">');
         expect(own).toMatch(/<tr class="gq gq-gateChanges sub last">/);
         expect(text(own)).not.toMatch(/files to untangle|review noise, growing|other findings, growing/);
     });

@@ -14,6 +14,8 @@ import { headerInfo, info, panelInfo, partInfo, PARTS, sectionInfo } from "./das
 import type { RuleException } from "./ruleExceptions.ts";
 import type { Figure } from "./trend.ts";
 
+const FOCUS = "outline:2px solid var(--ink);outline-offset:2px;border-radius:4px";
+
 const STYLE = `
 :root{--bg:#fafafa;--surface:#fff;--text:#1d1d1f;--muted:#6b6b70;--line:#e2e2e6;--band:#e6e6e1;--ink:#6f6f6b;--worse:#c62828;--better:#2e7d32}
 @media (prefers-color-scheme:dark){:root{--bg:#121214;--surface:#1a1a1d;--text:#e8e8ea;--muted:#9a9aa0;--line:#2c2c31;--band:#2a2a2e;--ink:#a8a8ae;--worse:#ff7b72;--better:#6fcf86}}
@@ -67,14 +69,22 @@ svg .marker{stroke:var(--muted);stroke-dasharray:3 3}
 svg .label{fill:var(--muted);font-size:11px}
 svg.chart{width:100%;height:auto;display:block}
 .pickin{position:absolute;opacity:0;pointer-events:none}
-label.pick{cursor:pointer;display:inline-block;line-height:0}
-label.pick:hover svg{outline:1px solid var(--line);outline-offset:2px}
+.opens{cursor:pointer}
+.opens::before{content:"";display:inline-block;flex:none;width:6px;height:6px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(var(--turn,-45deg))}
+label.pick{display:inline-flex;align-items:center;gap:6px;line-height:1}
+table:has(label.open) td.name{position:relative;padding-left:18px}
+table:has(label.open) tr.sub td.name{padding-left:42px}
+table:has(label.open) tr.sub td.name::before,table:has(label.open) tr.sub td.name::after{left:26px}
+label.open::before{position:absolute;left:2px;top:13px}
+.jumps::after{content:" ↓";color:var(--ink);font-size:13px}
+.jumps:focus-visible{${FOCUS}}
 .cr{display:none;margin-top:10px}
 .crhead{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted)}
 .crclose{cursor:pointer;padding:0 4px}
 .info{position:relative;display:inline-block;margin-left:6px;color:var(--muted);font-size:13px;font-weight:400;cursor:help;outline:none;text-transform:none;letter-spacing:0}
 .info .tip{display:none;position:absolute;left:-8px;top:22px;z-index:5;width:max-content;max-width:420px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.45;box-shadow:0 4px 16px rgba(0,0,0,.12)}
-.info:hover .tip,.info:focus .tip{display:block}
+.info.on .tip,.info:focus-visible .tip{display:block}
+@media (hover:hover){.info:hover .tip{display:block}}
 .info .tip .t-r{margin:0 0 8px}.info .tip .t-r:last-child{margin:0}
 .t-w{font-weight:600;display:flex;gap:6px;align-items:baseline}.t-i{font-size:12px}
 .t-fl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
@@ -112,7 +122,6 @@ svg text.threshold{fill:var(--worse);stroke:none}
 .sumline .num{color:var(--muted);font-variant-numeric:tabular-nums}
 .sum{font-size:20px;font-weight:600;color:var(--text)}
 tr.gq{display:none}
-label.open{cursor:pointer}
 `;
 
 const TITLE: Readonly<Record<SectionId, string>> = {
@@ -139,6 +148,33 @@ const NUMBER: Readonly<Record<SectionId, number>> = {
     garden: 9,
 };
 
+type Click = { opens: string; look: "row" | "line" } | { jumps: SectionId };
+
+function clickable(click: Click, body: string): string {
+    if ("jumps" in click) return `<a class="jumps" href="#${click.jumps}">${body}</a>`;
+    const look = click.look === "row" ? `class="opens open"` : `class="opens pick" title="show its chart"`;
+    return `<label ${look} for="${click.opens}">${body}</label>`;
+}
+
+function toggled(scope: string, id: string, shows: string): string {
+    const when = (state: string): string => `#${scope}:has(#${id}:${state})`;
+    return `${when("checked")} ${shows}${when("checked")} label[for="${id}"]{--turn:45deg}${when("focus-visible")} label[for="${id}"]{${FOCUS}}`;
+}
+
+export const INFO_TOGGLE = `<script>
+const closeAll = (except) => document.querySelectorAll(".info.on").forEach((one) => one !== except && one.classList.remove("on"));
+document.addEventListener("click", (event) => {
+    const info = event.target.closest(".info");
+    closeAll(info);
+    if (info !== null && event.target.closest(".tip") === null) info.classList.toggle("on");
+});
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    closeAll(null);
+    if (document.activeElement?.classList.contains("info")) document.activeElement.blur();
+});
+</script>`;
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function stamp(date: Date): string {
@@ -159,14 +195,13 @@ function chartsOf(section: SectionId, garden: string | null, gardens: readonly s
     const css: string[] = [];
     const open = (small: string, title: string, big: string): string => {
         const id = `${section}-d${radios.length}`;
+        if (radios.length === 0) css.push(`#${section}:has(#${section}-none:focus-visible) label[for="${id}"]{${FOCUS}}`);
         radios.push(`<input class="pickin" type="radio" name="${section}-d" id="${id}">`);
         panes.push(
             `<div class="cr cr-${id}"><div class="crhead"><span>${escapeHtml(title)}</span><label class="crclose" for="${section}-none" aria-label="close">✕</label></div>${big}</div>`,
         );
-        css.push(
-            `#${section}:has(#${id}:checked) .cr-${id}{display:block}#${section}:has(#${id}:checked) label[for="${id}"] svg{outline:2px solid var(--ink);outline-offset:2px}`,
-        );
-        return `<label class="pick" for="${id}" title="show its chart">${small}</label>`;
+        css.push(toggled(section, id, `.cr-${id}{display:block}`));
+        return clickable({ opens: id, look: "line" }, small);
     };
     return {
         css,
@@ -394,8 +429,8 @@ function queueRows<K extends keyof GardenQueue>(key: K, items: GardenQueue[K], c
     if (items.length === 0) return [];
     const row: QueueRow<K> = QUEUE_ROWS[key];
     const id = `gq-${key}`;
-    css.push(`#garden:has(#${id}:checked) tr.${id}{display:table-row}`);
-    const head = `<tr><td class="name"><input class="pickin" type="checkbox" id="${id}"><label class="open" for="${id}">${escapeHtml(row.label)}</label></td><td class="num">${items.length}</td><td class="num">${escapeHtml(row.from)}</td></tr>`;
+    css.push(toggled("garden", id, `tr.${id}{display:table-row}`));
+    const head = `<tr><td class="name"><input class="pickin" type="checkbox" id="${id}">${clickable({ opens: id, look: "row" }, escapeHtml(row.label))}</td><td class="num">${items.length}</td><td class="num">${escapeHtml(row.from)}</td></tr>`;
     const sub = subRows(
         (items as readonly GardenQueue[K][number][]).map((item) => `<tr><td class="name" colspan="3">${row.text(item)}</td></tr>`),
     ).map((one) => one.replace('<tr class="sub', `<tr class="gq ${id} sub`));
@@ -451,7 +486,7 @@ function item(one: AttentionItem): string {
     const note = `<span class="note">${escapeHtml(one.fix)}</span>`;
     if (one.list === undefined) return `<tr><td class="name">${mark}${escapeHtml(one.text)}${note}</td></tr>`;
     const id = `now-${one.kind}`;
-    const head = `<tr><td class="name"><input class="pickin" type="checkbox" id="${id}">${mark}<label class="open" for="${id}">${escapeHtml(one.text)}</label>${note}</td></tr>`;
+    const head = `<tr><td class="name"><input class="pickin" type="checkbox" id="${id}">${clickable({ opens: id, look: "row" }, `${mark}${escapeHtml(one.text)}`)}${note}</td></tr>`;
     const sub = subRows(one.list.map((entry) => `<tr><td class="name">${escapeHtml(entry)}</td></tr>`)).map((row) =>
         row.replace('<tr class="sub', `<tr class="gq ${id} sub`),
     );
@@ -461,7 +496,7 @@ function item(one: AttentionItem): string {
 function itemCss(items: readonly AttentionItem[]): string {
     return items
         .filter((one) => one.list !== undefined)
-        .map((one) => `#attention:has(#now-${one.kind}:checked) tr.now-${one.kind}{display:table-row}`)
+        .map((one) => toggled("attention", `now-${one.kind}`, `tr.now-${one.kind}{display:table-row}`))
         .join("");
 }
 
@@ -479,7 +514,7 @@ function rail(data: DashboardData): string {
             `<div class="rgroup"><div class="rname">${part.name}${partInfo(part.question)}</div><ol>${part.sections
                 .map(
                     (id) =>
-                        `<li><span class="rn">${NUMBER[id]}</span><a href="#${id}">${escapeHtml(TITLE[id])}</a>${warns(id) === 0 ? "" : `<span class="rw">⚠ ${warns(id)}</span>`}</li>`,
+                        `<li><span class="rn">${NUMBER[id]}</span>${clickable({ jumps: id }, escapeHtml(TITLE[id]))}${warns(id) === 0 ? "" : `<span class="rw">⚠ ${warns(id)}</span>`}</li>`,
                 )
                 .join("")}</ol></div>`,
     ).join("")}</nav>`;
@@ -501,5 +536,5 @@ export function renderDashboard(data: DashboardData): string {
     const css = [...built.flatMap((one) => one.css), ...queueCss, itemCss([...data.now, ...data.later])].join("");
     const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(data.name)}</title><style>${STYLE}${css}</style>`;
     const header = `<header><h1>${escapeHtml(data.name)}${headerInfo(data, sourcesOf(data), stamp(data.generated))}</h1></header>`;
-    return `<!DOCTYPE html><html lang="en"><head>${head}</head><body><main>${header}${panel(data)}${rail(data)}${built.map((one) => one.body).join("")}</main></body></html>`;
+    return `<!DOCTYPE html><html lang="en"><head>${head}</head><body><main>${header}${panel(data)}${rail(data)}${built.map((one) => one.body).join("")}</main>${INFO_TOGGLE}</body></html>`;
 }
