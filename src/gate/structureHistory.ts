@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { isProductCode, type CodeLayout } from "./contract.ts";
 import { inCommonDir } from "./history.ts";
-import { git } from "./repository.ts";
+import { git } from "../git.ts";
 import { partGraphs, structureOf, type Graph, type MeasuredProfile } from "./structure.ts";
 import { days } from "./trend.ts";
 

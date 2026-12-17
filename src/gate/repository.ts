@@ -1,14 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-export function git(root: string, args: readonly string[]): string | null {
-    try {
-        return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
-    } catch {
-        return null;
-    }
-}
+import { git } from "../git.ts";
 
 function lines(output: string | null): string[] {
     return (output ?? "")

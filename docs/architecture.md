@@ -203,6 +203,7 @@ The `boundaries` rule of `eslint.config.js` keeps the contracts honest:
 
 - a guard package (`src/guards/<package>/`) and `src/profiles/` import only `src/gate/contract.ts`, never each other;
 - `src/gate/` imports nothing of the guards, the profiles or the hooks: it runs the guards and steps it is given;
+- `src/git.ts`, the one runner of a git command, imports nothing of the project, so `src/gate/` and `src/session/` both use it;
 - `src/guards/index.ts` puts the guard packages together; `src/cli.ts` alone wires the gate to them, to the profiles and to the hooks.
 
 ## Disabled lint and analyzer rules, and why

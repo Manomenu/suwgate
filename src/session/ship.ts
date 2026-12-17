@@ -1,5 +1,4 @@
-import { execFileSync } from "node:child_process";
-
+import { git } from "../git.ts";
 import { isClean, treeOf, writeShipRecord } from "./shipRecord.ts";
 
 const SHOWN_LINES = 80;
@@ -29,19 +28,10 @@ type MainState = "contained" | "behind" | "unchecked";
 
 const FETCH_TIMEOUT_MS = 15_000;
 
-function git(root: string, args: readonly string[], timeout?: number): string | null {
-    try {
-        const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
-        return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env, timeout }).trim();
-    } catch {
-        return null;
-    }
-}
-
 function mainState(root: string): MainState {
     if (git(root, ["fetch", "--quiet", "--no-tags", "origin", "+refs/heads/master:refs/remotes/origin/master"], FETCH_TIMEOUT_MS) === null)
         return "unchecked";
-    if (git(root, ["rev-parse", "--is-shallow-repository"]) !== "false") return "unchecked";
+    if (git(root, ["rev-parse", "--is-shallow-repository"])?.trim() !== "false") return "unchecked";
     return git(root, ["merge-base", "--is-ancestor", "origin/master", "HEAD"]) === null ? "behind" : "contained";
 }
 
