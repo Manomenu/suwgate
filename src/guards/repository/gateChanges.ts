@@ -35,7 +35,7 @@ interface BranchMix {
     product: string[];
 }
 
-function isGateFile(file: string, layout: GateLayout): boolean {
+export function isGate(file: string, layout: GateLayout): boolean {
     return matchesAny(file, [...GATE_FILES.every, ...layout.profiles.flatMap((profile) => GATE_FILES[profile]), ...layout.files]);
 }
 
@@ -57,7 +57,7 @@ function branchChanges(root: string): string[] {
 
 function branchMix(root: string, layout: GateLayout): BranchMix {
     const files = branchChanges(root);
-    const gate = files.filter((file) => isGateFile(file, layout));
+    const gate = files.filter((file) => isGate(file, layout));
     return { gate, product: files.filter((file) => !gate.includes(file) && isProductCode(file, layout)) };
 }
 
@@ -70,7 +70,7 @@ function mixedMessage(product: readonly string[]): string {
 }
 
 export function editNotice(root: string, layout: GateLayout, file: string): string | null {
-    if (isGateFile(file, layout)) {
+    if (isGate(file, layout)) {
         const product = branchMix(root, layout).product.filter((changed) => changed !== file);
         return product.length === 0 ? null : `${file} is part of the gate, and ${mixedMessage(product)}.`;
     }

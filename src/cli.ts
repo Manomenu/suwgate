@@ -11,17 +11,18 @@ import type { SlowTestsSteps } from "./dev/slowTests.ts";
 import type { ApiDiscovery } from "./dev/apiTypes.ts";
 import { dev, realEnvironment } from "./dev/index.ts";
 import { Failure } from "./dev/process.ts";
-import { loadConfig, type Catalog } from "./gate/config.ts";
+import { loadConfig, type Catalog, type Config } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
-import { allRuns, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
+import { allRuns, gh, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
 import { inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipFacts } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson } from "./gate/dashboardFile.ts";
 import { cachedPulls, openGardenPulls, readMergedPulls } from "./gate/findings.ts";
+import { readGateChanges } from "./gate/mergedGateChanges.ts";
 import { ruleExceptions } from "./gate/ruleExceptions.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
 import { readTiming, recordTiming, TIMING_FILE } from "./gate/timing.ts";
-import { HISTORY_REF, sendHistory } from "./gate/historyBranch.ts";
+import { HISTORY_REF, sendHistory, sendNow } from "./gate/historyBranch.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { formatReviewKinds, REVIEW_KINDS } from "./gate/reviewKinds.ts";
 import { GARDEN_FILE, PROFILES } from "./gate/contract.ts";
@@ -30,6 +31,7 @@ import {
     confirmReworded,
     editNotice,
     guards,
+    isGate,
     readGardenRegistry,
     SHARED_RULES,
     writeSharedRules,
@@ -85,8 +87,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            the git common directory for a subagent's start and stop, a Skill call, a Bash command that is a step of
                            shipping (suwgate ship and step, waiting for CI, opening and merging the pull request, the recordings, git
                            commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
-                           prompt; in a Claude Code cloud session it then sends every unsent record to the branch suwgate-history
-                           of origin, as check does after a run; never blocks and never fails
+                           prompt; in a Claude Code cloud session it then starts a detached sender of every unsent record to the
+                           branch suwgate-history of origin, as check does after a run; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those); the new or changed ones run 10 times in a row without
                            retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
@@ -115,7 +117,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
-                           stdout (schemaVersion 3, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           stdout (schemaVersion 4, repository, days, generated, sources, now, later, garden, cost, work, rounds,
                            asked, parallel, structure, findings, exceptions, breakouts), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
@@ -134,13 +136,17 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 
 const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests, rerunArguments, clearReports, passedTests };
 
+function gateLayout(config: Config): GateLayout {
+    const gate = config.settings["gate-changes"] as { files?: string[] } | undefined;
+    return { profiles: config.profiles, directories: config.directories, files: gate?.files ?? [] };
+}
+
 function editHookProject(root: string): EditHookProject {
     const loaded = loadConfig(root, catalog);
     if (!("config" in loaded)) return { root, profiles: PROFILES, settings: {}, notice: () => null };
     const { config } = loaded;
     const settings = config.settings["hooks"] as EditHookSettings | undefined;
-    const gate = config.settings["gate-changes"] as { files?: string[] } | undefined;
-    const layout: GateLayout = { profiles: config.profiles, directories: config.directories, files: gate?.files ?? [] };
+    const layout = gateLayout(config);
     return { root, profiles: config.profiles, settings: settings ?? {}, notice: (relative) => editNotice(root, layout, relative) };
 }
 
@@ -362,6 +368,12 @@ async function main(argv: readonly string[]): Promise<number> {
                 const registry = existsSync(file) ? readGardenRegistry(readFileSync(file, "utf8")) : null;
                 return ruleExceptions({ root, registry, lastGarden, now });
             },
+            gateChanges: async (root: string, config: Config, since: Date) => {
+                const layout = gateLayout(config);
+                const notAsked = () => Promise.resolve({ ok: false, stdout: "", stderr: "not asked (--no-ci)" });
+                const view = await readGateChanges(root, since, (file) => isGate(file, layout), offline ? notAsked : gh);
+                return view.changes;
+            },
         };
         const result = await (values.json === true ? dashboardAsJson : dashboard)(request);
         (result.exitCode === 0 ? console.log : console.error)(result.text);
@@ -393,6 +405,10 @@ async function main(argv: readonly string[]): Promise<number> {
         const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
         recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date());
         sendHistory(root, process.env);
+        return 0;
+    }
+    if (command === "history" && hook === "send" && rest.length === 0) {
+        sendNow(repositoryRoot(process.cwd()) ?? process.cwd(), process.env);
         return 0;
     }
     if (command === "check" && hook === undefined) {

@@ -21,7 +21,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const HOW_WORK_REACHES_A_PULL_REQUEST = [
     "suwgate, how work reaches a pull request here:",
     "- The gate runs quick after a turn that left uncommitted changes and before every commit: fix what it reports.",
-    "- Never run the full gate (`suwgate check` without `--quick`): CI does. Never `--no-verify`, never edit the gate.",
+    "- Never run the full gate (`suwgate check` without `--quick`): CI does. Never `--no-verify`.",
+    "- A change of the gate (suwgate.yml, the hooks, CI, the lint, type and build configs) goes in a pull request of its own, never with product code, with its reason under `## Gate changes`.",
     "- A finished change goes to a pull request only through /suwgate:ship, which decides by the size of the change what runs besides the gate.",
     "- The owner reads the PR proof and decides the merge.",
 ];

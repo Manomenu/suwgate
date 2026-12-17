@@ -88,6 +88,7 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         past: [],
         commits: [],
         exceptions: { workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] },
+        gateChanges: [],
         ...overrides,
     };
 }

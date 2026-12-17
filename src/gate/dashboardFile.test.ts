@@ -40,6 +40,7 @@ function request(root: string, now: number, merged: readonly MergedPull[]): Dash
         merged: () =>
             Promise.resolve({ state: "read", reason: "", pulls: merged.map((pull) => ({ ...pull, reviewed: false, findings: [] })) }),
         exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
+        gateChanges: () => Promise.resolve([]),
     };
 }
 
@@ -417,7 +418,7 @@ describe("suwgate dashboard", () => {
 
         expect(result.exitCode).toBe(0);
         const json = JSON.parse(result.out) as { schemaVersion: number; days: number };
-        expect([json.schemaVersion, json.days]).toEqual([3, 7]);
+        expect([json.schemaVersion, json.days]).toEqual([4, 7]);
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
         expect(readFileSync(history, "utf8")).toBe(before);
         expect(suwgate(root, "dashboard", "--json", "--out", path.join(parent, "x.html")).exitCode).toBe(2);

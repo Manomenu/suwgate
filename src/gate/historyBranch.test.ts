@@ -9,6 +9,7 @@ import { check } from "./check.ts";
 import type { Catalog } from "./config.ts";
 import { dashboardAsJson } from "./dashboardFile.ts";
 import { fakeCatalog } from "./dashboardTesting.ts";
+import { sendNow } from "./historyBranch.ts";
 
 const CLI = path.resolve(import.meta.dirname, "../cli.ts");
 const CLOUD = { CLAUDE_CODE_REMOTE: "true" };
@@ -82,6 +83,11 @@ function branchExists(bare: string): boolean {
     return spawnSync("git", ["rev-parse", "--verify", "--quiet", "refs/heads/suwgate-history"], { cwd: bare }).status === 0;
 }
 
+function sent(root: string, bare: string): Map<string, string> {
+    expect(sendNow(root, CLOUD)).toBe("sent");
+    return onBranch(bare);
+}
+
 describe("the suwgate-history branch", () => {
     it("AC-history-branch-1: in the cloud puts every gate run and timing event on suwgate-history as its own file in its own commit, touching nothing else", async () => {
         const { parent, bare } = origin();
@@ -92,9 +98,10 @@ describe("the suwgate-history branch", () => {
         expect((await gate(root, CLOUD)).exitCode).toBe(0);
         expect(timing(root, CLOUD)).toBe(0);
 
+        const branch = sent(root, bare);
         const run = local(root, "suwgate-runs.jsonl")[0] ?? "";
         const event = local(root, "suwgate-timing.jsonl")[0] ?? "";
-        expect(onBranch(bare)).toEqual(
+        expect(branch).toEqual(
             new Map([
                 [`runs/${idOf(run)}.json`, run],
                 [`timing/${idOf(event)}.json`, event],
@@ -125,9 +132,9 @@ describe("the suwgate-history branch", () => {
         git(root, "remote", "set-url", "origin", bare);
         expect(timing(root, CLOUD)).toBe(0);
 
-        const sent = [...onBranch(bare).values()].sort();
-        expect(sent).toEqual([...local(root, "suwgate-runs.jsonl"), ...local(root, "suwgate-timing.jsonl")].sort());
-        expect(sent).toHaveLength(3);
+        const lines = [...sent(root, bare).values()].sort();
+        expect(lines).toEqual([...local(root, "suwgate-runs.jsonl"), ...local(root, "suwgate-timing.jsonl")].sort());
+        expect(lines).toHaveLength(3);
     });
 
     it("AC-history-branch-2: two sessions sending at once both keep their records: the one pushed second fetches the first and sends again", () => {
@@ -144,7 +151,8 @@ describe("the suwgate-history branch", () => {
                 "unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE",
                 `[ -f "${hooks}/raced" ] && exit 0`,
                 `touch "${hooks}/raced"`,
-                `cd "${second}" && echo '{"session_id":"b","hook_event_name":"Stop","cwd":"${second}"}' | CLAUDE_CODE_REMOTE=true CLAUDE_PROJECT_DIR="${second}" "${process.execPath}" "${CLI}" hook timing`,
+                `cd "${second}" && echo '{"session_id":"b","hook_event_name":"Stop","cwd":"${second}"}' | CLAUDE_CODE_REMOTE= CLAUDE_PROJECT_DIR="${second}" "${process.execPath}" "${CLI}" hook timing`,
+                `CLAUDE_CODE_REMOTE=true "${process.execPath}" "${CLI}" history send`,
                 "exit 0",
                 "",
             ].join("\n"),
@@ -152,7 +160,8 @@ describe("the suwgate-history branch", () => {
         chmodSync(prePush, 0o755);
         git(first, "config", "core.hooksPath", hooks);
 
-        expect(timing(first, CLOUD)).toBe(0);
+        expect(timing(first, LAPTOP)).toBe(0);
+        expect(sendNow(first, CLOUD)).toBe("sent");
 
         expect([...onBranch(bare).values()].sort()).toEqual(
             [...local(first, "suwgate-timing.jsonl"), ...local(second, "suwgate-timing.jsonl")].sort(),
@@ -173,6 +182,7 @@ describe("the suwgate-history branch", () => {
             }),
         ).toBe(0);
         expect(timing(cloud, CLOUD)).toBe(0);
+        expect(sent(cloud, bare).size).toBe(3);
         const laptop = clone(parent, bare, "laptop", "master");
         const now = Date.now() + 60_000;
         const merged = {
@@ -192,6 +202,7 @@ describe("the suwgate-history branch", () => {
                 ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
                 merged: () => Promise.resolve({ state: "read", reason: "", pulls: [{ ...merged, reviewed: false, findings: [] }] }),
                 exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
+                gateChanges: () => Promise.resolve([]),
             });
             const pull = (JSON.parse(result.text) as { cost: { pulls: Record<string, unknown>[] } }).cost.pulls[0] ?? {};
             return [pull["number"], pull["environment"], pull["kind"], pull["rounds"], (pull["stops"] as unknown[] | undefined)?.length];
@@ -210,6 +221,7 @@ describe("the suwgate-history branch", () => {
 
         expect((await gate(root, LAPTOP)).exitCode).toBe(0);
         expect(timing(root, LAPTOP)).toBe(0);
+        expect(sendNow(root, LAPTOP)).toBe("off");
 
         expect(branchExists(bare)).toBe(false);
         expect([local(root, "suwgate-runs.jsonl").length, local(root, "suwgate-timing.jsonl").length]).toEqual([1, 1]);

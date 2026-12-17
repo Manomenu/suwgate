@@ -1,4 +1,4 @@
-import { bigChart, changeText, day, duration, escapeHtml, spark, valueText, type Marker } from "./dashboardChart.ts";
+import { bigChart, changeText, day, duration, escapeHtml, spark, sumChart, sumSpark, valueText, type Marker } from "./dashboardChart.ts";
 import {
     EXCEPTION_LABEL,
     PART_LABEL,
@@ -7,6 +7,7 @@ import {
     WORK_LABEL,
     type AttentionItem,
     type DashboardData,
+    type GardenQueue,
     type SectionId,
 } from "./dashboard.ts";
 import { headerInfo, info, panelInfo, partInfo, PARTS, sectionInfo } from "./dashboardInfo.ts";
@@ -31,6 +32,7 @@ h3{font-size:13px;margin:14px 0 2px;color:var(--muted);font-weight:600;text-tran
 .warn{margin:-2px 0 2px;font-size:13.5px;font-weight:500}
 .worse{font-weight:600}
 .better{font-weight:600}
+.tw{overflow-x:auto}
 table.rows{width:100%;border-collapse:collapse;margin-top:8px}
 table.rows td,table.rows th{padding:6px 0 6px 14px;border-bottom:1px solid var(--line);vertical-align:baseline;text-align:left;font-weight:400}
 table.rows tr:last-child td{border-bottom:0}
@@ -38,6 +40,8 @@ table.rows .name{padding-left:0;width:100%;overflow-wrap:anywhere}
 table.rows .num{text-align:right;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
 table.rows .d{text-align:left;padding-left:8px;white-space:nowrap;font-size:13px}
 table.rows .sp{vertical-align:middle;padding-left:8px}
+table.rows td.lead,table.rows th.lead{padding-left:0;white-space:nowrap}
+table.rows .lead + .name{padding-left:14px}
 table.rows tr.head th{color:var(--muted);font-size:13px;font-weight:600}
 table.rows th.grp{text-align:center}
 table.rows th.grp span{display:block;border-bottom:1px solid var(--line);padding:0 4px}
@@ -92,6 +96,7 @@ label.pick:hover svg{outline:1px solid var(--line);outline-offset:2px}
 .grail a{color:inherit;text-decoration:none}
 .grail .rn{color:var(--muted);width:14px}
 .grail .rw{margin-left:auto;font-size:12px}
+@media (max-width:600px){.info .tip{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}.grail{grid-template-columns:1fr}}
 @media (min-width:1400px){.grail{position:fixed;top:72px;left:calc(50% - 430px - 266px);width:250px;display:block;background:none;border:0;padding:0;margin:0}.grail .rgroup{margin-bottom:14px}}
 .mark,.warn,.worse,.grail .rw{color:var(--worse)}
 .better{color:var(--better)}
@@ -99,6 +104,14 @@ svg .dot.worse,svg .dot.better{stroke:none}
 svg .dot.worse{fill:var(--worse)}
 svg .dot.better{fill:var(--better)}
 svg .broke{fill:none;stroke:var(--worse);stroke-width:2}
+svg .threshold{stroke:var(--worse);stroke-dasharray:4 3}
+svg text.threshold{fill:var(--worse);stroke:none}
+.sumline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.sumline b{flex:1 1 auto}
+.sumline .num{color:var(--muted);font-variant-numeric:tabular-nums}
+.sum{font-size:20px;font-weight:600;color:var(--text)}
+tr.gq{display:none}
+label.open{cursor:pointer}
 `;
 
 const TITLE: Readonly<Record<SectionId, string>> = {
@@ -110,6 +123,7 @@ const TITLE: Readonly<Record<SectionId, string>> = {
     structure: "Structure of the code",
     findings: "Mistakes",
     exceptions: "Exceptions to the rules",
+    garden: "What waits for garden",
 };
 
 const NUMBER: Readonly<Record<SectionId, number>> = {
@@ -121,6 +135,7 @@ const NUMBER: Readonly<Record<SectionId, number>> = {
     structure: 6,
     findings: 7,
     exceptions: 8,
+    garden: 9,
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -132,6 +147,7 @@ function stamp(date: Date): string {
 
 interface Charts {
     pick: (figure: Figure, title: string) => string;
+    open: (small: string, title: string, big: string) => string;
     details: () => string;
     css: string[];
 }
@@ -140,20 +156,24 @@ function chartsOf(section: SectionId, garden: string | null, gardens: readonly s
     const radios: string[] = [];
     const panes: string[] = [];
     const css: string[] = [];
+    const open = (small: string, title: string, big: string): string => {
+        const id = `${section}-d${radios.length}`;
+        radios.push(`<input class="pickin" type="radio" name="${section}-d" id="${id}">`);
+        panes.push(
+            `<div class="cr cr-${id}"><div class="crhead"><span>${escapeHtml(title)}</span><label class="crclose" for="${section}-none" aria-label="close">✕</label></div>${big}</div>`,
+        );
+        css.push(
+            `#${section}:has(#${id}:checked) .cr-${id}{display:block}#${section}:has(#${id}:checked) label[for="${id}"] svg{outline:2px solid var(--ink);outline-offset:2px}`,
+        );
+        return `<label class="pick" for="${id}" title="show its chart">${small}</label>`;
+    };
     return {
         css,
+        open,
         pick: (figure, title) => {
             const svg = spark(figure, garden, gardens);
             if (figure.trend.points.length === 0) return svg;
-            const id = `${section}-d${radios.length}`;
-            radios.push(`<input class="pickin" type="radio" name="${section}-d" id="${id}">`);
-            panes.push(
-                `<div class="cr cr-${id}"><div class="crhead"><span>${escapeHtml(title)}</span><label class="crclose" for="${section}-none" aria-label="close">✕</label></div>${bigChart(figure, title, garden, markers)}</div>`,
-            );
-            css.push(
-                `#${section}:has(#${id}:checked) .cr-${id}{display:block}#${section}:has(#${id}:checked) label[for="${id}"] svg{outline:2px solid var(--ink);outline-offset:2px}`,
-            );
-            return `<label class="pick" for="${id}" title="show its chart">${svg}</label>`;
+            return open(svg, title, bigChart(figure, title, garden, markers));
         },
         details: () =>
             radios.length === 0
@@ -175,7 +195,7 @@ function figureCells(figure: Figure, charts: Charts, title: string): string {
 
 const groupHead = (title: string): string => `<th class="grp" colspan="3"><span>${escapeHtml(title)}</span></th>`;
 const headRow = (first: string, rest: string): string => `<tr class="head"><th class="name">${escapeHtml(first)}</th>${rest}</tr>`;
-const table = (rows: readonly string[]): string => `<table class="rows">${rows.join("")}</table>`;
+const table = (rows: readonly string[]): string => `<div class="tw"><table class="rows">${rows.join("")}</table></div>`;
 const empty = (text: string): string => `<p class="empty">${escapeHtml(text)}</p>`;
 
 function warnLines(data: DashboardData, id: SectionId): string {
@@ -328,6 +348,84 @@ function exceptionsBody(data: DashboardData, charts: Charts): string {
     ]);
 }
 
+interface QueueRow<K extends keyof GardenQueue> {
+    label: string;
+    from: string;
+    text: (item: GardenQueue[K][number]) => string;
+}
+
+const QUEUE_ROWS: { readonly [K in keyof GardenQueue]: QueueRow<K> } = {
+    gateChanges: {
+        label: "gate changes to check",
+        from: "gate files",
+        text: (item) =>
+            `#${item.pull} · ${escapeHtml(item.files.join(", "))} · ${item.reason === null ? "no reason in its description" : `<i>“${escapeHtml(item.reason)}”</i>`}`,
+    },
+    exceptions: {
+        label: "exceptions whose code changed",
+        from: "question 8",
+        text: (item) => `${escapeHtml(item.what)} · ${escapeHtml(item.place)}`,
+    },
+    untangle: {
+        label: "files to untangle",
+        from: "question 6",
+        text: (item) => `${escapeHtml(item.file)} · changed ${item.changes}× · reaches ${item.reach} files`,
+    },
+    noise: {
+        label: "review noise, growing",
+        from: "question 7",
+        text: (item) => `#${item.pull} · ${escapeHtml(item.text)}${item.why === null ? "" : ` · <i>“${escapeHtml(item.why)}”</i>`}`,
+    },
+    other: {
+        label: "other findings, growing",
+        from: "question 7",
+        text: (item) => `#${item.pull} · ${escapeHtml(item.text)}`,
+    },
+};
+
+const pullsText = (value: number): string => String(Number(value.toFixed(1)));
+const signed = (value: number): string => {
+    const rounded = Number(value.toFixed(2));
+    return rounded === 0 ? "0" : `${rounded > 0 ? "+" : "−"}${Math.abs(rounded)}`;
+};
+
+function queueRows<K extends keyof GardenQueue>(key: K, items: GardenQueue[K], css: string[]): string[] {
+    if (items.length === 0) return [];
+    const row: QueueRow<K> = QUEUE_ROWS[key];
+    const id = `gq-${key}`;
+    css.push(`#garden:has(#${id}:checked) tr.${id}{display:table-row}`);
+    const head = `<tr><td class="name"><input class="pickin" type="checkbox" id="${id}"><label class="open" for="${id}">${escapeHtml(row.label)}</label></td><td class="num">${items.length}</td><td class="num">${escapeHtml(row.from)}</td></tr>`;
+    const sub = subRows(
+        (items as readonly GardenQueue[K][number][]).map((item) => `<tr><td class="name" colspan="3">${row.text(item)}</td></tr>`),
+    ).map((one) => one.replace('<tr class="sub', `<tr class="gq ${id} sub`));
+    return [head, ...sub];
+}
+
+function gardenBody(data: DashboardData, charts: Charts, css: string[]): string {
+    const { garden } = data;
+    let sum = 0;
+    const sums = garden.countedPulls.map((pull) => (sum += pull.adds));
+    const since = garden.since === null ? "since the first measurements" : `since the garden of ${day(garden.since)}`;
+    const title = `Sum toward garden · each pull request ${since}`;
+    const threshold = `threshold ${pullsText(garden.costPulls)} · ${garden.since === null ? "a garden before the first one" : "the last garden's cost"}`;
+    const details = table([
+        `<tr class="head"><th class="lead">PR</th><th class="name">kind · size</th><th>where</th><th class="num">work</th><th class="num">usual</th><th class="num">adds</th></tr>`,
+        ...garden.countedPulls.map(
+            (pull) =>
+                `<tr><td class="lead">#${pull.number}</td><td class="name">${escapeHtml(SIZE_LABEL(pull.kind ?? "", pull.size))}</td><td>${escapeHtml(pull.environment)}</td><td class="num">${escapeHtml(duration(pull.workMs / 1000))}</td><td class="num">${escapeHtml(duration(pull.usualMs / 1000))}</td><td class="num">${escapeHtml(signed(pull.adds))}</td></tr>`,
+        ),
+    ]);
+    const small = sumSpark(sums, garden.costPulls);
+    const line = sums.length === 0 ? small : charts.open(small, title, `${sumChart(sums, garden.costPulls, threshold, title)}${details}`);
+    const keys = Object.keys(QUEUE_ROWS) as (keyof GardenQueue)[];
+    const rows = keys.flatMap((key) => queueRows(key, garden.queue[key], css));
+    const cost = pullsText(garden.costPulls);
+    const sumLine = `<div class="sumline"><b>sum toward garden</b><span class="num"><span class="sum">${pullsText(garden.excessPulls)}</span> of ${cost} ${cost === "1" ? "PR" : "PRs"}</span>${line}</div>`;
+    return rows.length === 0
+        ? sumLine
+        : `${sumLine}${table([headRow("waits for garden", `<th class="num">items</th><th class="num">from</th>`), ...rows])}`;
+}
+
 function sourcesOf(data: DashboardData): string[] {
     const { ci, pulls } = data;
     const ciText =
@@ -372,6 +470,7 @@ function rail(data: DashboardData): string {
 }
 
 export function renderDashboard(data: DashboardData): string {
+    const queueCss: string[] = [];
     const built = [
         section(data, "cost", (charts) => costBody(data, charts)),
         section(data, "work", (charts) => workBody(data, charts)),
@@ -381,8 +480,9 @@ export function renderDashboard(data: DashboardData): string {
         section(data, "structure", (charts) => structureBody(data, charts)),
         section(data, "findings", (charts) => findingsBody(data, charts)),
         section(data, "exceptions", (charts) => exceptionsBody(data, charts)),
+        section(data, "garden", (charts) => gardenBody(data, charts, queueCss)),
     ];
-    const css = built.flatMap((one) => one.css).join("");
+    const css = [...built.flatMap((one) => one.css), ...queueCss].join("");
     const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(data.name)}</title><style>${STYLE}${css}</style>`;
     const header = `<header><h1>${escapeHtml(data.name)}${headerInfo(data, sourcesOf(data), stamp(data.generated))}</h1></header>`;
     return `<!DOCTYPE html><html lang="en"><head>${head}</head><body><main>${header}${panel(data)}${rail(data)}${built.map((one) => one.body).join("")}</main></body></html>`;

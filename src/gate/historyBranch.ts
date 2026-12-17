@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { HISTORY_FILE, inCloud, inCommonDir, parseRuns, type RunRecord } from "./history.ts";
 import { parseTiming, TIMING_FILE, type TimingEvent } from "./timing.ts";
@@ -11,6 +12,8 @@ const FETCHED_REF = "refs/suwgate/history";
 const SENT_FILE = "suwgate-history-sent";
 const NETWORK_TIMEOUT_MS = 15_000;
 const TRIES = 5;
+const LOCK_FILE = "suwgate-history-send.lock";
+const STALE_LOCK_MS = 2 * TRIES * NETWORK_TIMEOUT_MS;
 
 const FOLDERS = { runs: HISTORY_FILE, timing: TIMING_FILE } as const;
 type Folder = keyof typeof FOLDERS;
@@ -99,28 +102,71 @@ function commitsOn(root: string, parent: string | null, records: readonly Unsent
     return tip;
 }
 
-export function sendHistory(root: string, env: NodeJS.ProcessEnv): void {
-    if (!inCloud(env)) return;
-    const sentFile = inCommonDir(root, SENT_FILE);
-    const records = unsent(root);
-    if (sentFile === null || records.length === 0) return;
+function sendOnce(root: string, sentFile: string, records: readonly Unsent[]): boolean {
     const folder = mkdtempSync(path.join(tmpdir(), "suwgate-history-"));
     try {
         for (let attempt = 0; attempt < TRIES; attempt++) {
             fetchBranch(root);
             const parent = git(root, ["rev-parse", "--verify", "--quiet", FETCHED_REF]);
             const tip = commitsOn(root, parent, records, path.join(folder, "index"));
-            if (tip === null) return;
+            if (tip === null) return false;
             if (tip === parent || git(root, ["push", "--quiet", "origin", `${tip}:${HISTORY_REF}`], network) !== null) {
                 git(root, ["update-ref", FETCHED_REF, tip]);
                 appendFileSync(sentFile, records.map((record) => `${record.id}\n`).join(""));
-                return;
+                return true;
             }
         }
-    } catch {
-        return;
+        return false;
     } finally {
         rmSync(folder, { recursive: true, force: true });
+    }
+}
+
+const PAUSE = new Int32Array(new SharedArrayBuffer(4));
+const PAUSE_MS = 100;
+
+function takeLock(lock: string): boolean {
+    for (const until = Date.now() + STALE_LOCK_MS; Date.now() < until; Atomics.wait(PAUSE, 0, 0, PAUSE_MS)) {
+        const held = statSync(lock, { throwIfNoEntry: false });
+        if (held !== undefined && Date.now() - held.mtimeMs > STALE_LOCK_MS) rmSync(lock, { force: true });
+        try {
+            closeSync(openSync(lock, "wx"));
+            return true;
+        } catch {
+            continue;
+        }
+    }
+    return false;
+}
+
+export type SendOutcome = "sent" | "busy" | "failed" | "off";
+
+export function sendNow(root: string, env: NodeJS.ProcessEnv): SendOutcome {
+    const sentFile = inCommonDir(root, SENT_FILE);
+    const lock = inCommonDir(root, LOCK_FILE);
+    if (!inCloud(env)) return "off";
+    if (sentFile === null || lock === null) return "failed";
+    for (let records = unsent(root); records.length > 0; records = unsent(root)) {
+        if (!takeLock(lock)) return "busy";
+        try {
+            if (!sendOnce(root, sentFile, records)) return "failed";
+        } catch {
+            return "failed";
+        } finally {
+            rmSync(lock, { force: true });
+        }
+    }
+    return "sent";
+}
+
+const CLI = fileURLToPath(new URL(`../cli${path.extname(fileURLToPath(import.meta.url))}`, import.meta.url));
+
+export function sendHistory(root: string, env: NodeJS.ProcessEnv): void {
+    if (!inCloud(env) || unsent(root).length === 0) return;
+    try {
+        spawn(process.execPath, [CLI, "history", "send"], { cwd: root, env, detached: true, stdio: "ignore" }).unref();
+    } catch {
+        return;
     }
 }
 

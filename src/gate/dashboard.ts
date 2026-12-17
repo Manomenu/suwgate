@@ -22,9 +22,12 @@ import {
 } from "./dashboardSpeed.ts";
 import { gardenSum, gardensOf, type GardenSum, type GardenView } from "./dashboardGarden.ts";
 import { exceptions, findings, structure, type CodePart, type Exceptions, type Findings, type StructurePart } from "./dashboardQuality.ts";
-import type { FindingsView } from "./findings.ts";
+import type { WorstFile } from "./coupling.ts";
+import type { FindingsView, ReviewFinding } from "./findings.ts";
+import type { GateChange } from "./mergedGateChanges.ts";
+import { OTHER_KIND } from "./reviewKinds.ts";
 import type { RunRecord, ShipReason } from "./history.ts";
-import type { RuleExceptions } from "./ruleExceptions.ts";
+import type { RuleException, RuleExceptions } from "./ruleExceptions.ts";
 import type { TimingEvent, WorkKind } from "./timing.ts";
 import { lastWorkedAt } from "./timing.ts";
 import type { Figure } from "./trend.ts";
@@ -70,6 +73,7 @@ export interface DashboardInput {
     past: readonly PastDay[];
     commits: readonly Commit[];
     exceptions: RuleExceptions;
+    gateChanges: readonly GateChange[];
 }
 
 type AttentionKind = "wall" | "hook" | "stuck" | "flaky" | "machine" | "unread" | "unseen" | "garden";
@@ -98,13 +102,22 @@ interface Breakout {
     figure: Figure;
 }
 
-export type SectionId = "cost" | "work" | "rounds" | "asked" | "parallel" | "structure" | "findings" | "exceptions";
+export type SectionId = "cost" | "work" | "rounds" | "asked" | "parallel" | "structure" | "findings" | "exceptions" | "garden";
+
+export interface GardenQueue {
+    gateChanges: { pull: number; files: string[]; reason: string | null }[];
+    exceptions: RuleException[];
+    untangle: WorstFile[];
+    noise: ReviewFinding[];
+    other: ReviewFinding[];
+}
 
 interface GardenDue extends GardenSum {
     due: boolean;
     since: string | null;
     breakouts: number;
     questions: number[];
+    queue: GardenQueue;
 }
 
 export interface DashboardData {
@@ -358,6 +371,7 @@ const QUESTION: Readonly<Record<SectionId, number>> = {
     structure: 6,
     findings: 7,
     exceptions: 8,
+    garden: 9,
 };
 
 export const WORK_LABEL: Record<WorkKind, string> = {
@@ -523,8 +537,29 @@ export function collectDashboard(input: DashboardInput): DashboardData {
     };
     const breakouts = breakoutsOf(base);
     const questions = [...new Set(breakouts.map((one) => one.question))].sort((a, b) => a - b);
-    const garden: GardenDue = { due, ...sum, since: frame.garden, breakouts: breakouts.length, questions };
+    const queue = queueOf(base, input.gateChanges, frame.garden);
+    const garden: GardenDue = { due, ...sum, since: frame.garden, breakouts: breakouts.length, questions, queue };
     return { ...base, breakouts, garden, later: due ? [gardenItem(garden, last)] : [] };
+}
+
+function queueOf(
+    data: Pick<DashboardData, "structure" | "findings" | "exceptions">,
+    gateChanges: readonly GateChange[],
+    garden: string | null,
+): GardenQueue {
+    const sinceGarden = (at: string) => garden === null || at >= garden;
+    const other = data.findings.caught.find((row) => row.kind === OTHER_KIND);
+    return {
+        gateChanges: gateChanges
+            .filter((change) => sinceGarden(change.mergedAt))
+            .map((change) => ({ pull: change.pull, files: change.files, reason: change.reason })),
+        exceptions: data.exceptions.groups
+            .flatMap((group) => group.items)
+            .filter((item) => item.status.status === "its code changed: garden checks"),
+        untangle: data.structure.flatMap((part) => part.worst),
+        noise: data.findings.noisy,
+        other: other?.count.trend.off === "worse" ? other.findings.filter((finding) => sinceGarden(finding.mergedAt)) : [],
+    };
 }
 
 function list(numbers: readonly (number | string)[]): string {

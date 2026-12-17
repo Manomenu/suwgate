@@ -12,7 +12,7 @@ const CACHE_FILE = "suwgate-structure-history.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const READ_BUFFER_BYTES = 1024 * 1024 * 1024;
 
-export interface PastPart {
+interface PastPart {
     profile: MeasuredProfile;
     files: number;
     reach: number;

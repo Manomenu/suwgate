@@ -12,9 +12,14 @@ export interface GardenView {
     pulls: number[];
 }
 
-export interface CountedPull {
+interface CountedPull {
     number: number;
     environment: Environment;
+    kind: Pull["kind"];
+    size: Pull["size"];
+    workMs: number;
+    usualMs: number;
+    adds: number;
 }
 
 export interface GardenSum {
@@ -64,14 +69,21 @@ function excessSince(work: readonly Pull[], garden: string | null): { excess: nu
     const after = garden === null ? work : work.filter((pull) => pull.mergedAt >= garden);
     const counted = after.flatMap((pull) => {
         const usualWork = reference(pull, before, after);
-        return usualWork === null || usualWork === 0
-            ? []
-            : [{ number: pull.number, environment: pull.environment, ratio: (pull.workMs ?? 0) / usualWork - 1 }];
+        if (usualWork === null || usualWork === 0) return [];
+        const workMs = pull.workMs ?? 0;
+        return [
+            {
+                number: pull.number,
+                environment: pull.environment,
+                kind: pull.kind,
+                size: pull.size,
+                workMs,
+                usualMs: usualWork,
+                adds: workMs / usualWork - 1,
+            },
+        ];
     });
-    return {
-        excess: counted.reduce((sum, one) => sum + one.ratio, 0),
-        counted: counted.map(({ number, environment }) => ({ number, environment })),
-    };
+    return { excess: counted.reduce((sum, one) => sum + one.adds, 0), counted };
 }
 
 export function gardenSum(pulls: readonly Pull[], gardens: readonly GardenView[]): GardenSum {

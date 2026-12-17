@@ -211,7 +211,7 @@ describe("the panel", () => {
         const data = collected(withPulls([...before, cleaning, laptop, cloud]));
 
         expect(data.garden.excessPulls).toBe(0.5);
-        expect(data.garden.countedPulls).toEqual([
+        expect(data.garden.countedPulls.map(({ number, environment }) => ({ number, environment }))).toEqual([
             { number: 20, environment: "laptop" },
             { number: 21, environment: "cloud" },
         ]);
@@ -259,7 +259,7 @@ describe("the panel", () => {
 
         expect(data.gardens).toEqual([{ from: cleaning[0]?.pull.mergedAt, at: cleaning[1]?.pull.mergedAt, pulls: [10, 11] }]);
         expect(data.garden.since).toBe(cleaning[1]?.pull.mergedAt);
-        expect(data.garden.countedPulls).toEqual([{ number: 12, environment: "laptop" }]);
+        expect(data.garden.countedPulls.map((pull) => [pull.number, pull.environment])).toEqual([[12, "laptop"]]);
     });
 
     it("AC-garden-trigger-7: gives the extra cost that called the last cleaning and the work its pull requests used so far", () => {
@@ -688,6 +688,102 @@ describe("question 8, exceptions to the rules", () => {
         ]);
         expect(exceptions.groups[0]?.count.trend.points.find((point) => point.at.startsWith("2026-10-31"))?.value).toBe(0);
         expect(exceptions.groups[0]?.count.trend.points.find((point) => point.at.startsWith("2026-11-01"))?.value).toBe(1);
+    });
+});
+
+describe("question 9, what waits for garden", () => {
+    const changed = (what: string, status: "its code changed: garden checks" | "ask you") => ({
+        what,
+        place: "a.ts",
+        reason: null,
+        since: "2026-09-01",
+        status: { status },
+    });
+    const finding = (kind: string, pull: number, fixed: boolean): ReviewFinding => ({
+        kind,
+        severity: "minor",
+        guard: "a test",
+        text: `finding of #${pull}`,
+        location: null,
+        pull,
+        mergedAt: day(pull),
+        fixed,
+        why: fixed ? null : "out of scope",
+    });
+
+    it("AC-dashboard-61, AC-gate-changes-3: queues each pull request that changed gate files since the last garden with its pull request and reason, the exceptions whose code changed and the files to untangle", () => {
+        const graph = new Map([
+            ["a.ts", ["b.ts"]],
+            ["b.ts", []],
+        ]);
+
+        const { garden } = collected(
+            gardened(
+                {
+                    gateChanges: [
+                        { pull: 1, mergedAt: day(5), files: ["ci.yml"], reason: "before the garden" },
+                        { pull: 2, mergedAt: day(12), files: ["suwgate.yml", "eslint.config.js"], reason: "the cloud has no browser" },
+                        { pull: 3, mergedAt: day(13), files: ["tsconfig.json"], reason: null },
+                    ],
+                    exceptions: {
+                        workarounds: [changed("retry", "its code changed: garden checks"), changed("sleep", "ask you")],
+                        disabledGuards: [],
+                        unbackedNumbers: [],
+                        unguardedPromises: [changed("a promise without a guard", "its code changed: garden checks")],
+                    },
+                    code: [{ profile: "web", graph }],
+                    commits: [{ at: day(12), files: ["b.ts"] }],
+                },
+                10,
+            ),
+        );
+
+        expect(garden.queue.gateChanges).toEqual([
+            { pull: 2, files: ["suwgate.yml", "eslint.config.js"], reason: "the cloud has no browser" },
+            { pull: 3, files: ["tsconfig.json"], reason: null },
+        ]);
+        expect(garden.queue.exceptions.map((item) => item.what)).toEqual(["retry", "a promise without a guard"]);
+        expect(garden.queue.untangle.map((file) => file.file)).toEqual(["b.ts"]);
+        expect([garden.queue.noise, garden.queue.other]).toEqual([[], []]);
+    });
+
+    it("AC-dashboard-61: queues the review noise and the findings of other only while they grow faster than their trend", () => {
+        const steady = many(12, 0, { kind: "feature" });
+        const after = many(5, 40, { kind: "feature" });
+        const pulls = withPulls([...steady, ...after]);
+        const quiet = [finding("other", 1, true), finding("weak test", 2, false)];
+        const growing = [
+            ...quiet,
+            ...after.flatMap((one) => [finding("other", one.pull.number, true), finding("weak test", one.pull.number, false)]),
+        ];
+
+        const calm = collected(gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), findings: quiet } }, 30));
+        const busy = collected(gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), findings: growing } }, 30));
+
+        expect([calm.garden.queue.noise, calm.garden.queue.other]).toEqual([[], []]);
+        expect(busy.garden.queue.noise.map((one) => one.pull)).toEqual(after.map((one) => one.pull.number));
+        expect(busy.garden.queue.other.map((one) => one.pull)).toEqual(after.map((one) => one.pull.number));
+    });
+
+    it("AC-dashboard-61: gives each counted pull request its kind, size, work, the usual work it was compared with and what it adds to the sum", () => {
+        const before = many(6, 0, { kind: "feature", lines: 50, workMinutes: 20 });
+        const after = [10, 10, 10, 10, 10, 30].map((minutes, index) =>
+            shipped(40 + index, `feature/a${index}`, 40 + index, { kind: "feature", lines: 50, workMinutes: minutes }),
+        );
+
+        const { garden } = collected(gardened(withPulls([...before, ...after]), 30));
+
+        expect(garden.countedPulls.map((pull) => [pull.number, pull.kind, pull.workMs / 60_000, pull.usualMs / 60_000, pull.adds])).toEqual(
+            [
+                [40, "feature", 10, 10, 0],
+                [41, "feature", 10, 10, 0],
+                [42, "feature", 10, 10, 0],
+                [43, "feature", 10, 10, 0],
+                [44, "feature", 10, 10, 0],
+                [45, "feature", 30, 10, 2],
+            ],
+        );
+        expect(garden.excessPulls).toBe(2);
     });
 });
 
