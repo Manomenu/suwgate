@@ -15,6 +15,7 @@ interface StepRecord {
     verdict: "pass" | "fail" | "skip";
     seconds: number;
     failed?: string[];
+    passedOnRerun?: string[];
 }
 
 export interface RunRecord {
@@ -124,10 +125,15 @@ function counts(value: unknown): boolean {
     return typeof value === "object" && value !== null && Object.values(value).every((count) => typeof count === "number");
 }
 
+function optionalNames(value: unknown): boolean {
+    return value === undefined || (Array.isArray(value) && value.every((name: unknown) => typeof name === "string"));
+}
+
 function isStep(value: unknown): boolean {
-    const step = value as { id?: unknown; verdict?: unknown; seconds?: unknown; failed?: unknown } | null;
+    const step = value as { id?: unknown; verdict?: unknown; seconds?: unknown; failed?: unknown; passedOnRerun?: unknown } | null;
     return (
-        (step?.failed === undefined || (Array.isArray(step.failed) && step.failed.every((name: unknown) => typeof name === "string"))) &&
+        optionalNames(step?.failed) &&
+        optionalNames(step?.passedOnRerun) &&
         typeof step?.id === "string" &&
         typeof step.verdict === "string" &&
         STEP_VERDICTS.includes(step.verdict) &&
