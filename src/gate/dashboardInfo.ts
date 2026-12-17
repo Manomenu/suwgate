@@ -198,6 +198,18 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 noData("/suwgate:garden in suwgate-garden.yml, and the skipped guards and tests in the code"),
                 ...shared,
             ];
+        case "garden":
+            return [
+                watch("what will garden take on next, and how close is it?"),
+                counts([
+                    "sum",
+                    "each PR since the last garden adds its agent work ÷ the usual work of its kind and size where it ran, − 1",
+                    "a cheaper PR takes away",
+                ]),
+                counts(["threshold", "what the last garden cost, in the same PRs"]),
+                small("like renting skis until the rent paid equals the price: never more than twice the best possible"),
+                grows([["sum reaches the threshold", "garden starts by itself in the next agent session"]]),
+            ];
     }
 }
 
@@ -223,7 +235,7 @@ export const PARTS = [
     {
         name: "Quality",
         question: "Does the repo stay healthy while agents change it fast?",
-        sections: ["structure", "findings", "exceptions"],
+        sections: ["structure", "findings", "exceptions", "garden"],
     },
 ] as const satisfies readonly { name: string; question: string; sections: readonly SectionId[] }[];
 

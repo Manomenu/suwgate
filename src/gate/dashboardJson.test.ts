@@ -8,7 +8,7 @@ describe("suwgate dashboard --json", () => {
     it("AC-dashboard-21: is one object with a schema version, the sources, the panel and every question", () => {
         const json = JSON.parse(JSON.stringify(dashboardJson(collected()))) as Record<string, unknown>;
 
-        expect(json["schemaVersion"]).toBe(3);
+        expect(json["schemaVersion"]).toBe(4);
         expect(json["generated"]).toBe("2026-12-02T10:40:00.000Z");
         for (const key of [
             "sources",
@@ -53,5 +53,26 @@ describe("suwgate dashboard --json", () => {
         expect(json.cost.rows[0]?.work.trend.points.length).toBeGreaterThan(0);
         expect(json.breakouts.map((one) => [one.question, one.row, one.column])).toContainEqual([1, "feature · small", "agent work"]);
         expect(json.breakouts[0]?.figure.trend.channel).not.toBeNull();
+    });
+
+    it("AC-dashboard-61: lists every item waiting for garden and every pull request of the sum with what it adds", () => {
+        const data = collected({
+            ...withPulls(many(6, 0, { kind: "feature", lines: 50, workMinutes: 20 })),
+            gateChanges: [
+                { pull: 139, mergedAt: "2026-11-20T00:00:00Z", files: ["suwgate.yml", "ci.yml"], reason: "the cloud has no browser" },
+            ],
+        });
+        const json = JSON.parse(JSON.stringify(dashboardJson(data))) as {
+            garden: { countedPulls: { number: number; adds: number }[]; queue: { gateChanges: { pull: number; file: string }[] } };
+        };
+
+        expect(json.garden.queue.gateChanges.map((one) => [one.pull, one.file])).toEqual([
+            [139, "suwgate.yml"],
+            [139, "ci.yml"],
+        ]);
+        expect(json.garden.countedPulls.map((one) => [one.number, one.adds])).toEqual(
+            data.garden.countedPulls.map((one) => [one.number, 0]),
+        );
+        expect(json.garden.countedPulls).toHaveLength(6);
     });
 });

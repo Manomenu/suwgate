@@ -11,11 +11,21 @@ export interface GardenView {
     pulls: number[];
 }
 
+interface CountedPull {
+    number: number;
+    kind: Pull["kind"];
+    size: Pull["size"];
+    environment?: "laptop" | "cloud" | "ci";
+    workMs: number;
+    usualMs: number;
+    adds: number;
+}
+
 export interface GardenSum {
     excessPulls: number;
     costPulls: number;
     calledByPulls: number | null;
-    countedPulls: number[];
+    countedPulls: CountedPull[];
     gardenPulls: number[];
 }
 
@@ -52,14 +62,16 @@ function reference(pull: Pull, before: readonly Pull[], after: readonly Pull[], 
     return usual([before.filter(same), before.filter(kind), before]);
 }
 
-function excessSince(work: readonly Pull[], garden: string | null): { excess: number; counted: number[] } {
+function excessSince(work: readonly Pull[], garden: string | null): { excess: number; counted: CountedPull[] } {
     const before = garden === null ? [] : work.filter((pull) => pull.mergedAt < garden);
     const after = garden === null ? work : work.filter((pull) => pull.mergedAt >= garden);
     const counted = after.flatMap((pull) => {
         const usualWork = reference(pull, before, after, garden);
-        return usualWork === null || usualWork === 0 ? [] : [{ number: pull.number, ratio: (pull.workMs ?? 0) / usualWork - 1 }];
+        if (usualWork === null || usualWork === 0) return [];
+        const workMs = pull.workMs ?? 0;
+        return [{ number: pull.number, kind: pull.kind, size: pull.size, workMs, usualMs: usualWork, adds: workMs / usualWork - 1 }];
     });
-    return { excess: counted.reduce((sum, one) => sum + one.ratio, 0), counted: counted.map((one) => one.number) };
+    return { excess: counted.reduce((sum, one) => sum + one.adds, 0), counted };
 }
 
 export function gardenSum(pulls: readonly Pull[], gardens: readonly GardenView[]): GardenSum {

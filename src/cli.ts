@@ -11,13 +11,14 @@ import type { SlowTestsSteps } from "./dev/slowTests.ts";
 import type { ApiDiscovery } from "./dev/apiTypes.ts";
 import { dev, realEnvironment } from "./dev/index.ts";
 import { Failure } from "./dev/process.ts";
-import { loadConfig, type Catalog } from "./gate/config.ts";
+import { loadConfig, type Catalog, type Config } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
-import { allRuns, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
+import { allRuns, gh, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
 import { inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipFacts } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson } from "./gate/dashboardFile.ts";
 import { cachedPulls, openGardenPulls, readMergedPulls } from "./gate/findings.ts";
+import { readGateChanges } from "./gate/mergedGateChanges.ts";
 import { ruleExceptions } from "./gate/ruleExceptions.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
 import { readTiming, recordTiming, TIMING_FILE } from "./gate/timing.ts";
@@ -29,6 +30,7 @@ import {
     confirmReworded,
     editNotice,
     guards,
+    isGate,
     readGardenRegistry,
     SHARED_RULES,
     writeSharedRules,
@@ -113,7 +115,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
-                           stdout (schemaVersion 3, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           stdout (schemaVersion 4, repository, days, generated, sources, now, later, garden, cost, work, rounds,
                            asked, parallel, structure, findings, exceptions, breakouts), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
@@ -132,13 +134,17 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 
 const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests, rerunArguments, clearReports, passedTests };
 
+function gateLayout(config: Config): GateLayout {
+    const gate = config.settings["gate-changes"] as { files?: string[] } | undefined;
+    return { profiles: config.profiles, directories: config.directories, files: gate?.files ?? [] };
+}
+
 function editHookProject(root: string): EditHookProject {
     const loaded = loadConfig(root, catalog);
     if (!("config" in loaded)) return { root, profiles: PROFILES, settings: {}, notice: () => null };
     const { config } = loaded;
     const settings = config.settings["hooks"] as EditHookSettings | undefined;
-    const gate = config.settings["gate-changes"] as { files?: string[] } | undefined;
-    const layout: GateLayout = { profiles: config.profiles, directories: config.directories, files: gate?.files ?? [] };
+    const layout = gateLayout(config);
     return { root, profiles: config.profiles, settings: settings ?? {}, notice: (relative) => editNotice(root, layout, relative) };
 }
 
@@ -359,6 +365,12 @@ async function main(argv: readonly string[]): Promise<number> {
                 const file = path.join(root, GARDEN_FILE);
                 const registry = existsSync(file) ? readGardenRegistry(readFileSync(file, "utf8")) : null;
                 return ruleExceptions({ root, registry, lastGarden, now });
+            },
+            gateChanges: async (root: string, config: Config, since: Date) => {
+                const layout = gateLayout(config);
+                const notAsked = () => Promise.resolve({ ok: false, stdout: "", stderr: "not asked (--no-ci)" });
+                const view = await readGateChanges(root, since, (file) => isGate(file, layout), offline ? notAsked : gh);
+                return view.changes;
             },
         };
         const result = await (values.json === true ? dashboardAsJson : dashboard)(request);

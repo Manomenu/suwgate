@@ -11,7 +11,7 @@ const RIGHT = 16;
 const TOP = 16;
 const BOTTOM = 28;
 const LABELS = 6;
-const MARKER_LABEL = 60;
+const MARKER_GAP = 8;
 const TICK_CHARACTER = 6.5;
 
 const DAILY: ReadonlySet<Unit> = new Set(["%", "files", "pairs", "items"]);
@@ -180,13 +180,14 @@ export function bigChart(figure: Figure, title: string, garden: string | null, m
         )
         .join("");
     const inside = markers.filter((marker) => marker.at >= first.at && marker.at <= last.at);
-    let previous = Number.NEGATIVE_INFINITY;
+    let freeFrom = Number.NEGATIVE_INFINITY;
     const marks = inside
         .map((marker) => {
             const x = scale.x(marker.at);
-            const named = x - previous >= MARKER_LABEL;
-            if (named) previous = x;
-            const nearEnd = x + 4 + marker.label.length * TICK_CHARACTER > WIDTH - RIGHT;
+            const width = 4 + marker.label.length * TICK_CHARACTER;
+            const nearEnd = x + width > WIDTH - RIGHT;
+            const named = (nearEnd ? x - width : x) >= freeFrom;
+            if (named) freeFrom = Math.max(x, nearEnd ? x : x + width) + MARKER_GAP;
             const text = named
                 ? `<text class="label" x="${(nearEnd ? x - 4 : x + 4).toFixed(1)}" y="${TOP - 4}" text-anchor="${nearEnd ? "end" : "start"}">${escapeHtml(marker.label)}</text>`
                 : "";
@@ -205,4 +206,61 @@ export function bigChart(figure: Figure, title: string, garden: string | null, m
             : "";
     const few = figure.trend.channel === null ? " few" : "";
     return `<svg class="chart" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeHtml(title)}">${bandOf(scale, figure.trend, first.at, last.at)}${grid}${marks}${carriedOn(scale, figure.trend, garden, last.at)}<polyline class="line${few}" points="${pointsOf(scale, points)}"/>${dots}${broke}${labels}</svg>`;
+}
+
+function sumScale(sums: readonly number[], low: number, high: number, box: { left: number; right: number; top: number; bottom: number }) {
+    const span = high - low || 1;
+    return {
+        x: (index: number) =>
+            sums.length === 1 ? (box.left + box.right) / 2 : box.left + (index / (sums.length - 1)) * (box.right - box.left),
+        y: (value: number) => box.bottom - ((value - low) / span) * (box.bottom - box.top),
+    };
+}
+
+const sumPoints = (sums: readonly number[], scale: { x: (index: number) => number; y: (value: number) => number }): string =>
+    sums.map((value, index) => `${scale.x(index).toFixed(1)},${scale.y(value).toFixed(1)}`).join(" ");
+
+export function sumSpark(sums: readonly number[], threshold: number): string {
+    const last = sums.at(-1);
+    const empty = `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="no pull request counted yet"></svg>`;
+    if (last === undefined) return empty;
+    const box = { left: 2, right: SPARK_WIDTH - 4, top: 3, bottom: SPARK_HEIGHT - 3 };
+    const scale = sumScale(sums, Math.min(0, ...sums), Math.max(threshold, ...sums), box);
+    const y = scale.y(threshold).toFixed(1);
+    return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="sum toward garden"><line class="threshold" x1="${box.left}" x2="${box.right}" y1="${y}" y2="${y}"/><polyline class="line" points="${sumPoints(sums, scale)}"/><circle class="dot flat" cx="${scale.x(sums.length - 1).toFixed(1)}" cy="${scale.y(last).toFixed(1)}" r="2.8"/></svg>`;
+}
+
+export function sumChart(sums: readonly number[], threshold: number, label: string, title: string): string {
+    if (sums.length === 0) return "";
+    const box = { left: LEFT, right: WIDTH - RIGHT, top: TOP, bottom: HEIGHT - BOTTOM };
+    const highest = Math.max(threshold, ...sums);
+    const lowest = Math.min(0, ...sums);
+    const step = niceTop((highest - lowest) / LABELS);
+    const low = Math.floor(lowest / step) * step;
+    const ticks = Math.max(1, Math.ceil((highest - low) / step));
+    const scale = sumScale(sums, low, low + ticks * step, box);
+    const grid = Array.from({ length: ticks + 1 }, (_, index) => {
+        const value = low + step * index;
+        const y = scale.y(value).toFixed(1);
+        return `<line class="grid" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y}" y2="${y}"/><text class="label" x="${LEFT - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end">${escapeHtml(trim(value, 1))}</text>`;
+    }).join("");
+    const every = Math.max(1, Math.ceil(sums.length / LABELS));
+    const lastIndex = sums.length - 1;
+    const labels = sums
+        .map((_, index) => index)
+        .filter((index) => index === lastIndex || (index % every === 0 && lastIndex - index >= every / 2))
+        .map((index) => {
+            const anchor = lastIndex === 0 ? "middle" : index === lastIndex ? "end" : index === 0 ? "start" : "middle";
+            return `<text class="label" x="${scale.x(index).toFixed(1)}" y="${HEIGHT - 8}" text-anchor="${anchor}">PR ${index + 1}</text>`;
+        })
+        .join("");
+    const y = scale.y(threshold);
+    const line = `<line class="threshold" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="label threshold" x="${WIDTH - RIGHT}" y="${(y - 5).toFixed(1)}" text-anchor="end">${escapeHtml(label)}</text>`;
+    const dots = sums
+        .map(
+            (value, index) =>
+                `<circle class="point" cx="${scale.x(index).toFixed(1)}" cy="${scale.y(value).toFixed(1)}" r="2.5"><title>${escapeHtml(`PR ${index + 1}: ${trim(value, 2)}`)}</title></circle>`,
+        )
+        .join("");
+    return `<svg class="chart" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeHtml(title)}">${grid}${line}<polyline class="line" points="${sumPoints(sums, scale)}"/>${dots}${labels}</svg>`;
 }

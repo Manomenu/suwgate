@@ -4,7 +4,7 @@ import type { DashboardInput } from "./dashboard.ts";
 import { collected, gardenPull, many, withPulls } from "./dashboardTesting.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 
-const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions"];
+const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions", "garden"];
 
 function page(overrides: Partial<DashboardInput> = {}): string {
     return renderDashboard(collected(overrides));
@@ -64,11 +64,11 @@ describe("the dashboard page", () => {
         expect(html).not.toMatch(/<script|<link|src="http|href="http/);
     });
 
-    it("AC-dashboard-2: has no button, form or script: the only inputs choose which chart is open", () => {
+    it("AC-dashboard-2: has no button, form or script: the only inputs choose which chart or which row's items are open", () => {
         const html = page(busy());
 
         expect(html).not.toMatch(/<button|<form|<script/);
-        expect([...html.matchAll(/<input [^>]*>/g)].every(([input]) => input.includes('type="radio"'))).toBe(true);
+        expect([...html.matchAll(/<input [^>]*>/g)].every(([input]) => /type="(radio|checkbox)"/.test(input))).toBe(true);
     });
 
     it("AC-dashboard-11: has the repository's name as the whole header, with the period, the time and the sources under its ⓘ", () => {
@@ -137,7 +137,7 @@ describe("the dashboard page", () => {
             expect(own.slice(0, own.indexOf("</h2>"))).toContain('class="info"');
             const tip = own.slice(own.indexOf('class="tip"'));
             expect(tip.indexOf("👁")).toBeLessThan(tip.indexOf(">counts<"));
-            if (id !== "parallel") expect(tip.indexOf(">counts<")).toBeLessThan(tip.indexOf("trend: does it grow"));
+            if (id !== "parallel" && id !== "garden") expect(tip.indexOf(">counts<")).toBeLessThan(tip.indexOf("trend: does it grow"));
         }
     });
 
@@ -166,7 +166,7 @@ describe("the dashboard page", () => {
         const colourful = rules.filter((rule) => /var\(--(worse|better)\)/.test(rule) && !rule.startsWith(":root"));
 
         expect(colourful.length).toBeGreaterThan(0);
-        expect(colourful.every((rule) => /^(\.mark|\.better|svg \.dot|svg \.broke)/.test(rule))).toBe(true);
+        expect(colourful.every((rule) => /^(\.mark|\.better|svg \.dot|svg \.broke|svg (text)?\.threshold)/.test(rule))).toBe(true);
         expect(css.replace(/:root[^{]*\{[^}]*\}/g, "").replace(/rgba\(0,0,0,\.12\)/, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsl/i);
         expect(css).toContain("prefers-color-scheme:dark");
         expect(html).toContain('<meta name="color-scheme" content="light dark">');
@@ -211,12 +211,45 @@ describe("the dashboard page", () => {
         expect(own).not.toContain("b.test.ts");
     });
 
+    it("AC-dashboard-61: shows the sum of question 9 against its threshold, with a small line that opens the sum after each pull request with the threshold and a table", () => {
+        const html = page(busy());
+        const own = section(html, "garden");
+
+        expect(text(own)).toMatch(/sum toward garden \d+(\.\d)? of \d+(\.\d)? PRs?/);
+        expect(own).toMatch(/<label class="pick" for="garden-d0"[^>]*><svg class="spark"[^>]*><line class="threshold"/);
+        expect(own).toMatch(
+            /<div class="cr cr-garden-d0"><div class="crhead"><span>Sum toward garden · each pull request since the garden of [^<]+<\/span>/,
+        );
+        expect(own).toMatch(/<text class="label threshold"[^>]*>threshold [\d.]+ · the last garden&#39;s cost<\/text>/);
+        expect(text(own)).toContain("PR kind · size where work usual adds");
+        expect(text(own)).toContain("#40 feature · small laptop 60 min 60 min 0");
+    });
+
+    it("AC-dashboard-61, AC-gate-changes-3: lists in question 9 one row per kind of work with its count and source, its items behind a click, and no row for a kind without work", () => {
+        const own = section(
+            page({
+                ...busy(),
+                gateChanges: [{ pull: 139, mergedAt: "2026-12-01T00:00:00Z", files: ["suwgate.yml"], reason: "the cloud has no browser" }],
+            }),
+            "garden",
+        );
+
+        expect(text(own)).toContain("gate changes to check 1 gate files");
+        expect(text(own)).toContain("#139 · suwgate.yml · “the cloud has no browser”");
+        expect(text(own)).toContain("exceptions whose code changed 1 question 8");
+        expect(text(own)).toContain("retry when fetching prices · a.ts");
+        expect(own).toContain('<input class="pickin" type="checkbox" id="gq-gateChanges"><label class="open" for="gq-gateChanges">');
+        expect(own).toMatch(/<tr class="gq gq-gateChanges sub last">/);
+        expect(text(own)).not.toMatch(/files to untangle|review noise, growing|other findings, growing/);
+    });
+
     it("lists the two parts with their sections and the number of ⚠ of each", () => {
         const html = page(busy());
         const nav = html.slice(html.indexOf('<nav class="grail">'), html.indexOf("</nav>"));
 
         expect(text(nav)).toContain("Speed ⓘ 1 Cost of a change ⚠ 1 2 Where the agent's time goes ⚠ 1");
         expect(text(nav)).toContain("Quality ⓘ 6 Structure of the code 7 Mistakes 8 Exceptions to the rules");
+        expect(text(nav)).toMatch(/Exceptions to the rules (⚠ \d+ )?9 What waits for garden $/);
     });
 
     it("escapes every data value", () => {

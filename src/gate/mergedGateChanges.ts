@@ -8,7 +8,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PULL_LIMIT = "100000";
 const GATE_CHANGES_HEADING = "## Gate changes";
 
-interface GateChange {
+export interface GateChange {
     pull: number;
     mergedAt: string;
     files: string[];
