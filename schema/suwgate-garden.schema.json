@@ -1,0 +1,64 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://unpkg.com/@maniumek/suwgate/schema/suwgate-garden.schema.json",
+    "title": "suwgate-garden.yml",
+    "description": "The exceptions to the repository's rules that /suwgate:garden writes down and the dashboard shows: the workarounds in the code, the numbers without a reason and the promises without a guard.",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "workarounds": {
+            "description": "Code that goes around a rule, one entry per named symbol, so it needs no comment.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["symbol", "file", "reason", "since", "checked"],
+                "properties": {
+                    "symbol": { "$ref": "#/$defs/symbol" },
+                    "file": { "$ref": "#/$defs/file" },
+                    "reason": { "$ref": "#/$defs/words" },
+                    "since": { "$ref": "#/$defs/day" },
+                    "checked": { "$ref": "#/$defs/day" }
+                }
+            }
+        },
+        "numbers": {
+            "description": "A number in the code that shapes what the product shows or does, with no reason written in a spec, an ADR or the notes.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["number", "file", "context", "since", "proposal"],
+                "properties": {
+                    "number": { "$ref": "#/$defs/words" },
+                    "file": { "$ref": "#/$defs/file" },
+                    "context": { "$ref": "#/$defs/words" },
+                    "since": { "$ref": "#/$defs/day" },
+                    "proposal": { "enum": ["ask", "remove", "back"] }
+                }
+            }
+        },
+        "promises": {
+            "description": "A promise of a spec that no test or guard holds yet.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["promise", "file", "context", "since", "waitsFor"],
+                "properties": {
+                    "promise": { "$ref": "#/$defs/words" },
+                    "file": { "$ref": "#/$defs/file" },
+                    "context": { "$ref": "#/$defs/words" },
+                    "since": { "$ref": "#/$defs/day" },
+                    "waitsFor": { "$ref": "#/$defs/words" }
+                }
+            }
+        }
+    },
+    "$defs": {
+        "symbol": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$" },
+        "file": { "type": "string", "pattern": "^[^/\\\\][^\\\\]*$" },
+        "words": { "type": "string", "pattern": "\\S" },
+        "day": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+    }
+}
