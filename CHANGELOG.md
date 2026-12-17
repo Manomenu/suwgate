@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.36.1
+
+### Patch Changes
+
+- The plugin tells an agent the quality layer exists: the `suwgate` skill says what the history answers (code structure, review findings, exceptions, garden), the `insights` skill says how to read questions 6 to 9 of `suwgate dashboard --json`, and the session start names these topics.
+
 ## 0.36.0
 
 ### Minor Changes
