@@ -536,6 +536,19 @@ describe("e2e", () => {
     });
 });
 
+function commit(root: string, message: string): void {
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", message], {
+        cwd: root,
+    });
+}
+
+function onMaster(files: Record<string, string>): string {
+    const root = repository(files);
+    execFileSync("git", ["add", "-A"], { cwd: root });
+    commit(root, "start");
+    return root;
+}
+
 describe("the contract steps", () => {
     const server = '<Project><ItemGroup><PackageReference Include="Microsoft.Extensions.ApiDescription.Server" /></ItemGroup></Project>';
 
@@ -605,13 +618,29 @@ describe("the contract steps", () => {
     });
 
     it("compare the contract with master through oasdiff", () => {
-        expect(line(step("api-version").run, context(repository({ "contract/openapi.json": "{}" })))).toContain(
+        expect(line(step("api-version").run, context(onMaster({ "contract/openapi.json": "{}" })))).toContain(
             'oasdiff breaking "$work/base.json" contract/openapi.json --fail-on ERR',
         );
     });
 
+    it("compare the contract from where the branch left master, so what master gained since is not the branch's", () => {
+        const root = onMaster({ "contract/openapi.json": "{}" });
+        const fork = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+        execFileSync("git", ["switch", "-q", "-c", "feature/change"], { cwd: root });
+        commit(root, "the branch");
+        execFileSync("git", ["switch", "-q", "master"], { cwd: root });
+        commit(root, "merged since");
+        execFileSync("git", ["switch", "-q", "feature/change"], { cwd: root });
+
+        expect(line(step("api-version").run, context(root))).toContain(`base=${fork}\n`);
+    });
+
+    it("say there is nothing to compare the contract with before master has a commit", () => {
+        expect(line(step("api-version").run, context(repository({ "contract/openapi.json": "{}" })))).toContain("no master yet");
+    });
+
     it("look for the contract where settings.contract of api-contract says, and refuse every break with breaking: never", () => {
-        const root = repository({ "Myapp.Server/Myapp.Server.csproj": server, "Myapp.Server/openapi.json": "{}" });
+        const root = onMaster({ "Myapp.Server/Myapp.Server.csproj": server, "Myapp.Server/openapi.json": "{}" });
         const contract = { "api-contract": { contract: "Myapp.Server/openapi.json" } };
         const major = line(step("api-version").run, context(root, { settings: contract }));
         const never = line(step("api-version").run, context(root, { settings: { ...contract, "api-version": { breaking: "never" } } }));

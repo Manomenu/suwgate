@@ -14,7 +14,7 @@ part between "the code is written" and "the pull request is ready to approve", a
 never watches it: not the tests, not CI.
 
 You run in a fork: you do not see the conversation. Everything comes from the repository:
-the branch, its diff against `master`, the living specs in `docs/visual/spec/`, the
+the branch, its diff against `master` on `origin`, the living specs in `docs/visual/spec/`, the
 snapshots of the `visual` step, `AGENTS.md`.
 
 ## Where the change is, settled before anything else
@@ -28,15 +28,16 @@ ship from a folder you did not check:
    every agent and skill you start, and treat the rest of the arguments as the owner's words.
 2. Otherwise the current folder is the repository.
 3. Check it, in that folder: `git rev-parse --show-toplevel` answers, `suwgate.yml` is at that root,
-   and the current branch is not `master` and has commits `master` lacks
-   (`git rev-list --count master..HEAD`). When any of these fails, stop and change nothing. Say in
+   and the current branch is not `master` and has commits `master` on `origin` lacks
+   (`git fetch --quiet origin master` then `git rev-list --count origin/master..HEAD`; the local `master` only when
+   there is no `origin`, because in a worktree the local `master` is often behind and counts merged work as the branch's). When any of these fails, stop and change nothing. Say in
    one message which folder you looked at and what it lacked, and that ship takes the path of the
    repository or worktree as its first argument. Doing nothing in the wrong folder and reporting a
    ship is the failure this section exists for.
 
 ## Size of the change, computed first
 
-Before anything else, compute the size from the diff against the merge-base with `master`. It decides
+Before anything else, compute the size from the diff against the merge-base with `master` on `origin` (`git diff --numstat $(git merge-base HEAD origin/master)`; the local `master` only when there is no `origin`). It decides
 whether step 3 (simplify) and step 4 (review) run: both run for a normal and a careful change, and neither for a small one.
 The owner does not have to ask for either. The gate does not depend on it: `suwgate ship` and the full gate in CI always run.
 
@@ -78,7 +79,7 @@ needs neither goes through without suwagent.
 1. **Check the start.** On a feature branch, never `master`; the work is committed. If the tree
    is dirty, commit what belongs to the change with the project's commit convention
    (`CLAUDE.local.md` or `AGENTS.md` say how); if it is unclear what belongs, stop and report.
-2. **Kind of change**, read from the diff against the merge-base with `master`; the first row that fits decides:
+2. **Kind of change**, read from the diff against the merge-base with `master` on `origin`; the first row that fits decides:
 
     | The diff                                                         | Kind                                           | PR proof                                          |
     | :--------------------------------------------------------------- | :--------------------------------------------- | :------------------------------------------------ |

@@ -1,3 +1,5 @@
+export { branchPoint, git, MAIN_BRANCHES } from "../git.ts";
+
 export const PROFILES = ["web", "library", "dotnet", "database"] as const;
 
 export type Profile = (typeof PROFILES)[number];

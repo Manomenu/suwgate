@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { git } from "../git.ts";
+import { branchPoint, git } from "../git.ts";
 
 function lines(output: string | null): string[] {
     return (output ?? "")
@@ -10,22 +10,12 @@ function lines(output: string | null): string[] {
         .filter((line) => line.length > 0);
 }
 
-export const MAIN_BRANCHES = ["master", "origin/master"];
-
 export function repositoryRoot(cwd: string): string | null {
     return git(cwd, ["rev-parse", "--show-toplevel"])?.trim() ?? null;
 }
 
 export function repositoryFiles(root: string): string[] {
     return lines(git(root, ["ls-files", "--cached", "--others", "--exclude-standard"])).filter((file) => existsSync(path.join(root, file)));
-}
-
-export function branchPoint(root: string): string | null {
-    for (const branch of MAIN_BRANCHES) {
-        const base = git(root, ["merge-base", "HEAD", branch])?.trim();
-        if (base !== undefined && base.length > 0) return base;
-    }
-    return null;
 }
 
 function changeBase(root: string): string | null {

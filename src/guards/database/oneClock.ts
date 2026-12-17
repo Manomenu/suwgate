@@ -1,5 +1,4 @@
-import type { Finding, Guard, GuardContext } from "../../gate/contract.ts";
-import { branchPoint, git, MAIN_BRANCHES } from "./branchDiff.ts";
+import { branchPoint, git, MAIN_BRANCHES, type Finding, type Guard, type GuardContext } from "../../gate/contract.ts";
 
 const SQL_CLOCK_WORDS = [
     "current_timestamp",

@@ -1,12 +1,13 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import {
+    branchPoint,
     CRITERIA_FILE,
     CRITERION_ID,
     criteriaOf,
+    git,
     specsFolderOf,
     type Finding,
     type Guard,
@@ -14,8 +15,6 @@ import {
 } from "../../gate/contract.ts";
 
 export const REWORDED_FILE = "criteria-reworded.json";
-
-const MAIN_BRANCHES = ["master", "origin/master"];
 
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
 
@@ -25,22 +24,6 @@ interface Reworded {
     id: string;
     was: string;
     now: string;
-}
-
-function git(root: string, args: readonly string[]): string | null {
-    try {
-        return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
-    } catch {
-        return null;
-    }
-}
-
-function branchPoint(root: string): string | null {
-    for (const branch of MAIN_BRANCHES) {
-        const base = git(root, ["merge-base", "HEAD", branch])?.trim();
-        if (base !== undefined && base.length > 0) return base;
-    }
-    return null;
 }
 
 function lines(output: string | null): string[] {

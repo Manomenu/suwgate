@@ -3,8 +3,7 @@ import path from "node:path";
 
 import { CRITERIA_FILE, criteriaOf, isProductCode, specsFolderOf, type CodeLayout } from "./contract.ts";
 import type { ChangeKind, RunRecord } from "./history.ts";
-import { git } from "../git.ts";
-import { branchPoint } from "./repository.ts";
+import { branchPoint, git } from "../git.ts";
 
 function criteriaChange(root: string, base: string, specs: readonly string[]): "new" | "changed" | null {
     const at = (commit: string, file: string): Map<string, string> => criteriaOf(git(root, ["show", `${commit}:${file}`]) ?? "");
