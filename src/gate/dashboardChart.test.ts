@@ -1,41 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { lineChart } from "./dashboardChart.ts";
 
-const day = (index: number, median: number | null) => ({
-    at: new Date(Date.UTC(2026, 11, 10 + index)).toISOString(),
-    medianSeconds: median,
-    count: median === null ? 2 : 5,
-});
+import { bigChart, changeText, spark, valueText } from "./dashboardChart.ts";
+import { figure, trendOf, type Unit } from "./trend.ts";
 
-describe("the line chart", () => {
-    const points = [day(0, 600), day(1, null), day(2, 900), day(3, 700)];
+const DAY = 24 * 3_600_000;
+const points = (values: readonly number[]) =>
+    values.map((value, index) => ({ at: new Date(Date.UTC(2026, 10, 1) + index * DAY).toISOString(), value }));
 
-    it("AC-dashboard-39: draws a version that came during the last day, with its label inside the chart and joined with a close one", () => {
-        const svg = lineChart("days", [{ label: "pull request", points }], (at) => at.slice(5, 10), [
-            { at: "2026-12-12T22:00:00.000Z", label: "0.32.0" },
-            { at: "2026-12-13T00:55:00.000Z", label: "0.32.1" },
+describe("the numbers and lines of the dashboard", () => {
+    it("shows times and sizes as a share, shares in points and counts as a difference", () => {
+        const change = (unit: Unit, value: number, before: number) => changeText(figure(unit, value, before, 5, trendOf([], null, 0, 0)));
+
+        expect([
+            change("min", 52, 38),
+            change("%", 25, 19),
+            change("rounds", 1.5, 1.1),
+            change("findings", 2, 3),
+            change("min", 20, 20),
+        ]).toEqual(["▲ 37%", "▲ 6 pp", "+0.4", "−1", null]);
+        expect([valueText(52, "min"), valueText(3.94, "%"), valueText(46, "files"), valueText(0.286, "stops")]).toEqual([
+            "52 min",
+            "3.9%",
+            "46 files",
+            "0.29",
         ]);
-
-        expect(svg.match(/class="marker"/g)).toHaveLength(2);
-        expect(svg).toMatch(/text-anchor="end">0\.32\.0, 0\.32\.1</);
     });
 
-    it("AC-dashboard-39: keeps a long joined label inside the chart when its first version is not at the edge", () => {
-        const month = Array.from({ length: 30 }, (_, index) => ({
-            at: new Date(Date.UTC(2026, 10, 14 + index)).toISOString(),
-            medianSeconds: 600,
-            count: 5,
-        }));
-        const svg = lineChart("days", [{ label: "pull request", points: month }], (at) => at, [
-            { at: "2026-12-10T12:00:00.000Z", label: "0.31.0" },
-            { at: "2026-12-11T12:00:00.000Z", label: "0.32.0" },
-            { at: "2026-12-12T12:00:00.000Z", label: "0.32.1" },
-        ]);
+    it("draws a dashed line with the count when there is no channel, and the band, the carried trend and a coloured dot when there is", () => {
+        const values = [...Array.from({ length: 12 }, () => 20), ...Array.from({ length: 5 }, () => 60)];
+        const all = points(values);
+        const gardenAt = all[12]?.at ?? "";
+        const broke = figure("min", 60, 20, 17, trendOf(all, gardenAt, 12, 5));
+        const few = figure("min", 20, null, 6, trendOf(points([20, 21, 22]), null, 6, 0));
 
-        expect(svg).toMatch(/text-anchor="end">0\.31\.0, 0\.32\.0, 0\.32\.1</);
-    });
-
-    it("AC-dashboard-39: says a gap has fewer than five samples", () => {
-        expect(lineChart("days", [{ label: "pull request", points }], (at) => at)).toContain("days · a gap has fewer than five samples");
+        expect(spark(few, null, [])).toContain(">6 PRs</text>");
+        expect(spark(broke, gardenAt, [gardenAt])).toMatch(
+            /<polygon class="band"[\s\S]*<line class="tick"[\s\S]*<line class="carried"[\s\S]*<circle class="dot worse"/,
+        );
+        expect(bigChart(broke, "Agent work", gardenAt, [{ at: gardenAt, label: "garden" }])).toMatch(
+            /<polygon class="band"[\s\S]*<line class="grid"[\s\S]*>garden<\/text>[\s\S]*<circle class="broke"/,
+        );
     });
 });

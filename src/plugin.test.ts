@@ -142,7 +142,7 @@ describe("the suwgate plugin", () => {
 
         expect(step).toContain(`\`${heading}\``);
         expect(step).toContain("gh pr list --state merged");
-        expect(step).toContain("`garden.at`");
+        expect(step).toContain("`garden.since`");
         expect(step).not.toMatch(/PR proof|docs\/visual|page/);
     });
 

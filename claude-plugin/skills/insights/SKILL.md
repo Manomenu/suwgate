@@ -1,6 +1,6 @@
 ---
 name: insights
-description: Answer questions about where a repository's shipping loses time and what needs the owner, from data, not from guesses: whether anything is stuck, keeps breaking or is flaky, whether the gate can be bypassed, how long a pull request takes and whether a suwgate version made it faster, where the time goes, why ship runs again, what agents wait for permission on, how runs at once slow a step. Reads suwgate dashboard --json and changes nothing.
+description: Answer questions about where a repository's shipping loses time and what needs the owner, from data, not from guesses: whether anything is stuck or flaky, whether the gate can be bypassed, what a change costs and whether it grows, whether a cleaning pays off, where the agent's time goes, why ship runs again, what stops the agent for a yes, how runs at once slow a step, how tangled the code is, what mistakes got past the review, which exceptions to the rules exist. Reads suwgate dashboard --json and changes nothing.
 when_to_use: The user asks how shipping or the gate is doing, what is broken or stuck, whether the main branch is protected, where the time goes, whether a change helped, or asks for a status of the repository's method; or you are about to propose a guard, an exception or a change of the gate or of the way of shipping.
 ---
 
@@ -20,23 +20,29 @@ suwgate stats --json                # only the run numbers of the gate, when not
 
 ## Question to field
 
-| Question                                  | Field       | How to read it                                                                                                                                                                                                                                                                 |
-| :---------------------------------------- | :---------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Does anything need the owner?             | `attention` | Each item has `kind` (`wall`, `hook`, `stuck`, `notorious`, `slow`, `flaky`, `cleaning`), `text` and `fix`, the thing to do; quote the fix. Empty means nothing needs the owner. A wall check that holds never appears; `the wall was not checked` means `gh` could not answer |
-| What was read, and what not?              | `sources`   | `sources.ci.state` is `synced`, `unavailable` (then `reason`) or `off`, `syncedTo` up to when; `sources.pulls.state` is `read`, `unavailable` (then `reason`) or `off`                                                                                                         |
-| How long does a pull request take?        | `pullTimes` | `medianSeconds` from the first run of the gate on its branch to the merge, `stages` (`build`, `ship`, `review`), `pulls[]` one per merged pull request, `withoutRuns` those with no run here; `null` is fewer than 5 samples, never zero                                       |
-| Is it getting faster, did a version help? | `pullTimes` | `today` (by hour) and `byDay` points with `count` and `medianSeconds`; `changes` the suwgate versions with their date; `beforeAfter` the medians before and after the last change                                                                                              |
-| Where does the time go?                   | `work`      | `work.kinds[]` (`gate`, `ci`, `review`, `pull request and proof`, `commit and push`, `own work`) with `times`, `totalMs`, `medianMs`; `work.permission` the waiting for a person's permission; `work.workMs` the whole work                                                    |
-| Why does ship run again?                  | `rounds`    | `medianPerPull` and `pullsCounted`; `reasons[]` with `reason` (`first`, `review`, `main`, `ci`, `change`, `not recorded`) and `rounds`                                                                                                                                         |
-| What do agents ask permission for?        | `asked`     | Rows with `asked` (the tool, or the first three plain words of each part of a command, joined by `+`); `work.permission.withoutCommand` counts older prompts left out of the rows, `times`, `totalMs`, `longestMs`, the longest total first                                    |
-| Do runs at once slow the gate?            | `parallel`  | `step` the slowest step; `lines[]` one per `level` (`1`, `2`, `3`, `4 or more` runs at once) with `overall` and daily `points`                                                                                                                                                 |
-| Is a test flaky?                          | `flaky`     | `tests[]` with `test`, `step` and `commits` on which it failed and passed; `pairs` the commits with two or more full runs it is based on (0: no data yet)                                                                                                                      |
+A number is `{unit, value, change, samples, trend}`: `change` is since the last cleaning (`null` when too few samples), `trend.points` the daily line, `trend.channel` the fitted channel (`null` before 10 pull requests before and 5 after the last cleaning) and `trend.off` `worse` or `better` when the last point left it.
 
-Other fields: `schemaVersion` (2), `repository`, `days`, `generated`.
+| Question                                    | Field              | How to read it                                                                                                                                   |
+| :------------------------------------------ | :----------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does anything need the owner?               | `now`, `later`     | Items with `kind`, `text` and `fix`; quote the fix. `later` holds only `garden`. Empty means nothing needs the owner                             |
+| What was read, and what not?                | `sources`          | `ci`, `pulls` and `findings`, each with `state` (`synced` or `read`, `unavailable` with `reason`, `off`)                                         |
+| Is it time for a cleaning?                  | `garden`           | `excessPulls` the extra cost since the last cleaning and `costPulls` what it cost, both in pull requests; `due`; `breakouts` and `questions`     |
+| What does a change cost, does it grow?      | `cost`             | `rows[]` per `kind` and `size` with `work` (minutes of agent work) and `rounds`; `fewer` the kinds with under 5 PRs; `pulls[]` the data          |
+| Where does the agent's time go?             | `work`             | One number per kind of work, minutes per pull request                                                                                            |
+| Why does ship run again?                    | `rounds`           | `rows[]` per `reason` with `rounds` per pull request; `redSteps[]` the steps that made ship red with their `fix`                                 |
+| What stops the agent for a yes?             | `asked`            | `rows[]` with `asked`, `stops` per pull request and `fix` (`your yes`, `allow rule`, `split`)                                                    |
+| Do runs at once slow the gate?              | `parallel`         | `step` the slowest step; `rows[]` per `level` with `medianSeconds` and `work` (how much more gets done together than one alone)                  |
+| How tangled is the code, where to untangle? | `structure`        | Per part (`profile`): `reach`, `tangle`, `coupling`; `pairs` changed together with no dependency; `worst` the files in changes × reach order     |
+| What mistakes got past the review?          | `findings`         | `caught[]` per kind with `count` (and `findings` for `other`); `fresh` the fixes of code written since the last cleaning, `freshFixes` their PRs |
+| Which exceptions to the rules exist?        | `exceptions`       | `groups[]` with `count` and `items` (what, place, reason, since, status)                                                                         |
+| Which numbers grow faster than their trend? | `breakouts`        | `question`, `row`, `column` and the number itself                                                                                                |
+| Which tests are flaky or machine-dependent? | `flaky`, `machine` | `test`, `step`; `machine` also `commits`                                                                                                         |
+
+Other fields: `schemaVersion` (3), `repository`, `days`, `generated`, `gardens`, `versions`.
 
 ## Rules
 
 - The history is this machine's runs joined with the runs of CI; runs of other computers are not in it. When a source was not read, or a median is `null`, say so before you draw a conclusion.
 - Never present a number that is not in the JSON. If the question needs one that is not, say what is missing.
-- Report to the owner in at most ten lines, the most important first: what needs them, then where the time goes, then the rest.
+- Report to the owner in at most ten lines, the most important first: what needs them now, then whether a cleaning pays off, then the rest.
 - This skill only reads. Do not change `suwgate.yml`, a guard or a GitHub setting because of what you read; propose it.

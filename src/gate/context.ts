@@ -4,8 +4,8 @@ import path from "node:path";
 import { causeOf, runsInPeriod } from "./breakdown.ts";
 import { loadConfig } from "./config.ts";
 import type { Catalog } from "./config.ts";
-import { attentionOf, flakyTests, hookRows, type GardenView } from "./dashboard.ts";
-import { changesSinceCleaning, GARDEN_FILE, liveBranches } from "./dashboardFile.ts";
+import { attentionOf, flakyTests, hookRows, machineTests } from "./dashboard.ts";
+import { liveBranches } from "./dashboardFile.ts";
 import { allRuns } from "./ciHistory.ts";
 import { branchOf, inCommonDir, type RunRecord } from "./history.ts";
 import { lastWorkedAt, readTiming, TIMING_FILE } from "./timing.ts";
@@ -39,7 +39,6 @@ export interface ContextData {
     branch: string;
     branchRuns: readonly RunRecord[];
     attention: readonly string[];
-    cleaningDue: string | null;
 }
 
 function clip(text: string, length: number): string {
@@ -81,11 +80,6 @@ export function renderContext(data: ContextData): string {
         `- suwgate ${data.version}, call it as ${data.binary}; profiles ${data.profiles.join(", ")}; ${sets}; ${hooks}.`,
         lastRun(data),
         `- ${needs}; the wall needs the network: run /suwgate:doctor.`,
-        ...(data.cleaningDue === null
-            ? []
-            : [
-                  `- The cleaning is due (${data.cleaningDue}): offer the owner once, in one line, to run /suwgate:garden on a branch of its own; it ends in small pull requests through /suwgate:ship.`,
-              ]),
         ...WHERE_TO_LOOK,
     ].join("\n");
     return clip(text, MAX_CHARACTERS);
@@ -102,7 +96,6 @@ export interface ContextRequest {
     cwd: string;
     now: () => Date;
     catalog: Catalog;
-    garden: (file: string | null) => GardenView | null;
 }
 
 export function readContext(request: ContextRequest, version: string, entry: string): string {
@@ -119,18 +112,17 @@ export function readContext(request: ContextRequest, version: string, entry: str
     };
     const now = request.now();
     const runs = allRuns(root);
-    const garden = request.garden(inCommonDir(root, GARDEN_FILE));
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
+    const since = now.getTime() - PERIOD_DAYS * 24 * 60 * 60 * 1000;
+    const flaky = flakyTests(runs, since);
     const attention = attentionOf({
         runs,
         liveBranches: liveBranches(root),
         wall: [],
         hooks,
-        garden,
-        mainChanges: changesSinceCleaning(root, garden),
-        flaky: flakyTests(runs, PERIOD_DAYS, now).tests,
-        now,
+        flaky,
+        machine: machineTests(runs, since, flaky),
         workedAt: lastWorkedAt(readTiming(inCommonDir(root, TIMING_FILE))),
     });
     return `${renderContext({
@@ -142,6 +134,5 @@ export function readContext(request: ContextRequest, version: string, entry: str
         branch,
         branchRuns: runsInPeriod(runs, PERIOD_DAYS, now).filter((run) => run.branch === branch),
         attention: attention.map((item) => item.text),
-        cleaningDue: attention.find((item) => item.kind === "cleaning")?.text ?? null,
     })}\n`;
 }

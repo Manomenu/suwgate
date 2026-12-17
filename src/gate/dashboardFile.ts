@@ -1,8 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 
+import { isProductCode, type CodeLayout } from "./changeKind.ts";
 import { allRuns, firstLine, gh, type CiView, type Gh } from "./ciHistory.ts";
-import { loadConfig, type Catalog } from "./config.ts";
+import { loadConfig, type Catalog, type Config } from "./config.ts";
+import type { Commit } from "./coupling.ts";
 import {
     collectDashboard,
     hookRows,
@@ -14,15 +17,21 @@ import {
 } from "./dashboard.ts";
 import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
+import type { Pull } from "./dashboardSpeed.ts";
+import type { FindingsView } from "./findings.ts";
 import { inCommonDir } from "./history.ts";
-import { git, repositoryRoot } from "./repository.ts";
-import { readTiming, summarizeTiming, TIMING_FILE } from "./timing.ts";
+import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
+import type { RuleExceptions } from "./ruleExceptions.ts";
+import { partGraphs } from "./structure.ts";
+import { readTiming, TIMING_FILE } from "./timing.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
 const MAIN_BRANCH = "master";
 const PULL_LIMIT = "1000";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const COMMIT_MARK = "\u0001";
 
-export const GARDEN_FILE = "suwgate-garden.jsonl";
+export const GARDEN_TRACE_FILE = "suwgate-garden.jsonl";
 
 export interface DashboardRequest {
     cwd: string;
@@ -33,10 +42,12 @@ export interface DashboardRequest {
     wall: (root: string) => Promise<readonly WallCheck[]>;
     ci: (root: string, now: Date) => Promise<CiView>;
     pulls: (root: string, since: Date) => Promise<PullsView>;
-    garden: (file: string | null) => GardenView | null;
+    findings: (root: string) => Promise<FindingsView>;
+    gardens: (file: string | null) => GardenView[];
+    exceptions: (root: string, lastGarden: string | null, now: Date) => RuleExceptions;
 }
 
-type Prepared = { root: string } | { exitCode: 2; text: string };
+type Prepared = { root: string; config: Config } | { exitCode: 2; text: string };
 
 function repositoryName(root: string): string {
     const remote = git(root, ["remote", "get-url", "origin"])?.trim() ?? "";
@@ -44,9 +55,9 @@ function repositoryName(root: string): string {
     return slug ?? path.basename(root);
 }
 
-function readOptional(root: string, file: string): string | null {
+function readOptional(file: string): string | null {
     try {
-        return readFileSync(path.join(root, file), "utf8");
+        return readFileSync(file, "utf8");
     } catch {
         return null;
     }
@@ -64,17 +75,13 @@ function prepare(request: DashboardRequest): Prepared {
             text: ["suwgate dashboard: suwgate.yml is not valid:", ...loaded.problems.map((line) => `  ${line}`)].join("\n"),
         };
     }
-    return { root };
+    return { root, config: loaded.config };
 }
 
-export function changesSinceCleaning(root: string, garden: GardenView | null): number {
-    const main =
-        git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${MAIN_BRANCH}`]) === null
-            ? MAIN_BRANCH
-            : `origin/${MAIN_BRANCH}`;
-    const since = garden === null ? [] : [`--since=${garden.at}`];
-    const counted = Number(git(root, ["rev-list", "--count", "--first-parent", ...since, main])?.trim());
-    return Number.isInteger(counted) ? counted : 0;
+function mainRef(root: string): string {
+    return git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${MAIN_BRANCH}`]) === null
+        ? MAIN_BRANCH
+        : `origin/${MAIN_BRANCH}`;
 }
 
 export function liveBranches(root: string): Set<string> {
@@ -125,12 +132,88 @@ export async function mergedPulls(root: string, since: Date, run: Gh = gh): Prom
     }
 }
 
-async function collect(request: DashboardRequest, root: string): Promise<DashboardData> {
+function askRules(root: string, home: string = homedir()): string[] {
+    const files = [
+        path.join(root, ".claude/settings.json"),
+        path.join(root, ".claude/settings.local.json"),
+        path.join(home, ".claude/settings.json"),
+    ];
+    return files.flatMap((file) => {
+        try {
+            const ask = (JSON.parse(readOptional(file) ?? "{}") as { permissions?: { ask?: unknown } }).permissions?.ask;
+            return Array.isArray(ask) ? ask.filter((rule): rule is string => typeof rule === "string") : [];
+        } catch {
+            return [];
+        }
+    });
+}
+
+function masterCommits(root: string, since: Date): Commit[] {
+    const log =
+        git(root, [
+            "log",
+            "--first-parent",
+            "--diff-merges=first-parent",
+            "--name-only",
+            `--since=${since.toISOString()}`,
+            `--format=${COMMIT_MARK}%cI`,
+            mainRef(root),
+        ]) ?? "";
+    return log
+        .split(COMMIT_MARK)
+        .slice(1)
+        .map((chunk) => {
+            const [at = "", ...files] = chunk.split("\n").filter((line) => line !== "");
+            return { at: new Date(at).toISOString(), files };
+        })
+        .reverse();
+}
+
+function removedLines(diff: string): Map<string, string[]> {
+    const found = new Map<string, string[]>();
+    let file: string | null = null;
+    for (const line of diff.split("\n")) {
+        if (line.startsWith("--- ")) file = line === "--- /dev/null" ? null : line.slice(6);
+        const hunk = /^@@ -(\d+)(?:,(\d+))? /.exec(line);
+        if (hunk === null || file === null) continue;
+        const count = Number(hunk[2] ?? "1");
+        if (count > 0) found.set(file, [...(found.get(file) ?? []), `${hunk[1]},+${count}`]);
+    }
+    return found;
+}
+
+export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: string | null): boolean {
+    if (since === null) return true;
+    if (pull.commit === null) return false;
+    const before = git(root, [
+        "rev-list",
+        "-1",
+        "--first-parent",
+        `--before=${new Date(Date.parse(pull.mergedAt) - 1000).toISOString()}`,
+        mainRef(root),
+    ])?.trim();
+    const base = before === undefined || before === "" ? null : git(root, ["merge-base", before, pull.commit])?.trim();
+    if (base === undefined || base === null || base === "") return false;
+    const changed = removedLines(
+        git(root, ["diff", "-U0", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", base, pull.commit]) ?? "",
+    );
+    const limit = Date.parse(since) / 1000;
+    return [...changed].some(([file, ranges]) => {
+        if (!isProductCode(file, layout)) return false;
+        const blame = git(root, ["blame", "--porcelain", ...ranges.flatMap((range) => ["-L", range]), base, "--", file]) ?? "";
+        return [...blame.matchAll(/^committer-time (\d+)$/gm)].some((found) => Number(found[1]) > limit);
+    });
+}
+
+async function collect(request: DashboardRequest, root: string, config: Config): Promise<DashboardData> {
     const now = request.now();
     const ci = await request.ci(root, now);
     const runs = allRuns(root);
-    const garden = request.garden(inCommonDir(root, GARDEN_FILE));
-    const pulls = await request.pulls(root, new Date(Math.min(now.getTime(), ...runs.map((run) => Date.parse(run.at)))));
+    const gardens = request.gardens(inCommonDir(root, GARDEN_TRACE_FILE));
+    const earliest = new Date(Math.min(now.getTime() - request.days * DAY_MS, ...runs.map((run) => Date.parse(run.at))));
+    const pulls = await request.pulls(root, earliest);
+    const lastGarden = gardens.at(-1)?.at ?? null;
+    const commitsFrom = new Date(Math.min(now.getTime() - request.days * DAY_MS, ...gardens.map((garden) => Date.parse(garden.at))));
     return collectDashboard({
         name: repositoryName(root),
         days: request.days,
@@ -140,23 +223,28 @@ async function collect(request: DashboardRequest, root: string): Promise<Dashboa
         pulls,
         liveBranches: liveBranches(root),
         wall: await request.wall(root),
-        hooks: hookRows((file) => readOptional(root, file), git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? ""),
-        garden,
-        mainChanges: changesSinceCleaning(root, garden),
-        timing: summarizeTiming(readTiming(inCommonDir(root, TIMING_FILE)), request.days, now),
+        hooks: hookRows((file) => readOptional(path.join(root, file)), git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? ""),
+        gardens,
+        events: readTiming(inCommonDir(root, TIMING_FILE)),
+        askRules: askRules(root),
+        findings: await request.findings(root),
+        fresh: (pull, since) => freshFix(root, config, pull, since),
+        code: partGraphs(root, config.profiles, config.directories, repositoryFiles(root)),
+        commits: masterCommits(root, commitsFrom),
+        exceptions: request.exceptions(root, lastGarden, now),
     });
 }
 
 export async function dashboardAsJson(request: DashboardRequest): Promise<{ exitCode: 0 | 2; text: string }> {
     const prepared = prepare(request);
     if ("exitCode" in prepared) return prepared;
-    return { exitCode: 0, text: JSON.stringify(dashboardJson(await collect(request, prepared.root))) };
+    return { exitCode: 0, text: JSON.stringify(dashboardJson(await collect(request, prepared.root, prepared.config))) };
 }
 
 export async function dashboard(request: DashboardRequest): Promise<{ exitCode: 0 | 2; text: string }> {
     const prepared = prepare(request);
     if ("exitCode" in prepared) return prepared;
-    const html = renderDashboard(await collect(request, prepared.root));
+    const html = renderDashboard(await collect(request, prepared.root, prepared.config));
     const target = request.out === undefined ? inCommonDir(prepared.root, DASHBOARD_FILE) : path.resolve(request.cwd, request.out);
     if (target === null) return { exitCode: 2, text: "suwgate dashboard: no place to write the page: pass --out <path>" };
     writeFileSync(target, html);

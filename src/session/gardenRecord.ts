@@ -41,15 +41,15 @@ function asTrace(value: unknown): GardenTrace | null {
     return { at, branch, found: Object.fromEntries(counts) };
 }
 
-export function lastGarden(file: string | null): GardenTrace | null {
-    if (file === null) return null;
+export function gardenTraces(file: string | null): GardenTrace[] {
+    if (file === null) return [];
     let text: string;
     try {
         text = readFileSync(file, "utf8");
     } catch {
-        return null;
+        return [];
     }
-    const traces = text.split("\n").flatMap((line) => {
+    return text.split("\n").flatMap((line) => {
         try {
             const trace = asTrace(JSON.parse(line));
             return trace === null ? [] : [trace];
@@ -57,5 +57,8 @@ export function lastGarden(file: string | null): GardenTrace | null {
             return [];
         }
     });
-    return traces.at(-1) ?? null;
+}
+
+export function lastGarden(file: string | null): GardenTrace | null {
+    return gardenTraces(file).at(-1) ?? null;
 }

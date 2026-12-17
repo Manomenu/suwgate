@@ -189,23 +189,22 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
   suwgate context          a short plain-text map for an agent (at most 1,800 characters): how work reaches a pull request here,
                            the version, profiles, unwired hooks and the last run on this branch, where to look; local data only, no
                            network, no gate run; empty output without a valid suwgate.yml; the plugin's SessionStart hook prints it
-  suwgate dashboard        one self-contained, read-only HTML page that shows where shipping loses time and what to change:
-                           what needs the owner (a wall check that does not hold, an unwired hook, a live branch red for a day,
-                           a stopper that breaks on 3 branches in 7 days, a slow quick gate, a flaky test, a cleaning due), then the
-                           time of a pull request with its trend and the versions of suwgate, where the time goes, the rounds of ship
-                           and their reasons, what agents wait for your permission on, the slowest step by runs at once, and the
-                           flaky tests; a point or a median of fewer than 5 samples is left empty; written to suwgate-dashboard.html
-                           in the git common directory (--out <path> elsewhere), the path is printed; --days <n> the period (90 by
-                           default and at most); never runs the gate and never records a run; exit 2 on a bad suwgate.yml; asks
-                           GitHub (gh) for the merged pull requests and only for the gate-history artifacts newer than the last one
-                           it read, kept 90 days in the git common directory; the header says what was read and why not;
-                           --no-ci asks GitHub for nothing but the wall
+  suwgate dashboard        one self-contained, read-only HTML page with what needs the owner now (a wall check that does not
+                           hold, an unwired hook, a live branch left red, flaky and machine-dependent tests, data not read), when a
+                           cleaning pays off, then the eight questions: Speed (cost of a change, where the agent's time goes, why
+                           ship runs again, what stops the agent for your yes, runs at once) and Quality (structure of the code,
+                           mistakes, exceptions to the rules), each number with its change since the last cleaning and its trend;
+                           written to suwgate-dashboard.html in the git common directory (--out <path> elsewhere, --open opens it),
+                           the path is printed; --days <n> the period (90 by default and at most); never runs the gate; exit 2 on a
+                           bad suwgate.yml; asks GitHub (gh) for the merged pull requests, their review findings and the
+                           gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
-                           the data of the page as one JSON object on stdout (schemaVersion, repository, days, generated, sources,
-                           attention, pullTimes, work, rounds, asked, parallel, flaky), no file
+                           the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
+                           stdout (schemaVersion 3, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           asked, parallel, structure, findings, exceptions, breakouts), no file
   suwgate garden-ran <kind>=<count> ...
                            records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
-                           git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
+                           git common directory, the cleanings suwgate dashboard measures from; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated

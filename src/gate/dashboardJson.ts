@@ -1,20 +1,14 @@
 import type { DashboardData } from "./dashboard.ts";
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 export function dashboardJson(data: DashboardData): Record<string, unknown> {
+    const { name, generated, ci, pulls, findingsSource, ...rest } = data;
     return {
         schemaVersion: SCHEMA_VERSION,
-        repository: data.name,
-        days: data.days,
-        generated: data.generated.toISOString(),
-        sources: { ci: data.ci, pulls: data.pulls },
-        attention: data.attention,
-        pullTimes: data.pullTimes,
-        work: data.work,
-        rounds: data.rounds,
-        asked: data.asked,
-        parallel: data.parallel,
-        flaky: data.flaky,
+        repository: name,
+        generated: generated.toISOString(),
+        sources: { ci, pulls, findings: findingsSource },
+        ...rest,
     };
 }

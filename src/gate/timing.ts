@@ -380,3 +380,27 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
         workedAt: lastWorkedAt(events),
     };
 }
+
+const PAUSES: ReadonlySet<string> = new Set(["Stop", "PermissionRequest"]);
+
+function activeMs(events: readonly TimingEvent[]): number {
+    let total = 0;
+    for (const session of new Set(events.map((event) => event.session))) {
+        const own = events.filter((event) => event.session === session).toSorted((a, b) => time(a) - time(b));
+        own.forEach((event, index) => {
+            const next = own[index + 1];
+            if (next !== undefined && !PAUSES.has(event.event)) total += time(next) - time(event);
+        });
+    }
+    return total;
+}
+
+export function workOf(events: readonly TimingEvent[]): { activeMs: number; kinds: Record<WorkKind, number> } {
+    const active = activeMs(events);
+    const last = events.reduce((latest, event) => Math.max(latest, time(event)), 0);
+    const measured = summarizeTiming(events, Number.POSITIVE_INFINITY, new Date(last)).kinds.filter((row) => row.kind !== "own work");
+    const kinds: Record<WorkKind, number> = { gate: 0, ci: 0, review: 0, "pull request and proof": 0, "commit and push": 0, "own work": 0 };
+    for (const row of measured) kinds[row.kind] = row.totalMs;
+    kinds["own work"] = Math.max(0, active - measured.reduce((sum, row) => sum + row.totalMs, 0));
+    return { activeMs: active, kinds };
+}
