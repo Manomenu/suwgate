@@ -148,7 +148,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -175,8 +175,9 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
-                           push of it through); the run records why this round runs (first, main, ci or change, worked out
-                           from the branch); --reason review says it follows the fixes of a review
+                           push of it through); the run records why this round runs (first, main, ship, review, proof, ci,
+                           flaky or change) and the kind of the change with its lines of product code, both worked out from the
+                           branch
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)

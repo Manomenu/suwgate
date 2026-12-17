@@ -252,8 +252,11 @@ Then six questions, one column, nothing collapsed, each opening with its conclus
    shipping (to the pull request) and review with the merge, with two charts (today by hour, the period by day), a dashed line at each
    new version of suwgate and the medians before and after the last one.
 2. Where the time goes: each kind of work the timing hook recorded and the waiting for permission, with total, share and median.
-3. Rounds: how many times a merged pull request went through `suwgate ship`, and why each round ran (`first`, `main` after merging the
-   main branch, `ci` after a red run of CI, `review` given by `suwgate ship --reason review`, `change`).
+3. Rounds: how many times a merged pull request went through `suwgate ship`, and why each round ran. Ship works the reason out itself,
+   the first that fits: `first` round of the branch, `main` after merging the main branch, `ship` after a red ship, `review` after a
+   reviewer worked on the branch, `proof` after a recording for the PR proof, `ci` after a red run of CI, `flaky` after a red run of CI
+   whose every failed test passed when rerun, `change` for the rest. The run also records the kind of the change (`feature`,
+   `behaviour change`, `bug fix`, `no code`, `refactor`) and its changed lines of product code, from the diff against the merge base.
 4. Waiting for you: what agents asked permission for, with count, total and the longest wait.
 5. Runs at once: the slowest step of the gate by day, one line for 1, 2, 3 and 4 or more runs at once.
 6. Flaky tests: a test that failed in one full run of a commit and passed in another, or how many such pairs were looked at.

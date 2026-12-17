@@ -7,7 +7,7 @@ import { parse } from "yaml";
 import { loadConfig, MAX_ALIASES, type Catalog, type Config } from "./config.ts";
 import type { GuardException } from "./contract.ts";
 import { sameException } from "./guardsStep.ts";
-import { branchOf, headOf, recordRun, suwgateVersion, type RunMode, type RunRecord, type RunSource, type ShipReason } from "./history.ts";
+import { branchOf, headOf, recordRun, suwgateVersion, type RunMode, type RunRecord, type RunSource, type ShipFacts } from "./history.ts";
 import { allSteps, GUARDS_STEP, listSteps, plan, type Target } from "./plan.ts";
 import { report } from "./report.ts";
 import { changedFiles, fileOnMaster, repositoryFiles, repositoryRoot } from "./repository.ts";
@@ -23,7 +23,7 @@ export interface CheckOptions {
     catalog: Catalog;
     mode?: RunMode;
     source?: RunSource;
-    reason?: ShipReason;
+    ship?: ShipFacts;
     without?: readonly string[];
 }
 
@@ -97,7 +97,7 @@ async function run(
         target?: Target;
         without?: readonly string[];
         runFolder?: string;
-        recorded?: { mode: RunMode; source: RunSource; reason?: ShipReason };
+        recorded?: { mode: RunMode; source: RunSource; ship?: ShipFacts };
     },
 ): Promise<CheckResult> {
     const { root, config } = prepared;
@@ -176,7 +176,7 @@ async function run(
 function runRecord(input: {
     mode: RunMode;
     source: RunSource;
-    reason?: ShipReason;
+    ship?: ShipFacts;
     root: string;
     results: readonly StepResult[];
     failedTests: ReadonlyMap<string, string[]>;
@@ -212,7 +212,7 @@ function runRecord(input: {
         ci: input.ci,
         ...headOf(input.root),
         version: suwgateVersion(),
-        ...(input.reason === undefined ? {} : { reason: input.reason }),
+        ...input.ship,
     };
 }
 
@@ -229,7 +229,7 @@ export async function check(options: CheckOptions): Promise<CheckResult> {
         recorded: {
             mode: options.mode ?? (options.quick ? "quick" : "full"),
             source: options.source ?? "cli",
-            ...(options.reason === undefined ? {} : { reason: options.reason }),
+            ...(options.ship === undefined ? {} : { ship: options.ship }),
         },
     });
 }

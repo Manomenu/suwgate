@@ -6,8 +6,8 @@ export const HISTORY_FILE = "suwgate-runs.jsonl";
 const MAX_HISTORY_BYTES = 5 * 1024 * 1024;
 
 export type RunMode = "quick" | "full" | "ship" | "step";
-export type ShipReason = "first" | "review" | "main" | "ci" | "change";
-export const SHIP_REASONS: readonly ShipReason[] = ["first", "review", "main", "ci", "change"];
+export type ShipReason = "first" | "main" | "ship" | "review" | "proof" | "ci" | "flaky" | "change";
+export type ChangeKind = "feature" | "behaviour change" | "bug fix" | "no code" | "refactor";
 export type RunSource = "cli" | "stop" | "pre-commit";
 
 interface StepRecord {
@@ -35,8 +35,12 @@ export interface RunRecord {
     clean?: boolean;
     version?: string;
     reason?: ShipReason;
+    kind?: ChangeKind;
+    productLines?: number;
     run?: string;
 }
+
+export type ShipFacts = Pick<RunRecord, "reason" | "kind" | "productLines">;
 
 function git(root: string, args: readonly string[]): string {
     try {

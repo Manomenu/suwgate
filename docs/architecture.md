@@ -63,8 +63,9 @@ answer from injected inputs, `src/gate/dashboardPage.ts` renders it with the lin
 no resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes
 from the hooks' side (the checks of `suwgate doctor`, the cleaning trace of `suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives
 as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run. A run records its commit, whether the tree was
-clean and the version of suwgate; a ship run also the reason of its round, which `src/gate/shipReason.ts` works out from git and the
-history.
+clean and the version of suwgate; a ship run also the reason of its round, which `src/gate/shipReason.ts` works out from git, the
+history and the timing file, and the kind of the change with its lines of product code, which `src/gate/changeKind.ts` reads from the
+diff against the merge base.
 
 `suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`hookRows`, `attentionOf`, `flakyTests`) and local data only; the plugin's hook prints it at session start.
 

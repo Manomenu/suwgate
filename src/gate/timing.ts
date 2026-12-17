@@ -10,13 +10,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TAIL_BYTES = 64 * 1024;
 const MAIN = "main";
 
+export const PROOF_RECORD = "proof: record";
+
 const STEPS: readonly (readonly [RegExp, string])[] = [
     [/(?:suwgate|cli\.ts)\s+ship\b/, "gate: suwgate ship"],
     [/(?:suwgate|cli\.ts)\s+step\b/, "gate: suwgate step"],
     [/\bgh\s+pr\s+checks\b[^|;&]*--watch|\bgh\s+run\s+watch\b/, "ci: wait"],
     [/\bgh\s+pr\s+create\b/, "pull request: open"],
     [/\bgh\s+pr\s+merge\b/, "merge"],
-    [/\bjust\s+(?:record|screenshot)\b/, "proof: record"],
+    [/\bjust\s+(?:record|screenshot)\b/, PROOF_RECORD],
     [/\bgit\s+commit\b/, "git: commit"],
     [/\bgit\s+push\b/, "git: push"],
 ];
@@ -292,7 +294,7 @@ interface AskedRow {
     longestMs: number;
 }
 
-const REVIEWER = "suwagent:reviewer";
+export const REVIEWER = "suwagent:reviewer";
 
 function kindOf(name: string): WorkKind | null {
     if (name.startsWith("gate: ")) return "gate";
