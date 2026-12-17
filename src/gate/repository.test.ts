@@ -1,17 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { temporaryFolder as folder } from "../guards/repository/testRepository.ts";
 import { changedFiles } from "./repository.ts";
-
-const roots: string[] = [];
-
-afterEach(() => {
-    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
 
 function git(root: string, ...args: string[]): void {
     execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd: root, stdio: "ignore" });
@@ -21,12 +15,6 @@ function commit(root: string, file: string, message: string): void {
     writeFileSync(path.join(root, file), `${message}\n`);
     git(root, "add", "-A");
     git(root, "commit", "-q", "-m", message);
-}
-
-function folder(): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-repository-"));
-    roots.push(root);
-    return root;
 }
 
 function worktreeBehindOrigin(): string {
