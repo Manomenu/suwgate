@@ -82,12 +82,17 @@ interface RawConfig {
     quick?: { limitSeconds?: number };
 }
 
+export interface FailedTest {
+    name: string;
+    message: string;
+}
+
 export interface Catalog {
     guards: readonly Guard[];
     dotnetGuards: readonly DotnetGuard[];
     stepsFor(profiles: readonly Profile[]): readonly Step[];
     holdoutStep?(holdout: Holdout): Step;
-    failedTests?(run: string, step: string): string[];
+    failedTests?(run: string, step: string): FailedTest[];
     rerunArguments?(run: string, step: string): string[];
     clearReports?(run: string, step: string): void;
     passedTests?(run: string, step: string): string[];

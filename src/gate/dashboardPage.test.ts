@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DashboardInput } from "./dashboard.ts";
-import { collected, gardened, gardenPull, many, shipped, withPulls } from "./dashboardTesting.ts";
+import { collected, gardened, gardenPull, many, run, shipped, withPulls } from "./dashboardTesting.ts";
 import { INFO_TOGGLE, renderDashboard } from "./dashboardPage.ts";
 
 const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions", "garden"];
@@ -223,6 +223,33 @@ describe("the dashboard page", () => {
         );
         expect(own).toMatch(/<tr class="gq now-unseen sub last"><td class="name">#43<\/td><\/tr>/);
         expect(html).toContain("#attention:has(#now-unseen:checked) tr.now-unseen{display:table-row}");
+    });
+
+    it("AC-dashboard-44, AC-dashboard-59: lists the tests of each flaky item with the first line of their error only behind a click, each item opening its own list", () => {
+        const ci = (id: string, failed: string[], errors: Record<string, string>) =>
+            run({
+                mode: "full",
+                ci: true,
+                commit: id,
+                run: id,
+                verdict: "red",
+                steps: [{ id: "e2e", verdict: "fail", seconds: 9, failed, passedOnRerun: failed, errors }],
+            });
+        const html = page({
+            runs: [
+                ci("r1", ["opens the list", "saves a note"], { "opens the list": "Timed out 5000ms" }),
+                ci("r2", ["opens the list", "saves a note"], {}),
+                ci("r3", ["reads a date"], { "reads a date": "Expected 2 <b>" }),
+            ],
+        });
+        const own = section(html, "attention");
+
+        expect(own).toMatch(/<input class="pickin" type="checkbox" id="now-flaky"><label class="opens open" for="now-flaky">/);
+        expect(own).toMatch(/<input class="pickin" type="checkbox" id="now-flaky-2"><label class="opens open" for="now-flaky-2">/);
+        expect(own).toContain('<tr class="gq now-flaky sub"><td class="name">opens the list — Timed out 5000ms</td></tr>');
+        expect(own).toContain('<tr class="gq now-flaky-2 sub last"><td class="name">reads a date — Expected 2 &#60;b&#62;</td></tr>');
+        expect(html).toContain("#attention:has(#now-flaky-2:checked) tr.now-flaky-2{display:table-row}");
+        expect(html).toContain("tr.gq{display:none}");
     });
 
     it("AC-dashboard-61: shows the sum of question 9 against its threshold, with a small line that opens the sum after each pull request with the threshold and a table", () => {

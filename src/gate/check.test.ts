@@ -266,7 +266,7 @@ describe("the gate as ship runs it", () => {
             ...redSuite,
             failedTests: (_run, step) => {
                 asked.push(step);
-                return step === "full-test" ? ["notes > trims"] : [];
+                return step === "full-test" ? [{ name: "notes > trims", message: "" }] : [];
             },
         };
 
@@ -278,13 +278,45 @@ describe("the gate as ship runs it", () => {
         expect(recorded?.steps.find((step) => step.id === "lint")).not.toHaveProperty("failed");
     });
 
+    it("AC-dashboard-66: records the first line of each failed test's error, at most 200 characters, with connection strings, passwords and tokens hidden", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        const failing = [
+            { name: "saves", message: "\n  Host=db;Port=5432;Username=app;Password=hunter2 refused\n    at Npgsql.Connect()" },
+            { name: "calls", message: "401 for https://user:hunter2@api.example.com with Bearer abc.def and api_key=hunter2" },
+            { name: "signs", message: "bad token ghp_1234567890abcdefghijklmnopqrstuvwxyz" },
+            { name: "waits", message: `\u001b[31m${"x".repeat(300)}\u001b[39m` },
+            { name: "breaks", message: "" },
+        ];
+        const naming: Catalog = { ...redSuite, failedTests: (_run, step) => (step === "full-test" ? failing : []) };
+
+        await check({ cwd: root, quick: false, verbose: false, env: { PATH: process.env["PATH"] }, catalog: naming, mode: "full" });
+
+        const step = readRuns(root)
+            .at(-1)
+            ?.steps.find((one) => one.id === "full-test");
+        expect(step?.failed).toEqual(["saves", "calls", "signs", "waits", "breaks"]);
+        expect(step?.errors).toEqual({
+            saves: "*** refused",
+            calls: "401 for https://***@api.example.com with Bearer *** and api_key=***",
+            signs: "bad token ***",
+            waits: "x".repeat(200),
+        });
+        expect(JSON.stringify(step)).not.toContain("hunter2");
+    });
+
     const flaky = (rerunAsked: string[][]): Catalog => ({
         ...redSuite,
         stepsFor: () =>
             toolSteps.map((step) =>
                 step.id === "full-test" ? { ...step, run: 'echo "ran with: $*"; [ $# -gt 0 ] && exit 0; exit 1' } : step,
             ),
-        failedTests: (_run, step) => (step === "full-test" ? ["notes > trims", "notes > splits"] : []),
+        failedTests: (_run, step) =>
+            step === "full-test"
+                ? [
+                      { name: "notes > trims", message: "" },
+                      { name: "notes > splits", message: "" },
+                  ]
+                : [],
         rerunArguments: (_run, step) => (step === "full-test" ? ["-t", "(notes > trims|notes > splits)"] : []),
         clearReports: () => {
             rerunAsked.push(["cleared"]);

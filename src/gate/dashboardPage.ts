@@ -481,11 +481,16 @@ function sourcesOf(data: DashboardData): string[] {
     return ["this machine and suwgate-history", ciText, pullsText];
 }
 
-function item(one: AttentionItem): string {
+function listId(items: readonly AttentionItem[], index: number): string {
+    const kind = items[index]?.kind ?? "";
+    const before = items.slice(0, index).filter((one) => one.kind === kind).length;
+    return before === 0 ? `now-${kind}` : `now-${kind}-${String(before + 1)}`;
+}
+
+function item(one: AttentionItem, id: string): string {
     const mark = `<span class="mark">${escapeHtml(one.kind)}</span>`;
     const note = `<span class="note">${escapeHtml(one.fix)}</span>`;
     if (one.list === undefined) return `<tr><td class="name">${mark}${escapeHtml(one.text)}${note}</td></tr>`;
-    const id = `now-${one.kind}`;
     const head = `<tr><td class="name"><input class="pickin" type="checkbox" id="${id}">${clickable({ opens: id, look: "row" }, `${mark}${escapeHtml(one.text)}`)}${note}</td></tr>`;
     const sub = subRows(one.list.map((entry) => `<tr><td class="name">${escapeHtml(entry)}</td></tr>`)).map((row) =>
         row.replace('<tr class="sub', `<tr class="gq ${id} sub`),
@@ -493,16 +498,22 @@ function item(one: AttentionItem): string {
     return [head, ...sub].join("");
 }
 
-function itemCss(items: readonly AttentionItem[]): string {
-    return items
-        .filter((one) => one.list !== undefined)
-        .map((one) => toggled("attention", `now-${one.kind}`, `tr.now-${one.kind}{display:table-row}`))
+function itemCss(data: DashboardData): string {
+    return [data.now, data.later]
+        .flatMap((items) =>
+            items.flatMap((one, index) => {
+                const id = listId(items, index);
+                return one.list === undefined ? [] : [toggled("attention", id, `tr.${id}{display:table-row}`)];
+            }),
+        )
         .join("");
 }
 
 function panel(data: DashboardData): string {
     const part = (title: string, items: readonly AttentionItem[], withInfo: boolean) =>
-        items.length === 0 ? "" : `<h3>${title}${withInfo ? info(panelInfo()) : ""}</h3>${table(items.map(item))}`;
+        items.length === 0
+            ? ""
+            : `<h3>${title}${withInfo ? info(panelInfo()) : ""}</h3>${table(items.map((one, index) => item(one, listId(items, index))))}`;
     const headline = data.now.length === 0 ? `<p class="headline">Nothing needs you now${info(panelInfo())}</p>` : "";
     return `<section id="attention">${headline}${part("Now", data.now, true)}${part("Keep in mind", data.later, data.now.length === 0)}</section>`;
 }
@@ -533,7 +544,7 @@ export function renderDashboard(data: DashboardData): string {
         section(data, "exceptions", (charts) => exceptionsBody(data, charts)),
         section(data, "garden", (charts) => gardenBody(data, charts, queueCss)),
     ];
-    const css = [...built.flatMap((one) => one.css), ...queueCss, itemCss([...data.now, ...data.later])].join("");
+    const css = [...built.flatMap((one) => one.css), ...queueCss, itemCss(data)].join("");
     const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(data.name)}</title><style>${STYLE}${css}</style>`;
     const header = `<header><h1>${escapeHtml(data.name)}${headerInfo(data, sourcesOf(data), stamp(data.generated))}</h1></header>`;
     return `<!DOCTYPE html><html lang="en"><head>${head}</head><body><main>${header}${panel(data)}${rail(data)}${built.map((one) => one.body).join("")}</main>${INFO_TOGGLE}</body></html>`;
