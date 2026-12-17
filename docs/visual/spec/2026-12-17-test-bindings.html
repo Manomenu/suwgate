@@ -468,6 +468,10 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <ul class="checks">
     <li><code>AC-test-bindings-4</code> <b>Ship sprawdza ten sam kod co CI.</b> Ship najpierw pobiera master z serwera. Gdy gałąź nie zawiera najnowszego mastera, ship zatrzymuje się przed pierwszym krokiem, nie zapisuje rekordu i każe scalić master do gałęzi (zwykłe scalenie, nigdy rebase) i uruchomić ship jeszcze raz. Gdy mastera nie da się pobrać, ship idzie dalej i mówi jednym zdaniem, że nie sprawdził.</li>
   </ul>
+  <h3>Gdy gałąź jest scalona</h3>
+  <ul class="checks">
+    <li><code>AC-test-bindings-5</code> <b>Sprzątanie nie rusza głównego checkoutu.</b> Wspólne zasady, które zapisuje <code>suwgate agents-shared</code>, każą usunąć scaloną gałąź, jej worktree i gałąź na serwerze bez checkoutu, pulla ani scalenia w głównym checkoucie, gdzie właściciel może mieć uruchomiony serwer. Podane przez nie komendy usuwają gałąź także wtedy, gdy lokalny master jest stary, a HEAD głównego checkoutu zostaje tam, gdzie był.</li>
+  </ul>
 </section>
 
 <section data-role="decisions">
