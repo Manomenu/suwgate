@@ -13,6 +13,7 @@ import { renderDashboard } from "./dashboardPage.ts";
 import type { Pull } from "./dashboardSpeed.ts";
 import { findingsOf, type MergedView } from "./findings.ts";
 import { inCommonDir } from "./history.ts";
+import { once, readHistoryBranch } from "./historyBranch.ts";
 import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
 import type { RuleExceptions } from "./ruleExceptions.ts";
 import { partGraphs } from "./structure.ts";
@@ -164,7 +165,8 @@ export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: st
 async function collect(request: DashboardRequest, root: string, config: Config): Promise<DashboardData> {
     const now = request.now();
     const ci = await request.ci(root, now);
-    const runs = allRuns(root);
+    const cloud = readHistoryBranch(root);
+    const runs = once([...allRuns(root), ...cloud.runs]);
     const merged = await request.merged(root);
     const gardens = gardensOf(merged.pulls);
     const lastGarden = gardens.at(-1)?.at ?? null;
@@ -183,7 +185,7 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         liveBranches: liveBranches(root),
         wall: await request.wall(root),
         hooks: hookRows((file) => readOptional(path.join(root, file)), git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? ""),
-        events: readTiming(inCommonDir(root, TIMING_FILE)),
+        events: once([...readTiming(inCommonDir(root, TIMING_FILE)), ...cloud.events]),
         askRules: askRules(root),
         findings: findingsOf(merged),
         fresh: (pull, since) => freshFix(root, config, pull, since),

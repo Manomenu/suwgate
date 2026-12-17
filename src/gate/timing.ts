@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -24,6 +25,7 @@ const STEPS: readonly (readonly [RegExp, string])[] = [
 ];
 
 export interface TimingEvent {
+    id?: string;
     at: string;
     event: string;
     session: string;
@@ -157,7 +159,7 @@ export function recordTiming(input: string, file: string | null, now: Date): voi
     try {
         if (file === null) return;
         const event = timingEvent(input, now, file);
-        if (event !== null) appendCapped(file, JSON.stringify(event));
+        if (event !== null) appendCapped(file, JSON.stringify({ ...event, id: randomUUID() }));
     } catch {
         return;
     }

@@ -344,7 +344,7 @@ function sourcesOf(data: DashboardData): string[] {
             : pulls.state === "off"
               ? "pull requests not asked (--no-ci)"
               : "pull requests not read";
-    return ["this machine", ciText, pullsText];
+    return ["this machine and suwgate-history", ciText, pullsText];
 }
 
 function item(one: AttentionItem): string {

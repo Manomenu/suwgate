@@ -19,6 +19,7 @@ import {
     type ShipFacts,
 } from "./history.ts";
 import { allSteps, GUARDS_STEP, listSteps, plan, type Target } from "./plan.ts";
+import { sendHistory } from "./historyBranch.ts";
 import { report } from "./report.ts";
 import { changedFiles, fileOnMaster, repositoryFiles, repositoryRoot } from "./repository.ts";
 import { rerunStep, runSteps, type StepResult } from "./runner.ts";
@@ -183,6 +184,7 @@ async function run(
                 ...(options.recorded.mode === "full" ? measured(root, config, files) : {}),
             }),
         );
+        sendHistory(root, options.env);
     }
     return { exitCode: passed ? 0 : 1, text };
 }

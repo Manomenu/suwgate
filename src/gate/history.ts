@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -22,6 +23,7 @@ interface StepRecord {
 }
 
 export interface RunRecord {
+    id?: string;
     at: string;
     mode: RunMode;
     source: RunSource;
@@ -113,7 +115,7 @@ export function recordRun(root: string, record: RunRecord, maxBytes: number = MA
     try {
         const file = historyFile(root);
         if (file === null) return;
-        appendCapped(file, JSON.stringify(record), maxBytes);
+        appendCapped(file, JSON.stringify({ ...record, id: record.id ?? randomUUID() }), maxBytes);
     } catch {
         return;
     }

@@ -72,7 +72,7 @@ export interface DashboardInput {
     exceptions: RuleExceptions;
 }
 
-type AttentionKind = "wall" | "hook" | "stuck" | "flaky" | "machine" | "unread" | "garden";
+type AttentionKind = "wall" | "hook" | "stuck" | "flaky" | "machine" | "unread" | "unseen" | "garden";
 
 export interface AttentionItem {
     kind: AttentionKind;
@@ -274,6 +274,27 @@ function testsItem(kind: "flaky" | "machine", tests: readonly FlakyTest[]): Atte
                   fix: "find what differs between the machines: suwgate dashboard --json names them",
               },
           ];
+}
+
+function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], frame: Frame): AttentionItem[] {
+    const from = frame.garden === null ? frame.since : time(frame.garden);
+    const numbers = merged
+        .filter(
+            (pull) =>
+                time(pull.mergedAt) > from &&
+                !events.some((event) => event.branch === pull.branch && time(event.at) <= time(pull.mergedAt)),
+        )
+        .map((pull) => pull.number)
+        .sort((a, b) => a - b);
+    if (numbers.length === 0) return [];
+    const period = frame.garden === null ? "in the period" : `since the garden of ${frame.garden.slice(0, 10)}`;
+    return [
+        {
+            kind: "unseen",
+            text: `${plural(numbers.length, "pull request")} merged ${period} ${numbers.length === 1 ? "has" : "have"} no record of agent work, here or on suwgate-history, so the garden sum does not see ${numbers.length === 1 ? "it" : "them"}: ${list(numbers.map((number) => `#${number}`))}`,
+            fix: "run the suwgate plugin's hooks where pull requests are made: a Claude Code cloud session sends its records to suwgate-history",
+        },
+    ];
 }
 
 function unread(name: string, state: string, reason: string, upTo: string | null): AttentionItem[] {
@@ -484,6 +505,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
                 machine,
                 workedAt: lastWorkedAt(events),
             }),
+            ...unseen(merged, events, frame),
             ...unread("CI runs", input.ci.state, input.ci.reason, input.ci.syncedTo),
             ...unread("pull requests", input.pulls.state, input.pulls.reason, null),
             ...unread("review findings", input.findings.state, input.findings.reason, input.findings.findings.at(-1)?.mergedAt ?? null),
@@ -505,7 +527,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
     return { ...base, breakouts, garden, later: due ? [gardenItem(garden, last)] : [] };
 }
 
-function list(numbers: readonly number[]): string {
+function list(numbers: readonly (number | string)[]): string {
     return numbers.length < 2 ? numbers.join("") : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
 }
 

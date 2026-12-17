@@ -249,7 +249,8 @@ The header is the repository's name; its ⓘ gives the period, when the page was
   wall was not checked; a hook of suwgate that is not wired; a live branch whose newest run is red and on which no agent worked since;
   the tests that passed when CI reran them (flaky; two or more that failed in the same CI runs are one item, a shared cause to find)
   and the tests that pass on one machine and fail on another on the same commit;
-  data that could not be read (CI, pull requests, review findings), with why and how far the data reaches.
+  data that could not be read (CI, pull requests, review findings), with why and how far the data reaches; the pull requests merged
+  since the last cleaning with no record of agent work (unseen), which the garden sum cannot count.
 - **Keep in mind**: only "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
   cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1).
 
@@ -281,6 +282,11 @@ one ⓘ with what it answers, how it counts and what to do when it grows.
   than the last one it read and keeps them in `suwgate-ci-runs.jsonl` in the git common directory, also for 90 days. `--no-ci` asks
   GitHub for nothing but the wall, which the header's ⓘ says. The page holds branch names and the repository's name, so think before
   publishing it on an open host.
+- Work done in a Claude Code cloud session counts too: there every run and timing event also goes to the branch `suwgate-history` of
+  origin (one file and one commit per record, never on a laptop), and the dashboard fetches that branch (for at most 15 seconds; with no
+  network it uses the copy it fetched last) and counts its records with this machine's, each once. A pull request merged since the last
+  cleaning with no record of agent work anywhere is one item of **Now** with the count and the numbers. The spec is
+  `docs/visual/spec/2026-12-17-history-branch.html`.
 - Exit 0, or 2 for a usage problem or an invalid `suwgate.yml` (the problems are listed as the gate lists them and no file is written).
 
 ### What an agent is told at session start: suwgate context

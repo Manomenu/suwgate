@@ -21,6 +21,7 @@ import { cachedPulls, openGardenPulls, readMergedPulls } from "./gate/findings.t
 import { ruleExceptions } from "./gate/ruleExceptions.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
 import { readTiming, recordTiming, TIMING_FILE } from "./gate/timing.ts";
+import { HISTORY_REF, sendHistory } from "./gate/historyBranch.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { formatReviewKinds, REVIEW_KINDS } from "./gate/reviewKinds.ts";
 import { GARDEN_FILE, PROFILES } from "./gate/contract.ts";
@@ -79,12 +80,13 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate hook stop        Claude Code Stop hook: runs the quick gate when the turn left uncommitted changes that did not pass it yet
   suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, Prettier on them, then the quick gate unless the files are the ones it
                            last passed on (the Stop hook and pre-commit share that mark)
-  suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
+  suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record; lets suwgate-history through
   suwgate hook timing      Claude Code hook, wired by the plugin to run in the background: appends one line to suwgate-timing.jsonl in
                            the git common directory for a subagent's start and stop, a Skill call, a Bash command that is a step of
                            shipping (suwgate ship and step, waiting for CI, opening and merging the pull request, the recordings, git
                            commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
-                           prompt; never blocks and never fails
+                           prompt; in a Claude Code cloud session it then sends every unsent record to the branch suwgate-history
+                           of origin, as check does after a run; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those); the new or changed ones run 10 times in a row without
                            retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
@@ -390,6 +392,7 @@ async function main(argv: readonly string[]): Promise<number> {
     if (command === "hook" && rest.length === 0 && hook === "timing") {
         const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
         recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date());
+        sendHistory(root, process.env);
         return 0;
     }
     if (command === "check" && hook === undefined) {
@@ -455,7 +458,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "pre-push") {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
-        const verdict = prePush(readInput(), root);
+        const verdict = prePush(readInput(), root, HISTORY_REF);
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
     }

@@ -58,6 +58,12 @@ failed the run or that an exception let through, which the guards step hands ove
 when `CI` is set, `cloud` when Claude Code sets `CLAUDE_CODE_REMOTE=true` in a cloud session (Claude Code's environment variables reference),
 and neither on a laptop, so a line written before the mark existed reads as the laptop. A write error is swallowed, so
 recording never changes a verdict, and a file above 5 MB loses its oldest half; `suwgate stats` reads it.
+Every run and timing event carries a random `id`. In a cloud session, whose clone vanishes with it and which can push only branches, each
+write then sends every record whose id is not yet in `suwgate-history-sent` as its own file (`runs/<id>.json`, `timing/<id>.json`) in its own
+commit on the branch `suwgate-history` of origin (`src/gate/historyBranch.ts`), built with plumbing on the fetched tip in a temporary index, so
+the working tree, the index and the checked-out branch stay as they were; a rejected push fetches and builds again, at most five times, and any
+failure leaves the records for the next write. The dashboard fetches that branch into a ref of its own, outside the branches, and joins it with the local
+records, each id once; the pre-push hook lets the branch through by name.
 
 A full gate (`suwgate check` without `--quick`, so every run in CI) also measures the structure of the code (`src/gate/structure.ts`),
 a measurement and not a guard: it never fails the run, and an error leaves it out of the record. For each profile whose code has

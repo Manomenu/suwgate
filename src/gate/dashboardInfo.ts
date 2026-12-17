@@ -209,6 +209,7 @@ export function panelInfo(): string[] {
             ["Keep in mind", "garden pays off: run it"],
             ["flaky", "a test passed on a second try on the same commit"],
             ["machine", "a test passes on one machine and fails on another"],
+            ["unseen", "a merged pull request with no record of agent work: the garden sum misses it"],
         ]),
         small("nothing here = nothing to do"),
     ];

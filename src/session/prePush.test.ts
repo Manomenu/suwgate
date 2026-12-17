@@ -35,7 +35,7 @@ describe("the pre-push hook", () => {
     it("refuses a branch whose tree has no ship record", () => {
         const sha = commit("a.txt");
 
-        const verdict = prePush(`refs/heads/feature/x ${sha} refs/heads/feature/x ${ZEROS}\n`, root);
+        const verdict = prePush(`refs/heads/feature/x ${sha} refs/heads/feature/x ${ZEROS}\n`, root, "refs/heads/suwgate-history");
 
         expect(verdict.exitCode).toBe(1);
         expect(verdict.message).toBe(
@@ -47,21 +47,38 @@ describe("the pre-push hook", () => {
         const sha = commit("a.txt");
         writeShipRecord(root, treeOf(root, sha));
 
-        expect(prePush(`refs/heads/feature/x ${sha} refs/heads/feature/x ${ZEROS}\n`, root)).toEqual({ exitCode: 0, message: "" });
+        expect(prePush(`refs/heads/feature/x ${sha} refs/heads/feature/x ${ZEROS}\n`, root, "refs/heads/suwgate-history")).toEqual({
+            exitCode: 0,
+            message: "",
+        });
     });
 
     it("refuses once a later commit changed the tree", () => {
         writeShipRecord(root, treeOf(root, commit("a.txt")));
         const later = commit("b.txt");
 
-        expect(prePush(`refs/heads/feature/x ${later} refs/heads/feature/x ${ZEROS}\n`, root).exitCode).toBe(1);
+        expect(prePush(`refs/heads/feature/x ${later} refs/heads/feature/x ${ZEROS}\n`, root, "refs/heads/suwgate-history").exitCode).toBe(
+            1,
+        );
+    });
+
+    it("lets a push to suwgate-history through by its name, the cloud's records sent without a ship record", () => {
+        const sha = commit("a.txt");
+
+        expect(
+            prePush(`refs/heads/feature/x ${sha} refs/heads/suwgate-history ${ZEROS}\n`, root, "refs/heads/suwgate-history").exitCode,
+        ).toBe(0);
     });
 
     it("lets tags and deletions through", () => {
         const sha = commit("a.txt");
 
-        expect(prePush(`refs/tags/v1 ${sha} refs/tags/v1 ${ZEROS}\nrefs/heads/old ${ZEROS} refs/heads/old ${sha}\n`, root).exitCode).toBe(
-            0,
-        );
+        expect(
+            prePush(
+                `refs/tags/v1 ${sha} refs/tags/v1 ${ZEROS}\nrefs/heads/old ${ZEROS} refs/heads/old ${sha}\n`,
+                root,
+                "refs/heads/suwgate-history",
+            ).exitCode,
+        ).toBe(0);
     });
 });

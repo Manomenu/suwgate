@@ -83,7 +83,11 @@ describe("the panel", () => {
 
         expect(collected({ runs: [red], liveBranches: new Set() }).now).toEqual([]);
         expect(
-            collected({ runs: [red], liveBranches: new Set(["feature/gone"]), pulls: { state: "read", reason: "", pulls: [merged] } }).now,
+            collected({
+                runs: [red],
+                liveBranches: new Set(["feature/gone"]),
+                pulls: { state: "read", reason: "", pulls: [merged] },
+            }).now.filter((item) => item.kind === "stuck"),
         ).toEqual([]);
     });
 
@@ -144,6 +148,19 @@ describe("the panel", () => {
         ]);
         expect(data.flaky.map((test) => test.test)).toEqual(["opens the list"]);
         expect(data.machine.map((test) => test.test)).toEqual(["reads the clock"]);
+    });
+
+    it("AC-history-branch-5: raises one item with the count and the numbers of the pull requests merged since the last garden with no record of agent work", () => {
+        const worked = shipped(40, "feature/worked", 41, { workMinutes: 30 });
+        const blind = [shipped(41, "feature/cloud", 43), shipped(42, "feature/human", 42)];
+        const before = shipped(20, "feature/before", 20);
+
+        const { now } = collected(gardened(withPulls([before, worked, ...blind]), 30));
+
+        expect(now.filter((item) => item.kind === "unseen").map((item) => item.text)).toEqual([
+            "2 pull requests merged since the garden of 2026-10-10 have no record of agent work, here or on suwgate-history, so the garden sum does not see them: #42 and #43",
+        ]);
+        expect(collected(gardened(withPulls([before, worked]), 30)).now.filter((item) => item.kind === "unseen")).toEqual([]);
     });
 
     it("AC-dashboard-25: says in the panel that CI and the pull requests were not read, why and how far the data reaches", () => {
