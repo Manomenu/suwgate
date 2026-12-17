@@ -7,6 +7,7 @@ import { configContents } from "./configContents.ts";
 import { dependencyDirection } from "./dependencyDirection.ts";
 import { docsPaths } from "./docsPaths.ts";
 import { forbiddenNames } from "./forbiddenNames.ts";
+import { gardenRegistry } from "./gardenRegistry.ts";
 import { hooks } from "./hooks.ts";
 import { humanDocs } from "./humanDocs.ts";
 import { imagePins } from "./imagePins.ts";
@@ -43,4 +44,5 @@ export const repositoryGuards: readonly Guard[] = [
     testTiming,
     humanDocs,
     mediaRecipes,
+    gardenRegistry,
 ];

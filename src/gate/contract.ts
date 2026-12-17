@@ -81,3 +81,35 @@ export interface Step {
     settingsSchema?: object;
     args?: string;
 }
+
+export const GARDEN_FILE = "suwgate-garden.yml";
+
+interface Workaround {
+    symbol: string;
+    file: string;
+    reason: string;
+    since: string;
+    checked: string;
+}
+
+export interface UnbackedNumber {
+    number: string;
+    file: string;
+    context: string;
+    since: string;
+    proposal: "ask" | "remove" | "back";
+}
+
+interface UnguardedPromise {
+    promise: string;
+    file: string;
+    context: string;
+    since: string;
+    waitsFor: string;
+}
+
+export interface GardenRegistry {
+    workarounds: Workaround[];
+    numbers: UnbackedNumber[];
+    promises: UnguardedPromise[];
+}

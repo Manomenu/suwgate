@@ -376,6 +376,7 @@ source. Every guard of this table is listed, with its set:
 | `criteria-kinds`                     | core  | a repository's own kinds of guardrail are explained                                                                                               |
 | `migrations-unchanged`               | core  | a migration on master is never changed                                                                                                            |
 | `test-timing`                        | core  | no test measures, sleeps on, waits for or limits real time: tests drive a fake clock, so the quick gate keeps its budget                          |
+| `garden-registry`                    | core  | `suwgate-garden.yml` follows its schema and every workaround it names is still in its file (below)                                                |
 | `suwfrontkit-wiring`                 | stack | a web app that depends on suwfrontkit loads its theme                                                                                             |
 | `suwbackkit-wiring`                  | stack | a server that depends on suwbackkit wires it                                                                                                      |
 | `no-raw-colors`                      | stack | no raw colour in the web app's code: the tokens of the theme are used                                                                             |
@@ -429,6 +430,25 @@ and only when the profile is on and the file is there:
 
 `required-files` also asks the `dotnet` profile for exactly one `*.slnx` in its directory, and for `Directory.Build.rsp`
 (`-nodeReuse:false`, so no idle MSBuild worker stays behind).
+
+### What garden writes down: suwgate-garden.yml
+
+`suwgate-garden.yml` at the root is where `/suwgate:garden` writes the exceptions to the repository's rules that no scan can find, and
+the dashboard's question 8 shows them with the ones it finds by scanning. Its schema is `schema/suwgate-garden.schema.json`; every
+field is required:
+
+- `workarounds`: code that goes around a rule, each `symbol` (the one function or class it lives in, so no comment is needed), `file`,
+  `reason` in plain words, `since` and `checked` (garden's last look, days as YYYY-MM-DD). Its status is "yes, at garden" with that day
+  until a commit after it touches the file, then "its code changed: garden checks".
+- `numbers`: a number in the code that shapes what the product shows or does and has no reason written down: `number` as the code has
+  it, `file`, `context` (what changes if it goes up or down), `since` and `proposal`, one of `ask`, `remove`, `back`.
+- `promises`: a promise of a spec that nothing guards yet: `promise`, `file`, `context`, `since` and `waitsFor`, the guard it waits for.
+
+The guard `garden-registry` fails on an entry that breaks the schema, with its line, and on a workaround whose symbol is no longer in
+its file: remove the entry. The guards switched off are not written here: the exceptions and skips of `suwgate.yml`, a skipped test
+(`it.skip`, `describe.skip`, `test.skip`, `test.fixme`, `skipIf`, xUnit's `Skip =`) and a linter directive (`SuppressMessage`,
+`# shellcheck disable=`) are found by scanning, each with its place, the day its line was last written and whether its code changed
+after the last `suwgate garden-ran`.
 
 ## Hooks
 

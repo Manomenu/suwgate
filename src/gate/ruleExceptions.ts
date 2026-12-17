@@ -1,0 +1,197 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { isMap, isSeq, LineCounter, parseDocument } from "yaml";
+
+import { CONFIG_FILE } from "./config.ts";
+import type { GardenRegistry, UnbackedNumber } from "./contract.ts";
+import { git, repositoryFiles } from "./repository.ts";
+
+type RuleExceptionStatus =
+    | { status: "yes, at garden"; at: string }
+    | { status: "its code changed: garden checks" }
+    | { status: "ask you" }
+    | { status: "remove it" }
+    | { status: "back it" }
+    | { status: "waits for"; guard: string };
+
+export interface RuleException {
+    what: string;
+    place: string;
+    reason: string | null;
+    since: string;
+    status: RuleExceptionStatus;
+}
+
+export interface RuleExceptions {
+    workarounds: RuleException[];
+    disabledGuards: RuleException[];
+    unbackedNumbers: RuleException[];
+    unguardedPromises: RuleException[];
+}
+
+export interface RuleExceptionsInput {
+    root: string;
+    registry: GardenRegistry | null;
+    lastGarden: string | null;
+    now: Date;
+}
+
+interface Directive {
+    files: RegExp;
+    pattern: RegExp;
+    reason: RegExp | null;
+}
+
+const JS_TEST = /\.(test|spec|e2e)\.[cm]?[jt]sx?$|(^|\/)e2e\/.+\.[cm]?[jt]sx?$/;
+
+const DIRECTIVES: readonly Directive[] = [
+    {
+        files: JS_TEST,
+        pattern: /\b(?:it|test|describe)(?:\.(?:describe|concurrent|serial|parallel))*\.(?:skip|skipIf|fixme)\b/,
+        reason: /\.(?:skip|fixme)\s*\(\s*[^\s"'`][^,]*,\s*(["'`])(?<reason>(?:(?!\1).)+)\1/,
+    },
+    { files: /\.cs$/, pattern: /\bSkip\s*=\s*"/, reason: /\bSkip\s*=\s*"(?<reason>(?:[^"\\]|\\.)+)"/ },
+    {
+        files: /\.cs$/,
+        pattern: /\[\s*(?:assembly:\s*|module:\s*)?(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\(/,
+        reason: /\bJustification\s*=\s*"(?<reason>(?:[^"\\]|\\.)+)"/,
+    },
+    { files: /\.(sh|bash)$|(^|\/)[^./]+$/, pattern: /^\s*#\s*shellcheck\s+disable=\S+/, reason: null },
+];
+
+const PROPOSALS: Readonly<Record<UnbackedNumber["proposal"], RuleExceptionStatus>> = {
+    ask: { status: "ask you" },
+    remove: { status: "remove it" },
+    back: { status: "back it" },
+};
+
+function day(time: Date): string {
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
+}
+
+function endOfDay(text: string): Date {
+    return new Date(`${text}T23:59:59.999`);
+}
+
+function lastCommitted(root: string, target: string): Date | null {
+    const seconds = git(root, ["log", "-1", "--format=%ct", "--", target])?.trim() ?? "";
+    return seconds === "" ? null : new Date(Number(seconds) * 1000);
+}
+
+function lineWritten(root: string, file: string, line: number, now: Date): Date {
+    const blame = git(root, ["blame", "--porcelain", "-L", `${line},${line}`, "--", file]) ?? "";
+    const seconds = /^committer-time (\d+)$/m.exec(blame)?.[1];
+    return seconds === undefined ? now : new Date(Number(seconds) * 1000);
+}
+
+function sinceGarden(lastGarden: Date | null, written: Date, touched: readonly string[], root: string): RuleExceptionStatus {
+    if (lastGarden === null || written > lastGarden) return { status: "its code changed: garden checks" };
+    const changed = touched.some((target) => (lastCommitted(root, target) ?? new Date(0)) > lastGarden);
+    return changed ? { status: "its code changed: garden checks" } : { status: "yes, at garden", at: day(lastGarden) };
+}
+
+interface ConfigEntry {
+    what: string;
+    reason: string;
+    line: number;
+    target: string | null;
+}
+
+function configEntries(root: string): ConfigEntry[] {
+    const file = path.join(root, CONFIG_FILE);
+    if (!existsSync(file)) return [];
+    const lineCounter = new LineCounter();
+    const document = parseDocument(readFileSync(file, "utf8"), { lineCounter });
+    const entries = (keys: readonly string[], describe: (entry: Record<string, unknown>) => string) => {
+        const list = document.getIn(keys, true);
+        if (!isSeq(list)) return [];
+        return list.items.flatMap((item): ConfigEntry[] => {
+            if (!isMap(item) || item.range === undefined || item.range === null) return [];
+            const entry = item.toJSON() as Record<string, unknown>;
+            const reason = entry["reason"];
+            if (typeof reason !== "string") return [];
+            const named = entry["target"];
+            return [
+                {
+                    what: describe(entry),
+                    reason,
+                    line: lineCounter.linePos(item.range[0]).line,
+                    target: typeof named === "string" ? named : null,
+                },
+            ];
+        });
+    };
+    return [
+        ...entries(["exceptions"], (entry) => `${String(entry["guard"])} lets ${String(entry["target"])} through`),
+        ...entries(["guards", "skip"], (entry) => `the guard ${String(entry["guard"])} is skipped`),
+        ...entries(["steps", "skip"], (entry) => `the step ${String(entry["step"])} is skipped`),
+    ];
+}
+
+function disabledGuards(root: string, lastGarden: Date | null, now: Date): RuleException[] {
+    const configured = configEntries(root).map((entry): RuleException => {
+        const written = lineWritten(root, CONFIG_FILE, entry.line, now);
+        const touched = entry.target !== null && existsSync(path.join(root, entry.target)) ? [entry.target] : [];
+        return {
+            what: entry.what,
+            place: `${CONFIG_FILE}:${entry.line}`,
+            reason: entry.reason,
+            since: day(written),
+            status: sinceGarden(lastGarden, written, touched, root),
+        };
+    });
+    const scanned = repositoryFiles(root).flatMap((file) => {
+        const directives = DIRECTIVES.filter((directive) => directive.files.test(file));
+        if (directives.length === 0) return [];
+        const lines = readFileSync(path.join(root, file), "utf8").split("\n");
+        return lines.flatMap((text, index) => {
+            const directive = directives.find((candidate) => candidate.pattern.test(text));
+            if (directive === undefined) return [];
+            const written = lineWritten(root, file, index + 1, now);
+            return [
+                {
+                    what: text.trim(),
+                    place: `${file}:${index + 1}`,
+                    reason: directive.reason?.exec(text)?.groups?.["reason"] ?? null,
+                    since: day(written),
+                    status: sinceGarden(lastGarden, written, [file], root),
+                },
+            ];
+        });
+    });
+    return [...configured, ...scanned];
+}
+
+export function ruleExceptions(input: RuleExceptionsInput): RuleExceptions {
+    const { root, registry, now } = input;
+    const lastGarden = input.lastGarden === null ? null : new Date(input.lastGarden);
+    return {
+        workarounds: (registry?.workarounds ?? []).map((workaround) => {
+            const changed = (lastCommitted(root, workaround.file) ?? new Date(0)) > endOfDay(workaround.checked);
+            return {
+                what: workaround.symbol,
+                place: workaround.file,
+                reason: workaround.reason,
+                since: workaround.since,
+                status: changed ? { status: "its code changed: garden checks" } : { status: "yes, at garden", at: workaround.checked },
+            };
+        }),
+        disabledGuards: disabledGuards(root, lastGarden, now),
+        unbackedNumbers: (registry?.numbers ?? []).map((entry) => ({
+            what: entry.number,
+            place: entry.file,
+            reason: entry.context,
+            since: entry.since,
+            status: PROPOSALS[entry.proposal],
+        })),
+        unguardedPromises: (registry?.promises ?? []).map((entry) => ({
+            what: entry.promise,
+            place: entry.file,
+            reason: entry.context,
+            since: entry.since,
+            status: { status: "waits for", guard: entry.waitsFor },
+        })),
+    };
+}
