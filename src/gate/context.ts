@@ -4,7 +4,7 @@ import path from "node:path";
 import { causeOf, runsInPeriod } from "./breakdown.ts";
 import { loadConfig } from "./config.ts";
 import type { Catalog } from "./config.ts";
-import { attentionOf, flakyTests, gardenState, hookRows, machineTests } from "./dashboard.ts";
+import { attentionOf, classifyTests, gardenState, hookRows } from "./dashboard.ts";
 import { liveBranches } from "./dashboardFile.ts";
 import type { MergedView } from "./findings.ts";
 import { branchOf, type RunRecord } from "./history.ts";
@@ -161,14 +161,14 @@ export async function readContext(request: ContextRequest, version: string, entr
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
     const since = now.getTime() - PERIOD_DAYS * 24 * 60 * 60 * 1000;
-    const flaky = flakyTests(runs, since);
+    const { flaky, machine } = classifyTests(runs, since);
     const attention = attentionOf({
         runs,
         liveBranches: liveBranches(root),
         wall: [],
         hooks,
         flaky,
-        machine: machineTests(runs, since, flaky),
+        machine,
         workedAt: lastWorkedAt(events),
     });
     return `${renderContext({

@@ -19,7 +19,8 @@ where a repository has its own script).
 In CI the full gate reruns the failed tests of a red step once, alone, on the same commit (`vitest -t`, `playwright --grep`,
 `dotnet test --filter-method`, from the names the step's report holds); a step without test names is not rerun. The run stays red
 whatever the result: the names that passed on the second try are recorded as `passedOnRerun` on that step of the run record, and such
-a test is flaky.
+a test is flaky. Every run, in CI and on a machine, also records under `errors` the first line of each failed test's error, at most 200
+characters, with whatever looks like a connection string, a password, a token or credentials in an address replaced by `***`.
 
 `gate.yml` outputs `proven`: `true` when the push's tree had already passed and the gate was skipped.
 

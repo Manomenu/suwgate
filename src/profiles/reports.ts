@@ -13,6 +13,11 @@ export function reportLocation(run: string, step: string, format: ReportFormat):
     return path.join(run, step, REPORT_FILE[format]);
 }
 
+export interface FailedTest {
+    name: string;
+    message: string;
+}
+
 export interface TestRun {
     executed: number;
     passed: string[];
@@ -27,6 +32,7 @@ interface VitestAssertion {
     fullName?: string;
     status?: string;
     duration?: number | null;
+    failureMessages?: string[];
 }
 
 interface VitestReport {
@@ -35,7 +41,7 @@ interface VitestReport {
 
 interface PlaywrightSpec {
     title?: string;
-    tests?: { status?: string; results?: { duration?: number }[] }[];
+    tests?: { status?: string; results?: { duration?: number; error?: { message?: string } }[] }[];
 }
 
 interface PlaywrightSuite {
@@ -65,6 +71,7 @@ interface Spec {
     title: string;
     statuses: string[];
     milliseconds: number;
+    message: string;
 }
 
 function specsOf(suite: PlaywrightSuite, titles: readonly string[]): Spec[] {
@@ -74,6 +81,9 @@ function specsOf(suite: PlaywrightSuite, titles: readonly string[]): Spec[] {
             title: [...own, spec.title ?? ""].filter((title) => title !== "").join(" "),
             statuses: (spec.tests ?? []).map((test) => test.status ?? ""),
             milliseconds: (spec.tests ?? []).flatMap((test) => test.results ?? []).reduce((sum, result) => sum + (result.duration ?? 0), 0),
+            message:
+                (spec.tests ?? []).flatMap((test) => test.results ?? []).find((result) => result.error?.message !== undefined)?.error
+                    ?.message ?? "",
         })),
         ...(suite.suites ?? []).flatMap((inner) => specsOf(inner, own)),
     ];
@@ -180,24 +190,32 @@ export function readRun(format: ReportFormat, location: string): TestRun | null 
 const FAILED_SHOWN = 20;
 const NAME_LENGTH = 200;
 
-function vitestFailed(report: VitestReport): string[] {
+function vitestFailed(report: VitestReport): FailedTest[] {
     return (report.testResults ?? [])
         .flatMap((file) => file.assertionResults ?? [])
         .filter((assertion) => assertion.status === "failed")
-        .map((assertion) => assertion.fullName ?? "");
+        .map((assertion) => ({ name: assertion.fullName ?? "", message: assertion.failureMessages?.[0] ?? "" }));
 }
 
-function playwrightFailed(report: PlaywrightReport): string[] {
+function playwrightFailed(report: PlaywrightReport): FailedTest[] {
     return (report.suites ?? [])
         .flatMap((suite) => specsOf(suite, []))
         .filter((spec) => spec.statuses.some((status) => status === "unexpected"))
-        .map((spec) => spec.title);
+        .map((spec) => ({ name: spec.title, message: spec.message }));
 }
 
-function xunitFailed(xml: string): string[] {
-    return Array.from(xml.matchAll(XUNIT_TEST), (tag) => tag[1] ?? "")
-        .filter((attributes) => /\bresult="Fail"/.test(attributes))
-        .map((attributes) => unescaped(/\bname="([^"]*)"/.exec(attributes)?.[1] ?? ""));
+const XUNIT_MESSAGE = /<message>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))<\/message>/;
+
+function xunitFailed(xml: string): FailedTest[] {
+    return Array.from(xml.matchAll(XUNIT_TEST), (tag) => ({ attributes: tag[1] ?? "", body: tag[2] ?? "" }))
+        .filter(({ attributes }) => /\bresult="Fail"/.test(attributes))
+        .map(({ attributes, body }) => {
+            const message = XUNIT_MESSAGE.exec(body);
+            return {
+                name: unescaped(/\bname="([^"]*)"/.exec(attributes)?.[1] ?? ""),
+                message: message?.[1] ?? unescaped(message?.[2] ?? ""),
+            };
+        });
 }
 
 function parsed(file: string): object {
@@ -209,15 +227,15 @@ function parsed(file: string): object {
     }
 }
 
-export function failedTests(run: string, step: string): string[] {
+export function failedTests(run: string, step: string): FailedTest[] {
     return [
         ...vitestFailed(parsed(reportLocation(run, step, "vitest"))),
         ...playwrightFailed(parsed(reportLocation(run, step, "playwright"))),
         ...files(reportLocation(run, step, "xunit"), ".xml").flatMap((report) => xunitFailed(readFileSync(report, "utf8"))),
     ]
-        .filter((name) => name !== "")
+        .filter((test) => test.name !== "")
         .slice(0, FAILED_SHOWN)
-        .map((name) => name.slice(0, NAME_LENGTH));
+        .map((test) => ({ ...test, name: test.name.slice(0, NAME_LENGTH) }));
 }
 
 function reportFiles(run: string, step: string): string[] {
@@ -237,14 +255,14 @@ function xunitMethod(name: string): string {
 }
 
 export function rerunArguments(run: string, step: string): string[] {
-    const vitest = vitestFailed(parsed(reportLocation(run, step, "vitest"))).filter((name) => name !== "");
+    const named = (tests: readonly FailedTest[]) => tests.map((test) => test.name).filter((name) => name !== "");
+    const vitest = named(vitestFailed(parsed(reportLocation(run, step, "vitest"))));
     if (vitest.length > 0) return ["-t", regexAlternatives(vitest)];
-    const playwright = playwrightFailed(parsed(reportLocation(run, step, "playwright"))).filter((name) => name !== "");
+    const playwright = named(playwrightFailed(parsed(reportLocation(run, step, "playwright"))));
     if (playwright.length > 0) return ["--grep", regexAlternatives(playwright)];
-    const xunit = files(reportLocation(run, step, "xunit"), ".xml")
-        .flatMap((report) => xunitFailed(readFileSync(report, "utf8")))
-        .filter((name) => name !== "")
-        .map(xunitMethod);
+    const xunit = named(
+        files(reportLocation(run, step, "xunit"), ".xml").flatMap((report) => xunitFailed(readFileSync(report, "utf8"))),
+    ).map(xunitMethod);
     return xunit.length === 0 ? [] : ["--filter-method", ...new Set(xunit)];
 }
 
