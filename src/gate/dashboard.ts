@@ -105,7 +105,7 @@ interface Breakout {
 export type SectionId = "cost" | "work" | "rounds" | "asked" | "parallel" | "structure" | "findings" | "exceptions" | "garden";
 
 export interface GardenQueue {
-    gateChanges: { pull: number; file: string; reason: string | null }[];
+    gateChanges: { pull: number; files: string[]; reason: string | null }[];
     exceptions: RuleException[];
     untangle: WorstFile[];
     noise: ReviewFinding[];
@@ -530,7 +530,7 @@ function queueOf(
     return {
         gateChanges: gateChanges
             .filter((change) => sinceGarden(change.mergedAt))
-            .flatMap((change) => change.files.map((file) => ({ pull: change.pull, file, reason: change.reason }))),
+            .map((change) => ({ pull: change.pull, files: change.files, reason: change.reason })),
         exceptions: data.exceptions.groups
             .flatMap((group) => group.items)
             .filter((item) => item.status.status === "its code changed: garden checks"),

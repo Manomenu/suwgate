@@ -78,7 +78,7 @@ describe("the gate changes merged into master", () => {
             },
             { pull: 13, mergedAt: "2026-12-12T10:00:00Z", files: [".github/workflows/ci.yml"], reason: null },
         ]);
-        expect(calls[0]).toContain("merged:>=2026-12-05");
+        expect(calls[0]).toContain("merged:>=2000-01-01");
         expect(calls[0]).toContain("number,mergedAt,body,files");
     });
 
@@ -91,9 +91,33 @@ describe("the gate changes merged into master", () => {
 
         expect(view.changes.map((change) => change.pull)).toEqual([11, 13]);
         expect(calls[0]).toContain("merged:>=2026-12-11");
-        const earlier = github([]);
-        await readGateChanges(root, new Date("2026-11-01T00:00:00Z"), isGate, earlier.run);
-        expect(earlier.calls[0]).toContain("merged:>=2026-11-01");
+    });
+
+    it("AC-dashboard-61: leaves out the pull requests before the first one with a gate changes section, and makes one item of a pull request with three gate files", async () => {
+        const root = repository();
+        const pulls: Listed[] = [
+            { number: 1, mergedAt: "2026-11-01T10:00:00Z", body: "old", files: [{ path: "suwgate.yml" }] },
+            { number: 2, mergedAt: "2026-11-02T10:00:00Z", body: "old", files: [{ path: ".github/workflows/ci.yml" }] },
+            {
+                number: 3,
+                mergedAt: "2026-11-03T10:00:00Z",
+                body: "## Gate changes\nwhy",
+                files: [{ path: "suwgate.yml" }, { path: ".github/workflows/ci.yml" }, { path: ".github/workflows/cd.yml" }],
+            },
+        ];
+
+        const view = await readGateChanges(root, new Date("2026-10-01T00:00:00Z"), isGate, github(pulls).run);
+        const none = await readGateChanges(repository(), new Date("2026-10-01T00:00:00Z"), isGate, github(pulls.slice(0, 2)).run);
+
+        expect(view.changes).toEqual([
+            {
+                pull: 3,
+                mergedAt: "2026-11-03T10:00:00Z",
+                files: ["suwgate.yml", ".github/workflows/ci.yml", ".github/workflows/cd.yml"],
+                reason: "why",
+            },
+        ]);
+        expect(none.changes).toEqual([]);
     });
 
     it("answers from the cache, with gh's reason, when GitHub cannot be asked", async () => {

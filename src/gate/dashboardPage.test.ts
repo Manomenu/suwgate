@@ -229,13 +229,15 @@ describe("the dashboard page", () => {
         const own = section(
             page({
                 ...busy(),
-                gateChanges: [{ pull: 139, mergedAt: "2026-12-01T00:00:00Z", files: ["suwgate.yml"], reason: "the cloud has no browser" }],
+                gateChanges: [
+                    { pull: 139, mergedAt: "2026-12-01T00:00:00Z", files: ["suwgate.yml", "ci.yml"], reason: "the cloud has no browser" },
+                ],
             }),
             "garden",
         );
 
         expect(text(own)).toContain("gate changes to check 1 gate files");
-        expect(text(own)).toContain("#139 · suwgate.yml · “the cloud has no browser”");
+        expect(text(own)).toContain("#139 · suwgate.yml, ci.yml · “the cloud has no browser”");
         expect(text(own)).toContain("exceptions whose code changed 1 question 8");
         expect(text(own)).toContain("retry when fetching prices · a.ts");
         expect(own).toContain('<input class="pickin" type="checkbox" id="gq-gateChanges"><label class="open" for="gq-gateChanges">');

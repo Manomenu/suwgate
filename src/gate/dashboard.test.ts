@@ -694,7 +694,7 @@ describe("question 9, what waits for garden", () => {
         why: fixed ? null : "out of scope",
     });
 
-    it("AC-dashboard-61, AC-gate-changes-3: queues each gate file changed since the last garden with its pull request and reason, the exceptions whose code changed and the files to untangle", () => {
+    it("AC-dashboard-61, AC-gate-changes-3: queues each pull request that changed gate files since the last garden with its pull request and reason, the exceptions whose code changed and the files to untangle", () => {
         const graph = new Map([
             ["a.ts", ["b.ts"]],
             ["b.ts", []],
@@ -722,9 +722,8 @@ describe("question 9, what waits for garden", () => {
         );
 
         expect(garden.queue.gateChanges).toEqual([
-            { pull: 2, file: "suwgate.yml", reason: "the cloud has no browser" },
-            { pull: 2, file: "eslint.config.js", reason: "the cloud has no browser" },
-            { pull: 3, file: "tsconfig.json", reason: null },
+            { pull: 2, files: ["suwgate.yml", "eslint.config.js"], reason: "the cloud has no browser" },
+            { pull: 3, files: ["tsconfig.json"], reason: null },
         ]);
         expect(garden.queue.exceptions.map((item) => item.what)).toEqual(["retry", "a promise without a guard"]);
         expect(garden.queue.untangle.map((file) => file.file)).toEqual(["b.ts"]);

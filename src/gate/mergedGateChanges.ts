@@ -5,6 +5,7 @@ import { inCommonDir } from "./history.ts";
 
 const CACHE_FILE = "suwgate-gate-changes.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
+const ALL_PULLS_FROM = "2000-01-01";
 const PULL_LIMIT = "100000";
 const GATE_CHANGES_HEADING = "## Gate changes";
 
@@ -23,19 +24,23 @@ export interface GateChangesView {
 
 interface CachedPull {
     mergedAt: string;
+    section: boolean;
     files: string[];
     reason: string | null;
 }
 
 interface Cache {
-    from: string | null;
     syncedTo: string | null;
     pulls: Record<string, CachedPull>;
 }
 
+function sectionStart(lines: string[]): number {
+    return lines.findIndex((line) => line.trim() === GATE_CHANGES_HEADING);
+}
+
 export function gateChangeReason(body: string): string | null {
     const lines = body.split(/\r?\n/);
-    const start = lines.findIndex((line) => line.trim() === GATE_CHANGES_HEADING);
+    const start = sectionStart(lines);
     if (start < 0) return null;
     const end = lines.findIndex((line, index) => index > start && line.startsWith("#"));
     const text = lines
@@ -51,13 +56,14 @@ function validDate(value: unknown): string | null {
 
 function readCache(root: string): Cache {
     const file = inCommonDir(root, CACHE_FILE);
-    if (file === null) return { from: null, syncedTo: null, pulls: {} };
+    if (file === null) return { syncedTo: null, pulls: {} };
     try {
-        const parsed = JSON.parse(readFileSync(file, "utf8")) as { from?: unknown; syncedTo?: unknown; pulls?: unknown };
+        const parsed = JSON.parse(readFileSync(file, "utf8")) as { syncedTo?: unknown; pulls?: unknown };
         const pulls = typeof parsed.pulls === "object" && parsed.pulls !== null ? (parsed.pulls as Cache["pulls"]) : {};
-        return { from: validDate(parsed.from), syncedTo: validDate(parsed.syncedTo), pulls };
+        const current = Object.values(pulls).every((pull) => typeof pull.section === "boolean");
+        return current ? { syncedTo: validDate(parsed.syncedTo), pulls } : { syncedTo: null, pulls: {} };
     } catch {
-        return { from: null, syncedTo: null, pulls: {} };
+        return { syncedTo: null, pulls: {} };
     }
 }
 
@@ -78,7 +84,8 @@ function pullOf(value: unknown): ({ number: number } & CachedPull) | null {
     const files = (Array.isArray(item.files) ? (item.files as { path?: unknown }[]) : []).flatMap((file) =>
         typeof file.path === "string" ? [file.path] : [],
     );
-    return { number: item.number, mergedAt, files, reason: gateChangeReason(typeof item.body === "string" ? item.body : "") };
+    const body = typeof item.body === "string" ? item.body : "";
+    return { number: item.number, mergedAt, files, section: sectionStart(body.split(/\r?\n/)) >= 0, reason: gateChangeReason(body) };
 }
 
 function day(at: number): string {
@@ -86,8 +93,9 @@ function day(at: number): string {
 }
 
 function changesOf(cache: Cache, since: Date, isGate: (file: string) => boolean): GateChange[] {
+    const first = Math.min(...Object.values(cache.pulls).flatMap((pull) => (pull.section ? [Date.parse(pull.mergedAt)] : [])));
     return Object.entries(cache.pulls)
-        .filter(([, pull]) => Date.parse(pull.mergedAt) >= since.getTime())
+        .filter(([, pull]) => Date.parse(pull.mergedAt) >= Math.max(since.getTime(), first))
         .map(([pull, entry]) => ({ pull: Number(pull), mergedAt: entry.mergedAt, files: entry.files.filter(isGate), reason: entry.reason }))
         .filter((change) => change.files.length > 0)
         .sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.pull - b.pull);
@@ -100,8 +108,7 @@ export async function readGateChanges(
     run: Gh = gh,
 ): Promise<GateChangesView> {
     const cache = readCache(root);
-    const fresh = cache.from === null || cache.syncedTo === null || since.getTime() < Date.parse(cache.from);
-    const searchFrom = fresh ? day(since.getTime()) : day(Date.parse(cache.syncedTo ?? "") - DAY_MS);
+    const searchFrom = cache.syncedTo === null ? ALL_PULLS_FROM : day(Date.parse(cache.syncedTo) - DAY_MS);
     const result = await run(root, [
         "pr",
         "list",
@@ -128,9 +135,8 @@ export async function readGateChanges(
             changes: changesOf(cache, since, isGate),
         };
     }
-    if (fresh) cache.from = searchFrom;
     for (const pull of listed.flatMap((item) => pullOf(item) ?? [])) {
-        cache.pulls[String(pull.number)] = { mergedAt: pull.mergedAt, files: pull.files, reason: pull.reason };
+        cache.pulls[String(pull.number)] = { mergedAt: pull.mergedAt, section: pull.section, files: pull.files, reason: pull.reason };
         if (cache.syncedTo === null || Date.parse(pull.mergedAt) > Date.parse(cache.syncedTo)) cache.syncedTo = pull.mergedAt;
     }
     writeCache(root, cache);

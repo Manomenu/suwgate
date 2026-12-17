@@ -359,7 +359,7 @@ const QUEUE_ROWS: { readonly [K in keyof GardenQueue]: QueueRow<K> } = {
         label: "gate changes to check",
         from: "gate files",
         text: (item) =>
-            `#${item.pull} · ${escapeHtml(item.file)} · ${item.reason === null ? "no reason in its description" : `<i>“${escapeHtml(item.reason)}”</i>`}`,
+            `#${item.pull} · ${escapeHtml(item.files.join(", "))} · ${item.reason === null ? "no reason in its description" : `<i>“${escapeHtml(item.reason)}”</i>`}`,
     },
     exceptions: {
         label: "exceptions whose code changed",

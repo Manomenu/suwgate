@@ -63,13 +63,10 @@ describe("suwgate dashboard --json", () => {
             ],
         });
         const json = JSON.parse(JSON.stringify(dashboardJson(data))) as {
-            garden: { countedPulls: { number: number; adds: number }[]; queue: { gateChanges: { pull: number; file: string }[] } };
+            garden: { countedPulls: { number: number; adds: number }[]; queue: { gateChanges: { pull: number; files: string[] }[] } };
         };
 
-        expect(json.garden.queue.gateChanges.map((one) => [one.pull, one.file])).toEqual([
-            [139, "suwgate.yml"],
-            [139, "ci.yml"],
-        ]);
+        expect(json.garden.queue.gateChanges.map((one) => [one.pull, one.files])).toEqual([[139, ["suwgate.yml", "ci.yml"]]]);
         expect(json.garden.countedPulls.map((one) => [one.number, one.adds])).toEqual(
             data.garden.countedPulls.map((one) => [one.number, 0]),
         );
