@@ -438,7 +438,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h1>Dashboard suwgate mówi, co czeka na Ciebie teraz, co mieć na uwadze i kiedy opłaca się sprzątanie</h1>
   <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-16</span><span>dopisek: struktura kodu, koszt zmiany, panel w dwóch częściach</span></div>
   <ul class="marks">
-    <li class="mark">11 nowych kryteriów, 16 zmienionych, 4 usunięte</li>
+    <li class="mark">12 nowych kryteriów, 17 zmienionych, 4 usunięte</li>
   </ul>
   <nav class="doc-nav"><a aria-current="page">Spec</a></nav>
 </header>
@@ -480,6 +480,10 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <figure>
     <img src="img/2026-12-02-dashboard-structure-reach.png" alt="Pytanie 6 z otwartym wykresem zasięgu zmiany">
     <figcaption>Pytanie 6: drugi rodzaj dużego wykresu, zasięg zmiany .NET. AC-dashboard-48.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-structure-coupling.png" alt="Pytanie 6 z kolumną ukrytego sprzężenia">
+    <figcaption>Pytanie 6 z trzecią liczbą, ukrytym sprzężeniem, i jej dużym wykresem. Liczby przykładowe. AC-dashboard-58.</figcaption>
   </figure>
   <figure>
     <img src="img/2026-12-02-dashboard-trend.png" alt="Wybicie ponad kanał trendu, powiększone">
@@ -579,7 +583,8 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h3>Gdy pytasz o strukturę kodu</h3>
   <ul class="checks">
     <li><code>AC-dashboard-48</code> <b>Trend struktury na master.</b> Każda część kodu ma zasięg zmiany i wielkość największego splotu, każde z małą linią dzień po dniu z ostatniego pomiaru dnia na master, która otwiera duży wykres tak samo jak każda mała linia.</li>
-    <li><code>AC-dashboard-49</code> <b>Najgorsze miejsca z tym, co je trzyma.</b> <code>suwgate dashboard --json</code> wymienia dla każdej części najwyżej 10 plików: najpierw pliki największego splotu, potem te z największą liczbą zależności, każdy z zależnościami, które trzymają go w splocie. Strona nie pokazuje plików.</li>
+    <li><code>AC-dashboard-49</code> <b>Sprzątanie zaczyna tam, gdzie kod się zmienia.</b> <code>suwgate dashboard --json</code> wymienia dla każdej części najwyżej 10 plików w kolejności od największego iloczynu: liczba commitów na master, które zmieniły plik od ostatniego sprzątania, razy liczba plików tej części, do których jego zmiana dociera przez zależności. Plik nosi obie liczby, zależności, które trzymają go w splocie, i pary ukrytego sprzężenia, w których stoi. Plik bez zmiany od ostatniego sprzątania nie trafia na listę. Strona nie pokazuje plików.</li>
+    <li><code>AC-dashboard-58</code> <b>Ukryte sprzężenie.</b> Każda część kodu ma trzecią liczbę z małą linią: pary jej plików, które od ostatniego sprzątania zmieniły się razem w co najmniej 2 commitach na master, choć żaden z nich nie dociera do drugiego przez zależności. Dla punktu z przeszłości liczy się od sprzątania sprzed tego punktu. <code>suwgate dashboard --json</code> wymienia te pary z liczbą wspólnych commitów.</li>
   </ul>
   <h3>Gdy pytasz o błędy i wyjątki</h3>
   <ul class="checks">
@@ -607,7 +612,8 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><b>Że sprzątanie odplącze kod.</b> To praca agenta w <code>/suwgate:garden</code>, nie obietnica strony: bierze najgorsze miejsca z <code>suwgate dashboard --json</code>, odplątuje je od najgorszego, każde w osobnym małym pull requeście bez zmiany zachowania, aż koszt sprzątania dorówna nadwyżce, która je wywołała, a skutek widać w trendzie pytania 6.<span class="note">Decyzja właściciela, 2026-12-16</span></li>
     <li><b>Sprzątanie wtedy, gdy nadwyżka kosztu dorówna kosztowi sprzątania.</b> To reguła „wypożyczyć albo kupić”: płacisz nadwyżkę przy każdym PR, dopóki suma nie zrówna się z ceną sprzątania. Żadna reguła bez znajomości przyszłości nie wypada lepiej niż dwa razy gorzej od najlepszej możliwej, a ta osiąga właśnie ten pułap. Próg wynika więc z Twoich danych, nie z liczby PR-ów ani punktów procentowych. Splot sprzątania nie woła: mówi, gdzie sprzątać, bo gorszy graf przy niezmienionym koszcie nic nie kosztuje.<span class="note">Karlin, Manasse, Rudolph, Sleator 1988, „Competitive snoopy caching” (Algorithmica)</span></li>
     <li><b>Czasu PR do scalenia i porównania „przed i po wersji suwgate” liczbami.</b> Czas do scalenia mieszał pracę agenta z czekaniem na Ciebie. Wersję suwgate pokazuje kreska na wykresie kosztu zmiany.</li>
-    <li><b>Dwie liczby zamiast dziesięciu.</b> Zasięg zmiany i splot opisują graf zależności jako całość; z badań nad architekturą oprogramowania wiadomo, że pliki splotu częściej mają błędy i wolniej się je zmienia.<span class="note">MacCormack, Rusnak, Baldwin 2006 (Management Science); Baldwin, MacCormack, Rusnak 2014 (Research Policy)</span></li>
+    <li><b>Ukryte sprzężenie i kolejność sprzątania z historii gita.</b> Pary zmieniane razem bez zależności przewidują błędy lepiej niż miary złożoności, a zły kod, który często się zmienia, ma ok. 15× więcej błędów i zadania trwają w nim o 124% dłużej; brzydki kod, którego nikt nie dotyka, nic nie kosztuje. Jeden wspólny commit to przypadek, dwa to już wzór.<span class="note">D'Ambros, Lanza, Robbes 2009; Wiese i in. 2015; Tornhill i Borg, „Code Red”, 2022; Twoja decyzja, 2026-12-17</span></li>
+    <li><b>Trzy liczby zamiast dziesięciu.</b> Zasięg zmiany, splot i ukryte sprzężenie opisują graf zależności jako całość; z badań nad architekturą oprogramowania wiadomo, że pliki splotu częściej mają błędy i wolniej się je zmienia.<span class="note">MacCormack, Rusnak, Baldwin 2006 (Management Science); Baldwin, MacCormack, Rusnak 2014 (Research Policy)</span></li>
     <li><b>Osobnych sekcji dla rzeczy o tej samej mierze.</b> Poprawki świeżego kodu to błąd, który przeszedł review, więc są wierszem sekcji „Błędy”. Obejścia, wyłączone strażniki, liczby bez uzasadnienia i obietnice bez strażnika to wyjątki od zasad, więc są grupami jednej sekcji.<span class="note">Twoja uwaga, 2026-12-17</span></li>
     <li><b>Wiersza „inne” w zbiorach, które mają resztę.</b> Rodzaj zmiany ma refaktor, a powód rundy „inną zmianę”, które biorą wszystko, do czego nie pasuje nic innego, a wygrywa pierwszy pasujący. Każdy PR i każda runda ma więc dokładnie jedno miejsce. Wiersz „inny” ma tylko rodzaj błędu, bo tam lista rośnie: z jego znalezisk garden proponuje nowy rodzaj.<span class="note">Twoja uwaga, 2026-12-17</span></li>
     <li><b>Liczby PR-ów przy wierszu.</b> Nie mówi, co zrobić, a za małą próbę pokazuje już linia przerywana z liczbą PR-ów zamiast kanału. Liczby są w <code>--json</code>.<span class="note">Twoja uwaga, 2026-12-17</span></li>
