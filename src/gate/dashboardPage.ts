@@ -447,7 +447,22 @@ function sourcesOf(data: DashboardData): string[] {
 }
 
 function item(one: AttentionItem): string {
-    return `<tr><td class="name"><span class="mark">${escapeHtml(one.kind)}</span>${escapeHtml(one.text)}<span class="note">${escapeHtml(one.fix)}</span></td></tr>`;
+    const mark = `<span class="mark">${escapeHtml(one.kind)}</span>`;
+    const note = `<span class="note">${escapeHtml(one.fix)}</span>`;
+    if (one.list === undefined) return `<tr><td class="name">${mark}${escapeHtml(one.text)}${note}</td></tr>`;
+    const id = `now-${one.kind}`;
+    const head = `<tr><td class="name"><input class="pickin" type="checkbox" id="${id}">${mark}<label class="open" for="${id}">${escapeHtml(one.text)}</label>${note}</td></tr>`;
+    const sub = subRows(one.list.map((entry) => `<tr><td class="name">${escapeHtml(entry)}</td></tr>`)).map((row) =>
+        row.replace('<tr class="sub', `<tr class="gq ${id} sub`),
+    );
+    return [head, ...sub].join("");
+}
+
+function itemCss(items: readonly AttentionItem[]): string {
+    return items
+        .filter((one) => one.list !== undefined)
+        .map((one) => `#attention:has(#now-${one.kind}:checked) tr.now-${one.kind}{display:table-row}`)
+        .join("");
 }
 
 function panel(data: DashboardData): string {
@@ -483,7 +498,7 @@ export function renderDashboard(data: DashboardData): string {
         section(data, "exceptions", (charts) => exceptionsBody(data, charts)),
         section(data, "garden", (charts) => gardenBody(data, charts, queueCss)),
     ];
-    const css = [...built.flatMap((one) => one.css), ...queueCss].join("");
+    const css = [...built.flatMap((one) => one.css), ...queueCss, itemCss([...data.now, ...data.later])].join("");
     const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(data.name)}</title><style>${STYLE}${css}</style>`;
     const header = `<header><h1>${escapeHtml(data.name)}${headerInfo(data, sourcesOf(data), stamp(data.generated))}</h1></header>`;
     return `<!DOCTYPE html><html lang="en"><head>${head}</head><body><main>${header}${panel(data)}${rail(data)}${built.map((one) => one.body).join("")}</main></body></html>`;

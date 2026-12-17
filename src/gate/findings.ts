@@ -4,6 +4,7 @@ import { firstLine, gh, replace, type Gh } from "./ciHistory.ts";
 import { isGardenBranch } from "./dashboardGarden.ts";
 import type { MergedPull } from "./dashboardSpeed.ts";
 import { inCommonDir } from "./history.ts";
+import { gateChangeReason, hasGateChanges } from "./mergedGateChanges.ts";
 import { kindOf } from "./reviewKinds.ts";
 
 const PULLS_FILE = "suwgate-merged-pulls.json";
@@ -30,6 +31,9 @@ export interface ReviewFinding {
 interface KeptPull extends MergedPull {
     reviewed: boolean;
     findings: ReviewFinding[];
+    files: string[];
+    gateSection: boolean;
+    gateReason: string | null;
 }
 
 export interface MergedView {
@@ -101,7 +105,8 @@ function readCache(root: string): Cache {
         const parsed = JSON.parse(readFileSync(file, "utf8")) as { syncedTo?: unknown; pulls?: unknown };
         const pulls = typeof parsed.pulls === "object" && parsed.pulls !== null ? (parsed.pulls as Cache["pulls"]) : {};
         const to = typeof parsed.syncedTo === "string" && !Number.isNaN(Date.parse(parsed.syncedTo)) ? parsed.syncedTo : null;
-        return { syncedTo: to, pulls };
+        const current = Object.values(pulls).every((pull) => Array.isArray(pull.files));
+        return current ? { syncedTo: to, pulls } : { syncedTo: null, pulls: {} };
     } catch {
         return { syncedTo: null, pulls: {} };
     }
@@ -121,16 +126,27 @@ function kept(cache: Cache): KeptPull[] {
     return Object.values(cache.pulls).sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
 }
 
-function listedPull(value: unknown): (MergedPull & { body: string }) | null {
-    const item = value as { number?: unknown; headRefName?: unknown; createdAt?: unknown; mergedAt?: unknown; body?: unknown };
+function listedPull(value: unknown): (MergedPull & { body: string; files: string[] }) | null {
+    const item = value as {
+        number?: unknown;
+        headRefName?: unknown;
+        createdAt?: unknown;
+        mergedAt?: unknown;
+        body?: unknown;
+        files?: unknown;
+    };
     if (typeof item.number !== "number" || typeof item.mergedAt !== "string" || Number.isNaN(Date.parse(item.mergedAt))) return null;
     if (typeof item.headRefName !== "string" || typeof item.createdAt !== "string") return null;
+    const files = (Array.isArray(item.files) ? (item.files as { path?: unknown }[]) : []).flatMap((file) =>
+        typeof file.path === "string" ? [file.path] : [],
+    );
     return {
         number: item.number,
         branch: item.headRefName,
         createdAt: item.createdAt,
         mergedAt: item.mergedAt,
         body: typeof item.body === "string" ? item.body : "",
+        files,
     };
 }
 
@@ -148,7 +164,7 @@ export async function readMergedPulls(root: string, run: Gh = gh): Promise<Merge
         "merged",
         ...(since.length === 0 ? [] : ["--search", ...since]),
         "--json",
-        "number,headRefName,createdAt,mergedAt,body",
+        "number,headRefName,createdAt,mergedAt,body,files",
         "--limit",
         PULL_LIMIT,
     ]);
@@ -163,7 +179,12 @@ export async function readMergedPulls(root: string, run: Gh = gh): Promise<Merge
         return { state: "unavailable", reason: "gh answered something that is not a list of pull requests", pulls: kept(cache) };
     }
     for (const { body, ...pull } of listed.flatMap((item) => listedPull(item) ?? [])) {
-        cache.pulls[String(pull.number)] ??= { ...pull, ...parseFindings(body, pull.number, pull.mergedAt) };
+        cache.pulls[String(pull.number)] ??= {
+            ...pull,
+            ...parseFindings(body, pull.number, pull.mergedAt),
+            gateSection: hasGateChanges(body),
+            gateReason: gateChangeReason(body),
+        };
         if (cache.syncedTo === null || Date.parse(pull.mergedAt) > Date.parse(cache.syncedTo)) cache.syncedTo = pull.mergedAt;
     }
     writeCache(root, cache);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DashboardInput } from "./dashboard.ts";
-import { collected, gardenPull, many, withPulls } from "./dashboardTesting.ts";
+import { collected, gardened, gardenPull, many, shipped, withPulls } from "./dashboardTesting.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 
 const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions", "garden"];
@@ -209,6 +209,19 @@ describe("the dashboard page", () => {
         expect(own).toContain("a test cannot wait for a morning 2 Nov ask you");
         expect(own).toContain("promises without a guard · 0");
         expect(own).not.toContain("b.test.ts");
+    });
+
+    it("AC-history-branch-5: shows the count of the unseen pull requests in the panel and their numbers only in a list opened by a click", () => {
+        const html = page(
+            gardened(withPulls([shipped(40, "feature/worked", 41, { workMinutes: 30 }), shipped(41, "feature/cloud", 43)]), 30),
+        );
+        const own = section(html, "attention");
+
+        expect(own).toMatch(
+            /<input class="pickin" type="checkbox" id="now-unseen"><span class="mark">unseen<\/span><label class="open" for="now-unseen">1 pull request merged [^<]+<\/label>/,
+        );
+        expect(own).toMatch(/<tr class="gq now-unseen sub last"><td class="name">#43<\/td><\/tr>/);
+        expect(html).toContain("#attention:has(#now-unseen:checked) tr.now-unseen{display:table-row}");
     });
 
     it("AC-dashboard-61: shows the sum of question 9 against its threshold, with a small line that opens the sum after each pull request with the threshold and a table", () => {

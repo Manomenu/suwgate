@@ -35,7 +35,7 @@ export interface DashboardRequest {
     ci: (root: string, now: Date) => Promise<CiView>;
     merged: (root: string) => Promise<MergedView>;
     exceptions: (root: string, lastGarden: string | null, now: Date) => RuleExceptions;
-    gateChanges: (root: string, config: Config, since: Date) => Promise<readonly GateChange[]>;
+    gateChanges: (merged: MergedView, config: Config, since: Date) => readonly GateChange[];
     fetchHistory: (root: string) => void;
 }
 
@@ -195,7 +195,7 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         past: pastStructure(root, mainRef(root), config, since, Math.min(now.getTime(), firstMeasured - DAY_MS)),
         commits: masterCommits(root, commitsFrom),
         exceptions: request.exceptions(root, lastGarden, now),
-        gateChanges: await request.gateChanges(root, config, new Date(lastGarden ?? since)),
+        gateChanges: request.gateChanges(merged, config, new Date(lastGarden ?? since)),
     });
 }
 
