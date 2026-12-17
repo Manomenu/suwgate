@@ -42,4 +42,5 @@ The CLI: every change of the package carries its new version and CHANGELOG entry
 
 A branch is merged into `master` and then deleted, locally, on the remote and with its worktree. `gh pr merge --delete-branch`
 fails when `master` is checked out in another worktree (it switches the current checkout to `master` first): merge without
-`--delete-branch`, then `git push origin --delete <branch>`, `git worktree remove <path>` and `git branch -d <branch>`.
+`--delete-branch`, then `git push origin --delete <branch>` and delete the worktree and the local branch as `AGENTS.shared.md`
+says, never moving the main checkout.
