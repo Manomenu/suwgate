@@ -36,7 +36,7 @@ h3{font-size:13px;margin:14px 0 2px;color:var(--muted);font-weight:600;text-tran
 table.rows{width:100%;border-collapse:collapse;margin-top:8px}
 table.rows td,table.rows th{padding:6px 0 6px 14px;border-bottom:1px solid var(--line);vertical-align:baseline;text-align:left;font-weight:400}
 table.rows tr:last-child td{border-bottom:0}
-table.rows .name{padding-left:0;width:100%;overflow-wrap:anywhere}
+table.rows .name{padding-left:0;width:100%;min-width:5em;overflow-wrap:anywhere}
 table.rows .num{text-align:right;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
 table.rows .d{text-align:left;padding-left:8px;white-space:nowrap;font-size:13px}
 table.rows .sp{vertical-align:middle;padding-left:8px}
