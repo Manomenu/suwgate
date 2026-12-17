@@ -51,7 +51,7 @@ function claudeFindings(text: string): Finding[] {
     if (unguarded.length > 0) {
         findings.push({
             target: CLAUDE_SETTINGS,
-            message: `no PreToolUse hook runs suwgate hook guard-edit for ${unguarded.join(", ")}, so an agent can edit the gate: add { "matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "<suwgate> hook guard-edit" }] } under hooks.PreToolUse`,
+            message: `no PreToolUse hook runs suwgate hook guard-edit for ${unguarded.join(", ")}, so an agent can edit a generated file or an existing migration, and is not told when it mixes the gate with product code: add { "matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [{ "type": "command", "command": "<suwgate> hook guard-edit" }] } under hooks.PreToolUse`,
         });
     }
     return findings;
@@ -66,10 +66,6 @@ export const hooks: Guard = {
         type: "object",
         additionalProperties: false,
         properties: {
-            protected: {
-                ...stringList,
-                description: "More files of this repository's gate an agent does not edit (globs, relative to the root).",
-            },
             generated: {
                 type: "array",
                 description: "Files a command generates, which nobody edits by hand: the glob and the command that regenerates them.",

@@ -25,7 +25,15 @@ import { formatStats, summarize } from "./gate/stats.ts";
 import { formatReviewKinds, REVIEW_KINDS } from "./gate/reviewKinds.ts";
 import { GARDEN_FILE, PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
-import { confirmReworded, guards, readGardenRegistry, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
+import {
+    confirmReworded,
+    editNotice,
+    guards,
+    readGardenRegistry,
+    SHARED_RULES,
+    writeSharedRules,
+    type GateLayout,
+} from "./guards/index.ts";
 import {
     clearReports,
     discoverApiIn,
@@ -61,9 +69,10 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            pass: the Stop hook does not count it. --only: that step alone. After --, arguments for the
                            step's tool: suwgate step e2e -- --headed -g notes (Playwright), suwgate step unit-tests --
                            -t "name" (Vitest), suwgate step dotnet-test -- --filter-method "*Notes*" (xUnit v3)
-  suwgate hook guard-edit  Claude Code PreToolUse hook: refuses an agent's edit of the gate and of generated files
-                           (ALLOW_GATE_EDIT=1 lifts the gate part for one session); only files of its own project
-                           (CLAUDE_PROJECT_DIR, else the git checkout it runs in), with the lists of its profiles
+  suwgate hook guard-edit  Claude Code PreToolUse hook: refuses an agent's edit of generated files and of an existing
+                           migration, and tells it when an edit mixes the gate with product code on one branch; only
+                           files of its own project (CLAUDE_PROJECT_DIR, else the git checkout it runs in), with the
+                           lists of its profiles
   suwgate hook guard-pr    Claude Code PreToolUse hook for Bash: refuses gh pr create and the commands of
                            settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
                            only in a repository with suwgate.yml
@@ -125,9 +134,12 @@ const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTe
 
 function editHookProject(root: string): EditHookProject {
     const loaded = loadConfig(root, catalog);
-    if (!("config" in loaded)) return { root, profiles: PROFILES, settings: {} };
-    const settings = loaded.config.settings["hooks"] as EditHookSettings | undefined;
-    return { root, profiles: loaded.config.profiles, settings: settings ?? {} };
+    if (!("config" in loaded)) return { root, profiles: PROFILES, settings: {}, notice: () => null };
+    const { config } = loaded;
+    const settings = config.settings["hooks"] as EditHookSettings | undefined;
+    const gate = config.settings["gate-changes"] as { files?: string[] } | undefined;
+    const layout: GateLayout = { profiles: config.profiles, directories: config.directories, files: gate?.files ?? [] };
+    return { root, profiles: config.profiles, settings: settings ?? {}, notice: (relative) => editNotice(root, layout, relative) };
 }
 
 function formatFolders(root: string): string[] {
@@ -457,9 +469,12 @@ async function main(argv: readonly string[]): Promise<number> {
         const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
         const verdict =
             hook === "guard-edit"
-                ? guardEdit(readInput(), editHookProject(root), process.env["ALLOW_GATE_EDIT"] === "1")
+                ? guardEdit(readInput(), editHookProject(root))
                 : await stop(readInput(), root, () => runCheck(root, true, false, { source: "stop" }));
         if (verdict.message !== "") console.error(verdict.message);
+        if ("context" in verdict && verdict.context !== undefined) {
+            console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: verdict.context } }));
+        }
         return verdict.exitCode;
     }
     console.error(USAGE);

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { isProductCode, type CodeLayout } from "./changeKind.ts";
+import { isProductCode, type CodeLayout } from "./contract.ts";
 import { inCommonDir } from "./history.ts";
 import { git } from "./repository.ts";
 import { partGraphs, structureOf, type Graph, type MeasuredProfile } from "./structure.ts";

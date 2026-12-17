@@ -1,8 +1,7 @@
-import { isProductCode } from "./changeKind.ts";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Profile } from "./contract.ts";
+import { isProductCode, type Profile } from "./contract.ts";
 
 const MEASURED = ["web", "library", "dotnet"] as const;
 export type MeasuredProfile = (typeof MEASURED)[number];

@@ -217,15 +217,15 @@ describe("the suwgate plugin", () => {
         ]);
         expect([bashEntry?.matcher, bashEntry?.hooks[0]?.args.slice(1)]).toEqual(["Bash", ["hook", "guard-pr"]]);
         expect([stopHook?.args.slice(1), stopHook?.timeout, stopHook?.async]).toEqual([["hook", "stop"], 600, undefined]);
-        const edit = { tool_name: "Edit", tool_input: { file_path: path.join(ROOT, "suwgate.yml") }, cwd: path.dirname(ROOT) };
+        const edit = { tool_name: "Edit", tool_input: { file_path: path.join(ROOT, "pnpm-lock.yaml") }, cwd: path.dirname(ROOT) };
         const above = launch(editEntry?.hooks[0] ?? { command: "", args: [] }, edit, path.dirname(ROOT));
         expect(above.status).toBe(2);
-        expect(above.stderr).toContain("suwgate.yml is part of the gate");
+        expect(above.stderr).toContain("pnpm-lock.yaml is a generated lockfile");
         const wired = launch(editEntry?.hooks[0] ?? { command: "", args: [] }, edit, ROOT);
         expect([wired.status, wired.stderr]).toEqual([0, ""]);
         const outside = launch(
             editEntry?.hooks[0] ?? { command: "", args: [] },
-            { tool_input: { file_path: path.join(tmpdir(), "suwgate.yml") }, cwd: ROOT },
+            { tool_input: { file_path: path.join(tmpdir(), "pnpm-lock.yaml") }, cwd: ROOT },
             tmpdir(),
         );
         expect([outside.status, outside.stderr]).toEqual([0, ""]);

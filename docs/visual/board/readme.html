@@ -402,7 +402,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
     <div class="after"><h4><span class="tag ok">With suwgate</span></h4><ul>
       <li>one package; the repository keeps <code>suwgate.yml</code> and its own code</li>
       <li>the Stop hook runs the quick gate after a turn that left uncommitted changes; red blocks the end of the turn</li>
-      <li>guard-edit refuses an agent's edit of the gate and of generated files</li>
+      <li>guard-edit refuses an agent's edit of generated files, and a branch that changes the gate with product code is refused</li>
       <li>every exception is in <code>suwgate.yml</code>, with a reason; a stale one fails</li>
       <li>0 tests run fails, and every .NET guard must leave evidence it ran</li>
       <li>a tree stamp skips a tree that already passed</li>
@@ -415,7 +415,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
   <h2>How a change goes through it</h2>
   <div class="group">💻 On your machine</div>
   <div class="flow">
-    <div class="alt"><span class="tag note">agent edits</span><h4>guard-edit</h4><p class="when">before every edit</p><ul><li>gate files refused</li><li>lockfiles, API types, migrations refused</li></ul></div>
+    <div class="alt"><span class="tag note">agent edits</span><h4>guard-edit</h4><p class="when">before every edit</p><ul><li>lockfiles, API types, migrations refused</li><li>gate mixed with product code flagged</li></ul></div>
     <div><span class="tag accent">turn ends</span><h4>stop</h4><p class="when">quick gate, ≤ 20 s</p><ul><li>guards + changed files</li><li>skipped when nothing changed</li></ul></div>
     <div><span class="tag accent">git commit</span><h4>pre-commit</h4><p class="when">gitleaks, quick gate</p><ul><li>staged secrets refused</li></ul></div>
     <div class="alt"><span class="tag note">"done"</span><h4>suwgate check</h4><p class="when">the full gate</p><ul><li>every step, in parallel</li><li>browser tests included</li></ul></div>
@@ -476,7 +476,7 @@ pre.out { font: 12px/1.5 var(--mono); background: var(--code-bg); border: 1px so
 <section id="agents">
   <h2>For agents</h2>
   <div class="cards" style="--cols:3">
-    <div><span class="ico">🛑</span><h4><code>hook guard-edit</code></h4><p class="when">Claude Code PreToolUse</p><p>refuses an edit of the gate (suwgate.yml, hooks, workflows, lint and type configs) and of generated files</p><div class="foot"><span class="tag warn">ALLOW_GATE_EDIT=1 lifts the gate part</span></div></div>
+    <div><span class="ico">🛑</span><h4><code>hook guard-edit</code></h4><p class="when">Claude Code PreToolUse</p><p>refuses an edit of generated files and says when an edit mixes the gate with product code</p><div class="foot"><span class="tag warn">a gate change is a pull request of its own</span></div></div>
     <div><span class="ico">🔁</span><h4><code>hook stop</code></h4><p class="when">Claude Code Stop</p><p>runs the quick gate after a turn that left uncommitted changes, unless they already passed it</p><div class="foot"><span class="tag ok">red: the agent keeps working</span></div></div>
     <div><span class="ico">🔐</span><h4><code>hook pre-commit</code></h4><p class="when">git</p><p>gitleaks on the staged changes, then the quick gate</p><div class="foot"><span class="tag accent">.githooks/pre-commit</span></div></div>
   </div>

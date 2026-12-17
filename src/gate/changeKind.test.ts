@@ -5,7 +5,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { changeOf, criteriaOf, isProductCode, type CodeLayout } from "./changeKind.ts";
+import { changeOf, criteriaOf } from "./changeKind.ts";
+import { isProductCode, type CodeLayout } from "./contract.ts";
 import { run } from "./dashboardTesting.ts";
 
 const folders: string[] = [];

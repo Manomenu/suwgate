@@ -385,6 +385,7 @@ source. Every guard of this table is listed, with its set:
 | `agents-shared`                      | core  | `AGENTS.shared.md` is the copy this suwgate ships, and `AGENTS.md` tells every agent to read it first (below)                                     |
 | `agents-file`                        | core  | `AGENTS.md` stays short, draws no directory tree and does not shout; `CLAUDE.md` only points to it                                                |
 | `hooks`                              | core  | the Claude Code hooks and the git hook are wired (below)                                                                                          |
+| `gate-changes`                       | core  | a branch that changes the gate changes no product code, so a gate change is a pull request of its own with its reason (below)                     |
 | `required-files`                     | core  | the files each profile needs are there (below)                                                                                                    |
 | `config-contents`                    | core  | the config files say what the gate relies on (below)                                                                                              |
 | `docs-paths`                         | core  | every file and folder the Markdown docs name, in backticks or as a link, exists                                                                   |
@@ -504,13 +505,13 @@ exec node_modules/.bin/suwgate hook pre-push
 
 - `hook stop` runs the quick gate after an agent's turn that left uncommitted changes, unless they are the files it last passed on. Red, it hands the agent the
   end of the report, and the agent keeps working.
-- `hook guard-edit` refuses an agent's edit of the gate (`suwgate.yml`, the criteria file, the hooks, the workflows,
-  `.editorconfig`, and the lint, type and build configs of the repository's profiles) until the owner starts a session with
-  `ALLOW_GATE_EDIT=1`. It always refuses generated files (lockfiles, the API contract and types) with the command that
-  regenerates them and an existing migration script, and refuses a recorded characterization test that git tracks. It guards only
+- `hook guard-edit` refuses an agent's edit of generated files (lockfiles, the API contract and types) with the command that
+  regenerates them, of an existing migration script and of a recorded characterization test that git tracks. It lets the agent
+  edit the gate, and tells it, without refusing the edit, when the edit puts the gate and product code on one branch: the files of
+  the `gate-changes` guard below. It guards only
   files of its own project (`CLAUDE_PROJECT_DIR`, else the checkout it runs in), so a session never blocks another repository. The suwgate
   plugin runs `stop`, `guard-edit` and `guard-pr` as well, for the repository of the edited file or of the call's folder, where the session did not start in that repository.
-  `settings.hooks` adds the repository's own: `protected` (globs), `generated` (`path` and `command`), `recordings`, `migrations`.
+  `settings.hooks` adds the repository's own: `generated` (`path` and `command`), `recordings`, `migrations`.
 - `hook pre-commit` runs gitleaks on the staged changes, formats the fully staged files with Prettier (in the folder of the
   `format` step, when the repository has one) and stages the result, then runs the quick gate, and refuses the commit if gitleaks
   or the gate fails. A partly staged file is not formatted, so a commit never takes a change that was not staged; nobody formats by hand
@@ -526,6 +527,19 @@ exec node_modules/.bin/suwgate hook pre-push
 - `hook guard-pr` and `hook guard-edit` judge one tool call each, so they run even where the repository's own suwgate is not
   installed yet (a new worktree), with the version on hand; otherwise `pnpm install` itself would be refused.
 - The `hooks` guard checks that the lines it knows are there.
+
+## Gate changes
+
+The gate's files are `suwgate.yml`, `criteria.json`, `.claude/settings.json`, the CI workflows, `.githooks/`, every
+`.editorconfig`, and the lint, type, test and build configs of the repository's profiles (`eslint.config.*`, `tsconfig*.json`,
+`vitest.config.ts`, `playwright.config.ts`, knip and Prettier configs; `.changeset/config.json` and `.storybook/` for `library`;
+`Directory.Build.props`, `Directory.Build.targets`, `BannedSymbols.txt` and `layers.json` for `dotnet`), plus the globs of
+`settings.gate-changes.files`. An agent changes them like any file, but on a branch of its own: the `gate-changes` guard, in the
+quick gate and in ship, refuses a branch whose diff against its merge base with `master` (committed or not, the newer of `master`
+and `origin/master`) changes a gate file and product code (code of the profiles outside tests, as ship counts it), and its message
+says to move the gate change into a pull request of its own. That pull request gives the reason of each change under
+`## Gate changes` in its description, has no PR proof and merges on a green CI; garden reviews every gate change merged since
+the last cleaning.
 
 ## The shared rules for agents
 

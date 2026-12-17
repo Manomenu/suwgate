@@ -82,11 +82,18 @@ needs neither goes through without suwagent.
 
     | The diff                                                         | Kind                                           | PR proof                                                |
     | :--------------------------------------------------------------- | :--------------------------------------------- | :------------------------------------------------------ |
+    | only gate files changed (the list of the `gate-changes` guard)   | gate change                                    | none: the reasons under `## Gate changes`               |
     | a spec in `docs/visual/spec/` added                              | new feature                                    | after only                                              |
     | a spec edited                                                    | behaviour                                      | one scenario, before and after                          |
     | snapshots of the `visual` step changed, specs not                | UI                                             | screenshots and video, before/after                     |
     | a test added or changed that is red on the merge-base, specs not | bug fix                                        | one scenario, before and after, where before is the bug |
     | none of these                                                    | refactor, optimisation, performance, stability | none: "behaviour unchanged"                             |
+
+    A gate change is a branch that changes the gate's files (`suwgate.yml`, the CI workflows, the hooks, the lint, type and
+    build configs, and the `files` of `settings.gate-changes`) and no product code; `suwgate ship` refuses a branch with both,
+    so move the gate change to a branch of its own instead. Its pull request description has the section `## Gate changes`
+    with one line per changed gate file, `- <file>: <the reason of the change>`; garden and the dashboard read it with `gh`. It
+    gets no PR proof and merges on a green CI, like a refactor.
 
     Red on the merge-base is proven by running only that test against the code before the change, never the
     full gate. The order of the commits proves nothing: the pre-commit hook refuses a red quick gate, so a failing
@@ -137,7 +144,7 @@ needs neither goes through without suwagent.
 8. **PR proof.** Run `/suwagent:pr-proof` with the pull request number and the kind from step 2. It records
    with the project's own recorder (the one its `AGENTS.md` names), never with CI's test recordings. For a bug fix,
    put the failing lines step 2 kept in the request as the "before". Name the review findings left unfixed (step 4)
-   in the request too, as what remains. A refactor gets no page: add "Behaviour unchanged: <kind>, CI green" and the
+   in the request too, as what remains. A refactor and a gate change get no page: add "Behaviour unchanged: <kind>, CI green" and the
    findings left unfixed to the pull request description instead.
 9. **Hand back** in at most 7 lines: the size line (see above), the pull request link, the PR proof link, the kind of
    change, what simplify removed (when it ran), the review findings left unfixed (finding · guard, or "none"), and anything that

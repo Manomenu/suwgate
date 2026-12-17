@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-import { isProductCode, type CodeLayout } from "./changeKind.ts";
+import { isProductCode, type CodeLayout } from "./contract.ts";
 import { allRuns, type CiView } from "./ciHistory.ts";
 import { loadConfig, type Catalog, type Config } from "./config.ts";
 import type { Commit } from "./coupling.ts";

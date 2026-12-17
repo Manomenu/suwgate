@@ -98,8 +98,8 @@ The gate job checks the scenarios out with `actions/checkout` (`persist-credenti
 `$RUNNER_TEMP/suwgate-holdout`, outside the workspace, then exports `SUWGATE_HOLDOUT` for the gate. The move exists because
 `actions/checkout` refuses a `path` that is not under the workspace; the scenarios are gone from the workspace before any guard looks
 at it. A call without `holdout-repository` leaves `SUWGATE_HOLDOUT` unset, and the `holdout` step is SKIP, which fails in CI. The
-inputs are ignored with `consumer`. Keep the token out of the product repository's reach: the agent never edits workflows, and only
-the gate job sees the secret.
+inputs are ignored with `consumer`. Keep the token out of the product repository's reach: a change of a workflow is a pull request of its own, with its reason,
+which garden reviews, and only the gate job sees the secret.
 
 ## Full history for the gate
 
