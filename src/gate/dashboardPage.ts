@@ -215,9 +215,12 @@ function workPart(data: DashboardData): string {
 
 const REASON_LABEL: Record<Rounds["reasons"][number]["reason"], string> = {
     first: "first round of the branch",
-    review: "after the review",
     main: "after merging the main branch",
+    ship: "after a red ship",
+    review: "after the review",
+    proof: "after your look at the PR proof",
     ci: "after a red CI",
+    flaky: "after a red CI that passed on rerun",
     change: "another change",
     "not recorded": "reason not recorded",
 };

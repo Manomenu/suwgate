@@ -13,11 +13,11 @@ import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
 import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
-import { branchOf, inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipReason } from "./gate/history.ts";
+import { branchOf, inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipFacts } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson, GARDEN_FILE, mergedPulls } from "./gate/dashboardFile.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
-import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
+import { readTiming, recordTiming, TIMING_FILE } from "./gate/timing.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
@@ -34,10 +34,11 @@ import { quickGreen } from "./session/quickGreen.ts";
 import { prePush } from "./session/prePush.ts";
 import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
-import { parseShipReason, shipReason } from "./gate/shipReason.ts";
+import { changeOf } from "./gate/changeKind.ts";
+import { shipReason } from "./gate/shipReason.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -64,8 +65,9 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
                            not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
-                           push of it through); the run records why this round runs (first, main, ci or change, worked out
-                           from the branch); --reason review says it follows the fixes of a review
+                           push of it through); the run records why this round runs (first, main, ship, review, proof, ci,
+                           flaky or change) and the kind of the change with its lines of product code, both worked out from the
+                           branch
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
@@ -257,7 +259,6 @@ async function main(argv: readonly string[]): Promise<number> {
             serve: { type: "boolean" },
             open: { type: "boolean" },
             port: { type: "string" },
-            reason: { type: "string" },
         },
     });
     const [command, hook, ...rest] = positionals;
@@ -273,7 +274,7 @@ async function main(argv: readonly string[]): Promise<number> {
         cwd: string,
         quick: boolean,
         verbose: boolean,
-        label: { mode?: RunMode; source?: RunSource; reason?: ShipReason; without?: readonly string[] } = {},
+        label: { mode?: RunMode; source?: RunSource; ship?: ShipFacts; without?: readonly string[] } = {},
     ) => check({ cwd, quick, verbose, env: process.env, catalog, ...label });
     if (command === "doctor" && hook === undefined) {
         const verdict = await runDoctor(repositoryRoot(process.cwd()) ?? process.cwd());
@@ -394,15 +395,13 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "ship" && hook === undefined) {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
-        const asked = parseShipReason(values.reason);
-        if (typeof asked === "object") {
-            console.error(asked.problem);
-            return 2;
-        }
-        const reason = shipReason(root, asked, allRuns(root));
+        const runs = allRuns(root);
+        const loaded = loadConfig(root, catalog);
+        const change = "config" in loaded ? changeOf(root, loaded.config, runs) : null;
+        const facts = { reason: shipReason(root, runs, readTiming(inCommonDir(root, TIMING_FILE))), ...change };
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
-            gate: () => runCheck(root, false, false, { mode: "ship", reason, without: LEFT_TO_CI }),
+            gate: () => runCheck(root, false, false, { mode: "ship", ship: facts, without: LEFT_TO_CI }),
             e2e: (files) =>
                 step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, recordedAs: "ship", env: process.env, catalog }),
         });
