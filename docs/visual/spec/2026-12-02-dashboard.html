@@ -446,7 +446,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
 <section data-role="goal">
   <h2>Cel i stałe</h2>
   <p><b>Cel:</b> właściciel wie, który krok procesu ship skrócić albo naprawić i jak, a każda wskazówka ma oparcie w danych. Przykład z suwstocks: e2e trwa 48 s, gdy biegnie samo, i 119 s przy 4 przebiegach naraz, więc wiadomo, że ograniczyć trzeba równoległość, a nie same testy.</p>
-  <p><b>Cel, część druga:</b> właściciel widzi, czy kod się plącze i gdzie, bez czytania kodu, a sprzątanie odplątuje najgorsze miejsca. Przykład z suwstocks (szacunek, 2026-12-16): w części .NET 46 z 220 plików ontologii tworzy jeden splot, a zmiana jednego pliku sięga średnio 25% kodu tej części; w serwerze to 4% i splotu nie ma.</p>
+  <p><b>Cel, część druga:</b> właściciel widzi, czy kod się plącze i gdzie, bez czytania kodu, a sprzątanie odplątuje najgorsze miejsca. Przykład z suwstocks (pomiar, 2026-12-17): w części .NET (545 plików) zmiana jednego pliku sięga średnio 3,9% kodu tej części, a największy splot ma 5 plików wartości obserwacji w ontologii; w części web (95 plików) to 6,6% i splotu nie ma.</p>
   <p><b>Cel, część trzecia:</b> patrząc na jedno pytanie, właściciel widzi, czy od ostatniego sprzątania coś zmieniło się na tyle, że trzeba zareagować, np. puścić garden, i nie musi niczego doliczać. Przykład: w wierszu „after merging the main branch” stoi „1.5 +0.4” na czerwono.</p>
   <ul class="leads">
     <li><b>Żadnej zmyślonej odpowiedzi.</b> Gdy brakuje danych, pytanie mówi „brak danych” i wyjaśnia, co je zapisuje. Liczba z próbki mniejszej niż 5 nie jest pokazywana.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
