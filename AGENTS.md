@@ -36,7 +36,7 @@ contract with every repository that installs them. `AGENTS.shared.md` here is th
 
 ## Review
 
-A person also reads the diff when the change touches the always-careful list: the release workflow and publishing, the schema of
+The always-careful list here: the release workflow and publishing, the schema of
 `suwgate.yml`, the contract of a guard or a step (`src/gate/contract.ts`, `dotnet/Suwgate.Architecture/Verification/`), a guard id,
 and `AGENTS.shared.md`.
 

@@ -6,6 +6,18 @@
 
 - 97d8d52: `suwgate ship` first fetches `master` from `origin` and refuses a branch that does not hold it, before any step and without a ship record, because CI tests the pull request merged with that `master`: merge it into the branch (a plain merge, never a rebase) and run ship again. When the fetch fails (no network, no remote) or the clone is shallow, ship goes on and says in one line that it did not check.
 
+## 0.36.3
+
+### Patch Changes
+
+- Nobody reads the diff: a change on the always-careful list is a pull request of its own and merges like any other.
+
+## 0.36.2
+
+### Patch Changes
+
+- A bug fix that restores what a spec already says gets no PR proof and merges on a green CI, like a refactor; a fix of what no spec says yet edits the spec and ships as a behaviour change. The shared rules and the ship skill say so.
+
 ## 0.36.1
 
 ### Patch Changes
