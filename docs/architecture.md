@@ -70,7 +70,7 @@ ten worst files: the tangle's, then those with the most dependencies, each with 
 into `master`, the timing file and `suwgate doctor`'s checks, and writes one read-only HTML page: `src/gate/dashboard.ts` collects every
 answer from injected inputs, `src/gate/dashboardPage.ts` renders it with the line charts of `src/gate/dashboardChart.ts` (pure, no script,
 no resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes
-from the hooks' side (the checks of `suwgate doctor`, the cleaning trace of `suwgate garden-ran` in `src/session/gardenRecord.ts`) arrives
+from the hooks' side (the checks of `suwgate doctor`) arrives
 as plain data that `src/cli.ts` hands over. It never runs the gate and never records a run. A run records its commit, whether the tree was
 clean and the version of suwgate; a ship run also the reason of its round, which `src/gate/shipReason.ts` works out from git, the
 history and the timing file, and the kind of the change with its lines of product code, which `src/gate/changeKind.ts` reads from the

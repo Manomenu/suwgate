@@ -1,18 +1,42 @@
-import type { Pull } from "./dashboardSpeed.ts";
+import type { MergedPull, Pull } from "./dashboardSpeed.ts";
 import { SMALLEST_SAMPLE } from "./trend.ts";
 
 const GARDEN_BRANCH = "chore/garden-";
+const GARDEN_DAY = /^chore\/garden-(\d{4}-\d{2}-\d{2})/;
 const NO_GARDEN_COST = 1;
+
+export interface GardenView {
+    from: string;
+    at: string;
+    pulls: number[];
+}
 
 export interface GardenSum {
     excessPulls: number;
     costPulls: number;
+    calledByPulls: number | null;
     countedPulls: number[];
     gardenPulls: number[];
 }
 
-const isGarden = (pull: Pull): boolean => pull.branch.startsWith(GARDEN_BRANCH);
+export const isGardenBranch = (branch: string): boolean => branch.startsWith(GARDEN_BRANCH);
+const isGarden = (pull: Pull): boolean => isGardenBranch(pull.branch);
 const mean = (pulls: readonly Pull[]): number => pulls.reduce((sum, pull) => sum + (pull.workMs ?? 0), 0) / pulls.length;
+
+export function gardensOf(merged: readonly MergedPull[]): GardenView[] {
+    const runs = new Map<string, MergedPull[]>();
+    for (const pull of merged.filter((one) => isGardenBranch(one.branch))) {
+        const key = GARDEN_DAY.exec(pull.branch)?.[1] ?? pull.branch;
+        runs.set(key, [...(runs.get(key) ?? []), pull]);
+    }
+    return [...runs.values()]
+        .map((pulls) => ({
+            from: pulls.map((pull) => pull.mergedAt).reduce((a, b) => (a < b ? a : b)),
+            at: pulls.map((pull) => pull.mergedAt).reduce((a, b) => (a > b ? a : b)),
+            pulls: pulls.map((pull) => pull.number).sort((a, b) => a - b),
+        }))
+        .sort((a, b) => a.at.localeCompare(b.at));
+}
 
 function usual(candidates: readonly (readonly Pull[])[]): number | null {
     const found = candidates.find((pulls) => pulls.length >= SMALLEST_SAMPLE) ?? candidates.findLast((pulls) => pulls.length > 0);
@@ -28,28 +52,42 @@ function reference(pull: Pull, before: readonly Pull[], after: readonly Pull[], 
     return usual([before.filter(same), before.filter(kind), before]);
 }
 
-export function gardenSum(pulls: readonly Pull[], garden: string | null, previous: string | null): GardenSum {
-    const measured = pulls.filter((pull) => pull.workMs !== null && pull.kind !== null);
-    const work = measured.filter((pull) => !isGarden(pull));
+function excessSince(work: readonly Pull[], garden: string | null): { excess: number; counted: number[] } {
     const before = garden === null ? [] : work.filter((pull) => pull.mergedAt < garden);
     const after = garden === null ? work : work.filter((pull) => pull.mergedAt >= garden);
     const counted = after.flatMap((pull) => {
         const usualWork = reference(pull, before, after, garden);
         return usualWork === null || usualWork === 0 ? [] : [{ number: pull.number, ratio: (pull.workMs ?? 0) / usualWork - 1 }];
     });
-    const gardenPulls = garden === null ? [] : measured.filter((pull) => isGarden(pull) && (previous === null || pull.mergedAt > previous));
+    return { excess: counted.reduce((sum, one) => sum + one.ratio, 0), counted: counted.map((one) => one.number) };
+}
+
+export function gardenSum(pulls: readonly Pull[], gardens: readonly GardenView[]): GardenSum {
+    const measured = pulls.filter((pull) => pull.workMs !== null && pull.kind !== null);
+    const work = measured.filter((pull) => !isGarden(pull));
+    const last = gardens.at(-1) ?? null;
+    const now = excessSince(work, last?.at ?? null);
+    if (last === null) {
+        return { excessPulls: now.excess, costPulls: NO_GARDEN_COST, calledByPulls: null, countedPulls: now.counted, gardenPulls: [] };
+    }
+    const own = measured.filter((pull) => isGarden(pull) && last.pulls.includes(pull.number));
+    const before = work.filter((pull) => pull.mergedAt < last.at);
     const refactor = usual([
         before.filter((pull) => pull.kind === "refactor" && pull.size === "medium"),
         before.filter((pull) => pull.kind === "refactor"),
         before,
     ]);
     return {
-        excessPulls: counted.reduce((sum, one) => sum + one.ratio, 0),
+        excessPulls: now.excess,
         costPulls:
-            garden === null || refactor === null || refactor === 0 || gardenPulls.length === 0
+            refactor === null || refactor === 0 || own.length === 0
                 ? NO_GARDEN_COST
-                : gardenPulls.reduce((sum, pull) => sum + (pull.workMs ?? 0) / refactor, 0),
-        countedPulls: counted.map((one) => one.number),
-        gardenPulls: gardenPulls.map((pull) => pull.number),
+                : own.reduce((sum, pull) => sum + (pull.workMs ?? 0) / refactor, 0),
+        calledByPulls: excessSince(
+            work.filter((pull) => pull.mergedAt < last.from),
+            gardens.at(-2)?.at ?? null,
+        ).excess,
+        countedPulls: now.counted,
+        gardenPulls: own.map((pull) => pull.number),
     };
 }

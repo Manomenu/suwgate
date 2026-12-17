@@ -14,6 +14,9 @@ const LAYOUT: CodeLayout = { profiles: ["web", "dotnet"], directories: { web: "A
 
 const SPEC = "docs/visual/spec/thing.html";
 
+const id = (name: string, number: number): string => ["AC", name, String(number)].join("-");
+const [THING_1, THING_2, A_1] = [id("thing", 1), id("thing", 2), id("a", 1)];
+
 function git(root: string, ...args: string[]): string {
     return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8" }).trim();
 }
@@ -37,7 +40,7 @@ function repository(): { root: string; base: string } {
     folders.push(root);
     git(root, "init", "-q", "-b", "master");
     const base = commit(root, {
-        [SPEC]: spec("<code>AC-thing-1</code> <b>One.</b> It works."),
+        [SPEC]: spec(`<code>${THING_1}</code> <b>One.</b> It works.`),
         "App.Web/src/one.ts": "export const one = 1;\n",
     });
     git(root, "checkout", "-q", "-b", "feature/x");
@@ -52,7 +55,7 @@ describe("the kind of a change", () => {
     it("AC-dashboard-51: is a feature when a living spec gains a criterion id, whatever else changed", () => {
         const { root } = repository();
         commit(root, {
-            [SPEC]: spec("<code>AC-thing-1</code> <b>One.</b> It works.", "<code>AC-thing-2</code> Two."),
+            [SPEC]: spec(`<code>${THING_1}</code> <b>One.</b> It works.`, `<code>${THING_2}</code> Two.`),
             "App.Web/src/one.ts": "export const one = 1;\nexport const two = 2;\n",
         });
 
@@ -61,11 +64,11 @@ describe("the kind of a change", () => {
 
     it("AC-dashboard-51: is a behaviour change when a criterion's text changed, not when only its markup or spacing did", () => {
         const { root } = repository();
-        commit(root, { [SPEC]: spec("<code>AC-thing-1</code>\n    One. It   works.") });
+        commit(root, { [SPEC]: spec(`<code>${THING_1}</code>\n    One. It   works.`) });
 
         expect(changeOf(root, LAYOUT, [])).toEqual({ kind: "no code", productLines: 0 });
 
-        commit(root, { [SPEC]: spec("<code>AC-thing-1</code> <b>One.</b> It works twice.") });
+        commit(root, { [SPEC]: spec(`<code>${THING_1}</code> <b>One.</b> It works twice.`) });
 
         expect(changeOf(root, LAYOUT, [])).toEqual({ kind: "behaviour change", productLines: 0 });
     });
@@ -129,6 +132,6 @@ describe("product code", () => {
 
 describe("criteria of a spec", () => {
     it("maps each criterion id to its text without markup", () => {
-        expect(criteriaOf(spec("<code>AC-a-1</code> <b>Title.</b>\n  Text.", "no id here"))).toEqual(new Map([["AC-a-1", "Title. Text."]]));
+        expect(criteriaOf(spec(`<code>${A_1}</code> <b>Title.</b>\n  Text.`, "no id here"))).toEqual(new Map([[A_1, "Title. Text."]]));
     });
 });

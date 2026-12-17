@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { hookRows, type GardenView, type MergedPull } from "./dashboard.ts";
-import { collected, history, many, run, shipped, START, withPulls } from "./dashboardTesting.ts";
+import { hookRows, type MergedPull } from "./dashboard.ts";
+import { collected, gardened, history, many, run, shipped, START, withPulls } from "./dashboardTesting.ts";
 import type { ReviewFinding } from "./findings.ts";
 import type { RunRecord } from "./history.ts";
 
 const DAY = 24 * 3_600_000;
 const day = (offset: number): string => new Date(START + offset * DAY).toISOString();
-const garden = (offset: number, branch = "garden/1"): GardenView => ({ at: day(offset), branch, found: {} });
 
 describe("the panel", () => {
     it("AC-dashboard-12: has nothing now and nothing to keep in mind when nothing needs the owner", () => {
@@ -88,6 +87,39 @@ describe("the panel", () => {
         ).toEqual([]);
     });
 
+    it("AC-dashboard-59: raises one item for the flaky tests that failed in the same CI runs, as one shared cause, and lists their runs in the data", () => {
+        const ci = (id: string, failed: string[]) =>
+            run({
+                at: "2026-12-01T10:00:00.000Z",
+                mode: "full",
+                ci: true,
+                commit: id,
+                run: id,
+                verdict: "red",
+                steps: [{ id: "e2e", verdict: "fail", seconds: 9, failed, passedOnRerun: failed }],
+            });
+        const runs = [
+            ci("r1", ["opens the list", "saves a note"]),
+            ci("r2", ["opens the list", "saves a note"]),
+            ci("r3", ["reads a date"]),
+        ];
+
+        const data = collected({ runs });
+
+        expect(data.now.map((item) => [item.kind, item.text])).toEqual([
+            [
+                "flaky",
+                "2 tests of e2e failed together in the same 2 CI runs: one shared cause (the stack, the network or an external service)",
+            ],
+            ["flaky", "1 test of e2e passed on a second try on the same commit"],
+        ]);
+        expect(data.flaky.map((test) => [test.test, test.runs])).toEqual([
+            ["opens the list", ["r1", "r2"]],
+            ["saves a note", ["r1", "r2"]],
+            ["reads a date", ["r3"]],
+        ]);
+    });
+
     it("AC-dashboard-44: raises one item for the tests that passed when CI reran them and one for the tests that depend on the machine, with the names in the data", () => {
         const ci = (commit: string, step: RunRecord["steps"][number]) =>
             run({ at: "2026-12-01T10:00:00.000Z", mode: "full", ci: true, commit, verdict: "red", steps: [step] });
@@ -130,11 +162,11 @@ describe("the panel", () => {
     it("AC-dashboard-9: says it is time for garden once the PRs since the last garden, each against the first five of its kind and size after it, cost as much more as the garden's own PRs cost", () => {
         const before = many(10, 0, { kind: "feature", lines: 50, workMinutes: 20 });
         const cleaning = [16, 17].map((offset) =>
-            shipped(offset, `chore/garden-${offset}`, offset, { kind: "refactor", lines: 50, workMinutes: 20 }),
+            shipped(offset, `chore/garden-2026-09-26-${offset}`, offset, { kind: "refactor", lines: 50, workMinutes: 20 }),
         );
         const usual = many(5, 20, { kind: "feature", lines: 50, workMinutes: 20 });
         const dear = (count: number) => many(count, 30, { kind: "feature", lines: 50, workMinutes: 40 });
-        const input = (count: number) => ({ ...withPulls([...before, ...cleaning, ...usual, ...dear(count)]), gardens: [garden(15)] });
+        const input = (count: number) => withPulls([...before, ...cleaning, ...usual, ...dear(count)]);
 
         const due = collected(input(2));
         const notYet = collected(input(1));
@@ -143,7 +175,7 @@ describe("the panel", () => {
         expect(due.later.map((item) => [item.kind, item.text, item.fix])).toEqual([
             [
                 "garden",
-                `time for garden: pull requests cost 2 PRs more than right after the garden of ${day(15).slice(0, 10)}, and that garden cost 2 PRs`,
+                `time for garden: pull requests cost 2 PRs more than right after the garden of ${day(17).slice(0, 10)}, and that garden cost 2 PRs`,
                 "run /suwgate:garden",
             ],
         ]);
@@ -165,6 +197,37 @@ describe("the panel", () => {
         expect(above.later[0]?.text).toBe(
             "time for garden: pull requests cost 2 PRs more than at the first measurements, and a garden costs 1 PR",
         );
+    });
+
+    it("AC-garden-trigger-6: takes the last garden from the newest merged pull request of a chore/garden-* branch, one cleaning per day in its name", () => {
+        const work = many(3, 0, { kind: "feature", workMinutes: 20 });
+        const cleaning = [
+            shipped(10, "chore/garden-2026-09-20", 10, { kind: "refactor", workMinutes: 20 }),
+            shipped(11, "chore/garden-2026-09-20-2", 11, { kind: "refactor", workMinutes: 20 }),
+        ];
+        const notGarden = shipped(12, "feature/garden-page", 12, { kind: "feature", workMinutes: 20 });
+
+        const data = collected(withPulls([...work, ...cleaning, notGarden]));
+
+        expect(data.gardens).toEqual([{ from: cleaning[0]?.pull.mergedAt, at: cleaning[1]?.pull.mergedAt, pulls: [10, 11] }]);
+        expect(data.garden.since).toBe(cleaning[1]?.pull.mergedAt);
+        expect(data.garden.countedPulls).toEqual([12]);
+    });
+
+    it("AC-garden-trigger-7: gives the extra cost that called the last cleaning and the work its pull requests used so far", () => {
+        const usual = many(5, 0, { kind: "refactor", workMinutes: 20 });
+        const dear = shipped(5, "feature/dear", 5, { kind: "feature", workMinutes: 60 });
+        const cleaningPull = (offset: number, branch: string) => shipped(offset, branch, offset, { kind: "refactor", workMinutes: 20 });
+        const first = cleaningPull(10, "chore/garden-2026-09-20");
+        const second = cleaningPull(11, "chore/garden-2026-09-20-2");
+
+        const calling = collected(withPulls([...usual, dear]));
+        const halfway = collected(withPulls([...usual, dear, first]));
+        const done = collected(withPulls([...usual, dear, first, second]));
+
+        expect([calling.garden.excessPulls, calling.garden.due]).toEqual([2, true]);
+        expect([halfway.garden.calledByPulls, halfway.garden.costPulls, halfway.garden.gardenPulls]).toEqual([2, 1, [10]]);
+        expect([done.garden.calledByPulls, done.garden.costPulls, done.garden.gardenPulls]).toEqual([2, 2, [10, 11]]);
     });
 
     it("AC-dashboard-51: sizes by the thirds of the first measured PRs", () => {
@@ -207,7 +270,7 @@ describe("question 1, the cost of a change", () => {
         );
         const docs = shipped(30, "feature/docs", 30, { kind: "no code", lines: 0 });
 
-        const data = collected({ ...withPulls([...first, ...later, docs]), gardens: [garden(10)] });
+        const data = collected(gardened(withPulls([...first, ...later, docs]), 10));
 
         expect(data.cost.sizes).toEqual({ small: 30, medium: 50, measured: 6 });
         expect(data.cost.pulls.map((pull) => [pull.lines, pull.size])).toEqual([
@@ -401,7 +464,7 @@ describe("question 6, the structure of the code", () => {
             { at: day(21), files: ["c.ts", "d.ts"] },
         ];
 
-        const [part] = collected({ code: [{ profile: "web", graph }], commits, gardens: [garden(10)] }).structure;
+        const [part] = collected(gardened({ code: [{ profile: "web", graph }], commits }, 10)).structure;
 
         expect(part?.pairs).toEqual([{ files: ["c.ts", "d.ts"], commits: 2 }]);
         expect(part?.coupling.value).toBe(1);
@@ -422,7 +485,7 @@ describe("question 6, the structure of the code", () => {
             { at: day(22), files: ["leaf.ts", "a.ts"] },
         ];
 
-        const [part] = collected({ code: [{ profile: "web", graph }], commits, gardens: [garden(10)] }).structure;
+        const [part] = collected(gardened({ code: [{ profile: "web", graph }], commits }, 10)).structure;
 
         expect(part?.worst).toEqual([
             { file: "a.ts", changes: 2, reach: 2, tangledWith: ["b.ts"], coupledWith: ["leaf.ts"] },
@@ -441,12 +504,14 @@ describe("question 7, mistakes", () => {
         location: null,
         pull,
         mergedAt: day(offset),
+        fixed: true,
+        why: null,
     });
 
     it("AC-dashboard-54: has a row for every kind with a finding since the first record, counted since the last garden, with its change against the cycle before", () => {
         const found = [finding("weak test", 1, 1), finding("weak test", 2, 12), finding("weak test", 3, 13), finding("loose type", 4, 2)];
 
-        const { findings } = collected({ findings: { state: "read", reason: "", findings: found }, gardens: [garden(10)] });
+        const { findings } = collected(gardened({ findings: { state: "read", reason: "", since: day(0), findings: found } }, 10));
 
         expect(findings.caught.map((row) => [row.kind, row.count.value, row.count.change])).toEqual([
             ["weak test", 2, 1],
@@ -457,10 +522,44 @@ describe("question 7, mistakes", () => {
     it("AC-dashboard-57: lists every finding of other with its pull request and guard", () => {
         const found = [finding("other", 7, 1), finding("weak test", 8, 1)];
 
-        const { findings } = collected({ findings: { state: "read", reason: "", findings: found } });
+        const { findings } = collected({ findings: { state: "read", reason: "", since: day(0), findings: found } });
 
         expect(findings.caught.find((row) => row.kind === "other")?.findings.map((one) => [one.pull, one.guard])).toEqual([[7, "a test"]]);
         expect(findings.caught.find((row) => row.kind === "weak test")?.findings).toEqual([]);
+    });
+
+    it("AC-dashboard-60: counts a finding left without a change as review noise, not as caught, and lists it with its reason when the noise breaks its trend", () => {
+        const steady = many(12, 0, { kind: "feature" });
+        const after = many(5, 40, { kind: "feature" });
+        const left = (pull: number, offset: number): ReviewFinding => ({
+            ...finding("weak test", pull, offset),
+            fixed: false,
+            why: "out of scope",
+        });
+        const found = [finding("weak test", 1, 1), ...after.map((one) => left(one.pull.number, one.pull.number))];
+
+        const { findings, breakouts } = collected(
+            gardened({ ...withPulls([...steady, ...after]), findings: { state: "read", reason: "", since: day(0), findings: found } }, 30),
+        );
+
+        expect(findings.caught.map((row) => [row.kind, row.count.value])).toEqual([["weak test", 0]]);
+        expect(findings.noise.value).toBe(5);
+        expect(findings.noise.trend.off).toBe("worse");
+        expect(findings.noisy.map((one) => [one.pull, one.why])).toEqual(after.map((one) => [one.pull.number, "out of scope"]));
+        expect(breakouts.map((one) => [one.question, one.row])).toContainEqual([7, "review noise"]);
+    });
+
+    it("AC-dashboard-54: counts the pull requests only from the first one recorded with kinds", () => {
+        const older = many(10, 0, { kind: "feature" });
+        const recorded = many(5, 20, { kind: "feature" });
+
+        const { findings } = collected({
+            ...withPulls([...older, ...recorded]),
+            findings: { state: "read", reason: "", since: day(20), findings: [finding("weak test", 21, 21)] },
+        });
+
+        expect(findings.caught[0]?.count.trend.points.at(-1)?.value).toBe(1);
+        expect(findings.caught[0]?.count.trend.points.find((point) => point.at < day(20))).toBeUndefined();
     });
 
     it("AC-dashboard-55: counts the merged bug fixes of code written since the last garden", () => {
@@ -470,7 +569,7 @@ describe("question 7, mistakes", () => {
             shipped(14, "feature/f", 3, { kind: "feature" }),
         ];
 
-        const { findings } = collected({ ...withPulls(fixes), gardens: [garden(10)], fresh: (pull) => pull.branch !== "fix/old" });
+        const { findings } = collected(gardened({ ...withPulls(fixes), fresh: (pull) => pull.branch !== "fix/old" }, 10));
 
         expect([findings.fresh.value, findings.freshFixes]).toEqual([1, [1]]);
     });
@@ -506,8 +605,8 @@ describe("the trend", () => {
         const steady = (count: number, from: number) => many(count, from, { kind: "feature", workMinutes: 20 });
         const jump = many(5, 40, { kind: "feature", workMinutes: 60 });
 
-        const broke = collected({ ...withPulls([...steady(12, 0), ...jump]), gardens: [garden(30)] });
-        const few = collected({ ...withPulls([...steady(8, 0), ...jump]), gardens: [garden(30)] });
+        const broke = collected(gardened(withPulls([...steady(12, 0), ...jump]), 30));
+        const few = collected(gardened(withPulls([...steady(8, 0), ...jump]), 30));
 
         const row = broke.cost.rows[0];
         expect(row?.work.trend.channel).not.toBeNull();

@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Gh } from "./ciHistory.ts";
-import { parseFindings, readReviewFindings } from "./findings.ts";
+import { findingsOf, parseFindings, readMergedPulls } from "./findings.ts";
 import { formatReviewKinds, kindOf, REVIEW_KINDS } from "./reviewKinds.ts";
 
 let parent = "";
@@ -21,9 +21,10 @@ function repository(): string {
 
 function github(pulls: readonly { number: number; mergedAt: string; body: string }[]) {
     const calls: string[][] = [];
+    const listed = pulls.map((pull) => ({ ...pull, headRefName: `feature/${pull.number}`, createdAt: pull.mergedAt }));
     const run: Gh = (_root, args) => {
         calls.push([...args]);
-        return Promise.resolve({ ok: true, stdout: JSON.stringify(pulls), stderr: "" });
+        return Promise.resolve({ ok: true, stdout: JSON.stringify(listed), stderr: "" });
     };
     return { run, calls };
 }
@@ -68,7 +69,7 @@ describe("parseFindings", () => {
             "- not · a · finding",
         ].join("\n");
 
-        expect(parseFindings(body, 7, "2026-12-10T00:00:00Z")).toEqual([
+        expect(parseFindings(body, 7, "2026-12-10T00:00:00Z").findings).toEqual([
             {
                 kind: "weak test",
                 severity: "should-fix",
@@ -77,6 +78,8 @@ describe("parseFindings", () => {
                 location: "src/a.ts:12",
                 pull: 7,
                 mergedAt: "2026-12-10T00:00:00Z",
+                fixed: true,
+                why: null,
             },
             {
                 kind: "other",
@@ -86,6 +89,8 @@ describe("parseFindings", () => {
                 location: "src/b.ts:3",
                 pull: 7,
                 mergedAt: "2026-12-10T00:00:00Z",
+                fixed: true,
+                why: null,
             },
             {
                 kind: "hidden failure",
@@ -95,39 +100,59 @@ describe("parseFindings", () => {
                 location: null,
                 pull: 7,
                 mergedAt: "2026-12-10T00:00:00Z",
+                fixed: true,
+                why: null,
             },
         ]);
     });
 
-    it("reads the old section of guard candidates as kind other and the single line none as no finding", () => {
-        const old = "## Guard candidates\n- a guard · a finding (f.ts:1)\n";
+    it("AC-dashboard-54: leaves out the old section of guard candidates, which has no kinds, and reads the single line none as a review with no finding", () => {
+        expect(parseFindings("## Guard candidates\n- a guard · a finding (f.ts:1)\n", 3, "2026-12-01T00:00:00Z")).toEqual({
+            reviewed: false,
+            findings: [],
+        });
+        expect(parseFindings("## Review findings\nnone\n", 3, "2026-12-01T00:00:00Z")).toEqual({ reviewed: true, findings: [] });
+        expect(parseFindings("no section", 3, "2026-12-01T00:00:00Z")).toEqual({ reviewed: false, findings: [] });
+    });
 
-        expect(parseFindings(old, 3, "2026-12-01T00:00:00Z")).toMatchObject([
-            { kind: "other", severity: "unknown", guard: "a guard", text: "a finding", location: "f.ts:1" },
+    it("AC-dashboard-60: reads whether the pull request fixed each finding and why it left one, and counts a line without it as fixed", () => {
+        const body = [
+            "## Review findings",
+            "- weak test · nit · none · a (a.ts:1) · fixed",
+            "- loose type · nit · none · b (b.ts:2) · left: the type comes from a library",
+            "- surprise · nit · none · c (c.ts:3)",
+        ].join("\n");
+
+        expect(parseFindings(body, 1, "2026-12-01T00:00:00Z").findings.map((one) => [one.text, one.location, one.fixed, one.why])).toEqual([
+            ["a", "a.ts:1", true, null],
+            ["b", "b.ts:2", false, "the type comes from a library"],
+            ["c", "c.ts:3", true, null],
         ]);
-        expect(parseFindings("## Review findings\nnone\n", 3, "2026-12-01T00:00:00Z")).toEqual([]);
-        expect(parseFindings("no section", 3, "2026-12-01T00:00:00Z")).toEqual([]);
     });
 });
 
-describe("readReviewFindings", () => {
+describe("readMergedPulls", () => {
     it("asks for every merged pull request the first time, then only for the days after the last pull request it kept and never reads a kept pull request again", async () => {
         const root = repository();
         const first = github([
             { number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "## Review findings\n- weak test · nit · none · a (x:1)" },
         ]);
 
-        const one = await readReviewFindings(root, first.run);
+        const one = await readMergedPulls(root, first.run);
         const second = github([
             { number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "edited" },
             { number: 2, mergedAt: "2026-12-12T10:00:00Z", body: "## Review findings\n- loose type · nit · none · b (y:2)" },
         ]);
-        const two = await readReviewFindings(root, second.run);
+        const two = await readMergedPulls(root, second.run);
 
         expect(first.calls[0]?.join(" ")).not.toContain("merged:");
         expect(second.calls[0]?.join(" ")).toContain("merged:>=2026-12-09");
-        expect(one.findings.map((finding) => finding.pull)).toEqual([1]);
-        expect(two.findings.map((finding) => [finding.pull, finding.kind])).toEqual([
+        expect(findingsOf(one).findings.map((finding) => finding.pull)).toEqual([1]);
+        expect(two.pulls.map((pull) => [pull.number, pull.branch])).toEqual([
+            [1, "feature/1"],
+            [2, "feature/2"],
+        ]);
+        expect(findingsOf(two).findings.map((finding) => [finding.pull, finding.kind])).toEqual([
             [1, "weak test"],
             [2, "loose type"],
         ]);
@@ -135,17 +160,17 @@ describe("readReviewFindings", () => {
 
     it("keeps what it read and says why when gh fails, and keeps every pull request it read for good", async () => {
         const root = repository();
-        await readReviewFindings(
+        await readMergedPulls(
             root,
             github([{ number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "## Review findings\n- weak test · nit · none · a" }]).run,
         );
         const failing: Gh = () => Promise.resolve({ ok: false, stdout: "", stderr: "not logged in\n" });
 
-        const failed = await readReviewFindings(root, failing);
-        const later = await readReviewFindings(root, github([]).run);
+        const failed = await readMergedPulls(root, failing);
+        const later = await readMergedPulls(root, github([]).run);
 
         expect(failed).toMatchObject({ state: "unavailable", reason: "not logged in" });
-        expect(failed.findings).toHaveLength(1);
-        expect(later.findings).toHaveLength(1);
+        expect(findingsOf(failed).findings).toHaveLength(1);
+        expect(findingsOf(later).findings).toHaveLength(1);
     });
 });

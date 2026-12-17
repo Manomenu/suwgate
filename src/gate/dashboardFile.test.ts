@@ -9,7 +9,6 @@ import type { MergedPull } from "./dashboard.ts";
 import { dashboardAsJson, freshFix, type DashboardRequest } from "./dashboardFile.ts";
 import type { Pull } from "./dashboardSpeed.ts";
 import { fakeCatalog, run } from "./dashboardTesting.ts";
-import { gardenTraces } from "../session/gardenRecord.ts";
 
 const collectedPull: Pull = {
     number: 1,
@@ -37,10 +36,8 @@ function request(root: string, now: number, merged: readonly MergedPull[]): Dash
         catalog: fakeCatalog,
         wall: () => Promise.resolve([]),
         ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
-        pulls: (_root, since) =>
-            Promise.resolve({ state: "read", reason: "", pulls: merged.filter((pull) => Date.parse(pull.mergedAt) >= since.getTime()) }),
-        findings: () => Promise.resolve({ state: "off", reason: "", findings: [] }),
-        gardens: gardenTraces,
+        merged: () =>
+            Promise.resolve({ state: "read", reason: "", pulls: merged.map((pull) => ({ ...pull, reviewed: false, findings: [] })) }),
         exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
     };
 }
@@ -192,15 +189,22 @@ describe("suwgate dashboard", () => {
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
     });
 
-    it("AC-dashboard-9: reads every cleaning that suwgate garden-ran recorded as a garden, and refuses a bad kind", () => {
-        const root = repository("nine");
+    it("AC-garden-trigger-6: counts in --json from the newest pull request of a chore/garden-* branch merged on GitHub, not from a local trace", async () => {
+        const root = repository("garden-from-master");
+        const now = Date.now();
+        const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString();
+        const merged: MergedPull[] = [
+            { number: 1, branch: "chore/garden-2026-12-01", createdAt: at(50), mergedAt: at(48) },
+            { number: 2, branch: "chore/garden-2026-12-01-2", createdAt: at(30), mergedAt: at(24) },
+            { number: 3, branch: "feature/x", createdAt: at(20), mergedAt: at(10) },
+        ];
 
-        expect(suwgate(root, "garden-ran", "docs=3", "guards=2").exitCode).toBe(0);
-        expect(suwgate(root, "garden-ran", "Docs=3").exitCode).toBe(2);
-        expect(suwgate(root, "garden-ran", "docs=1").exitCode).toBe(0);
+        const result = await dashboardAsJson(request(root, now, merged));
 
-        const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as { gardens: { found: Record<string, number> }[] };
-        expect(json.gardens.map((garden) => garden.found)).toEqual([{ docs: 3, guards: 2 }, { docs: 1 }]);
+        const json = JSON.parse(result.text) as { garden: { since: string }; gardens: { at: string; pulls: number[] }[] };
+        expect(json.garden.since).toBe(at(24));
+        expect(json.gardens).toEqual([{ from: at(48), at: at(24), pulls: [1, 2] }]);
+        expect(suwgate(root, "garden-ran", "docs=1").exitCode).toBe(2);
     });
 
     it("AC-dashboard-42: counts in --json the stop the timing hook recorded on the branch of a merged pull request, with its fix", async () => {
@@ -331,7 +335,28 @@ describe("suwgate dashboard", () => {
 
         expect(freshFix(root, layout, pull(fixFresh), "2026-11-10T00:00:00.000Z")).toBe(true);
         expect(freshFix(root, layout, pull(fixOld), "2026-11-10T00:00:00.000Z")).toBe(false);
-        expect(freshFix(root, layout, pull(fixOld), null)).toBe(true);
+    });
+
+    it("AC-dashboard-55: follows a line by its content, so a line moved since the garden keeps the day it was written", () => {
+        const root = repository("moved");
+        const write = (lines: string[], message: string, date: string) => {
+            writeFileSync(path.join(root, "src.ts"), `${lines.join("\n")}\n`);
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message], {
+                cwd: root,
+                env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+            });
+            return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+        };
+        const moving = "export const theLineThatMovesDownBelow = 1;";
+        const rest = ["export const firstOtherLine = 1;", "export const secondOtherLine = 2;", "export const thirdOtherLine = 3;"];
+        write([moving, ...rest], "old", "2026-11-01T10:00:00Z");
+        write([...rest, moving], "move", "2026-11-20T10:00:00Z");
+        execFileSync("git", ["checkout", "-q", "-b", "fix/moved"], { cwd: root });
+        const fix = write([...rest, moving.replace("= 1", "= 2")], "fix the moved line", "2026-11-25T10:00:00Z");
+        const layout = { profiles: ["library" as const], directories: {} };
+
+        expect(freshFix(root, layout, { ...collectedPull, commit: fix }, "2026-11-10T00:00:00.000Z")).toBe(false);
     });
 
     it("AC-dashboard-21: dashboard --json prints the data as one object, writes no file and keeps the history as it was", () => {

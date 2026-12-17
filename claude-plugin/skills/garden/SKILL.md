@@ -1,19 +1,25 @@
 ---
 name: garden
-description: One weekly gardening run over a repository, in a fixed order. It finds where the documentation has drifted from the repository (commands, files, skills, guards or flags that no longer exist, wrong counts, one rule stated in several files with different words), reads what the gate says about itself (`suwgate stats` and `suwgate doctor`) collects the guard candidates that reviews wrote into merged pull requests and nobody acted on, and finds the mistakes that came back (the same step red again, the same correction given twice, a revert) with the highest place each could be fixed for good. It fixes documentation and, when the dashboard says the cleaning pays off, untangles the worst files of the code with the behaviour unchanged, in small pull requests through /suwgate:ship, and lists everything else for the owner in at most ten lines. Start it only when the user asks for it or a schedule runs it, never on your own initiative.
-when_to_use: The user says "garden", "ogródek", "weekly cleanup", "sprawdź czy dokumentacja się nie rozjechała", or a scheduled task runs it.
+description: One gardening run over a repository, in a fixed order. It finds where the documentation has drifted from the repository (commands, files, skills, guards or flags that no longer exist, wrong counts, one rule stated in several files with different words), reads what the gate says about itself (`suwgate stats` and `suwgate doctor`) collects the guard candidates that reviews wrote into merged pull requests and nobody acted on, and finds the mistakes that came back (the same step red again, the same correction given twice, a revert) with the highest place each could be fixed for good. It fixes documentation and, when the dashboard says the cleaning pays off, untangles the worst files of the code with the behaviour unchanged, in small pull requests through /suwgate:ship, and lists everything else for the owner in at most ten lines. Start it when the user asks for it or the session-start context of suwgate says it is time for garden; never on your own initiative otherwise.
+when_to_use: The user says "garden", "ogródek", "cleanup", "sprawdź czy dokumentacja się nie rozjechała", or the suwgate context at session start says "Time for garden".
 argument-hint: "[empty: the current repository]"
 ---
 
 # Garden
 
-A short run, once a week, that keeps the repository's words true and shows the owner what the gate
+A short run that keeps the repository's words true and shows the owner what the gate
 says about itself. It fixes documentation, untangles code only in step 5 (refactors with the behaviour
 unchanged) and keeps the exceptions of step 6. It never changes behaviour, the gate, hooks or specs, and it
 never edits `suwgate.yml`.
 
 Start from the main branch, up to date and clean; if the tree is dirty, say so and stop. Read
 `AGENTS.md` first for the repository's commands and what it names as the gate.
+
+When the suwgate context at session start says "Time for garden", run it then, before any other work, without asking
+the owner: the extra cost of the pull requests since the last cleaning has reached what a cleaning costs. When it
+names an open pull request of a `chore/garden-*` branch instead, a cleaning is under way: do not start a second one.
+The last cleaning is the newest pull request of a `chore/garden-*` branch merged into the main branch, read from
+GitHub, so every machine and the cloud see the same date.
 
 ## One run, in order
 
@@ -22,7 +28,11 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
    check it exists: a command or script (run `--help` or read it, do not run it for effect), a file
    or folder, a skill or agent, a guard or step of the gate, a flag. Then the counts ("12 guards",
    "3 steps") against the real number, and a rule stated in two files with different words (name
-   the files and the two wordings; the owner picks the one).
+   the files and the two wordings; the owner picks the one). Last, a sentence of `AGENTS.md` (never
+   `AGENTS.shared.md`, which suwgate ships) whose rule a guard, a lint rule or a test already enforces: remove it,
+   naming the guard in the pull request. Every sentence of `AGENTS.md` costs every agent task time to read and
+   follow, and repository context files that repeat what tools check make agents slower without making them
+   better (Gloaguen et al., ICLR 2026).
 2. **What the gate says about itself**, only when the repository has suwgate (`suwgate.yml` at
    the root and `suwgate` on the path); otherwise skip this step and say so in the list.
    Run `suwgate dashboard --json` and `suwgate stats --json`, and read them as the `insights` skill describes. Start
@@ -35,9 +45,9 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
    so name the period.
 3. **Findings of the reviews nobody acted on.** `/suwgate:ship` writes every finding of its review, fixed or not,
    under the heading `## Review findings` of the pull request description: one line
-   `- <kind> · <severity> · <guard> · <finding> (<file:line>)` each, or `none`; older pull requests have the heading
-   `## Guard candidates` with lines `- <guard> · <finding> (<file:line>)`; a pull request without either had no
-   review. Read the pull requests merged since the last run (`garden.since` of `suwgate dashboard --json`; the last 30
+   `- <kind> · <severity> · <guard> · <finding> (<file:line>) · fixed` or `... · left: <why>` each, or `none` (a line
+   without `fixed` or `left:` is an older one and counts as fixed); a pull request without the section had no review
+   that counts, the older heading `## Guard candidates` included. Read the pull requests merged since the last run (`garden.since` of `suwgate dashboard --json`; the last 30
    days when it is `null` or the repository has no suwgate):
    `gh pr list --state merged --search "merged:>=<date>" --limit 200 --json number,body`, and take the lines of
    those sections. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
@@ -54,6 +64,12 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
     one line, the findings it covers and the guard that would catch them. Only after the owner's yes, add it to the
     list of kinds in suwgate (a change of the suwgate repository, shipped like any other) and move those findings from
     `other` to it. Never add a kind on your own.
+
+    **Review noise.** A finding the pull request left without a change (`left: <why>`) counts as review noise, not as a
+    mistake caught. When the noise of question 7 grows faster than its trend, `findings.noisy` of
+    `suwgate dashboard --json` lists those findings with their reasons. Look for what several share and bring the owner
+    one rule for the reviewer, what not to report, with the findings it would have dropped. Only after the owner's yes
+    does it go to the reviewer's instructions (a change of the suwgate repository, shipped like any other).
 
 4. **Mistakes that came back.** A mistake is a class once it has happened twice; one occurrence is
    an accident and is not listed. Collect occurrences from what already records them, cheapest first,
@@ -86,9 +102,12 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
    keeps it in a tangle (`tangledWith`, the files of its cycle) and what it shares in secret with the files it
    changes together with (`coupledWith`, a pair of `structure[].pairs` with no dependency between them: move the
    shared knowledge to one owner both import). Each cut is a small pull request of its own on a branch
-   `chore/garden-<date>-<n>`, a refactor with the behaviour unchanged, shipped with `/suwgate:ship`. Stop when the
-   work of those pull requests reaches the extra cost that called the cleaning (`garden.excessPulls`, in pull
-   requests of the usual size); the next cleaning goes on from the new top of the list.
+   `chore/garden-<date>-<n>`, a refactor with the behaviour unchanged, shipped with `/suwgate:ship`, and merged
+   once CI is green. Stop when the work of those pull requests reaches the extra cost that called the cleaning.
+   Before the first of them is merged, that is `garden.excessPulls`; once one is merged, the cleaning has begun and
+   `suwgate dashboard --json` gives `garden.calledByPulls`, the extra cost that called it, and `garden.costPulls`,
+   the work its pull requests used so far, both in pull requests of the usual size: stop when `costPulls` reaches
+   `calledByPulls`. The next cleaning goes on from the new top of the list.
 
 6. **Exceptions to the rules**, only when the repository has suwgate. Question 8 of `suwgate dashboard --json` has
    four groups; their norm is zero. You keep `suwgate-garden.yml` at the root (schema
@@ -113,6 +132,10 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
 
 ## What to do with it
 
+- **One cleaning, one day in its branches.** Every pull request of this run is on a branch
+  `chore/garden-<date>` or `chore/garden-<date>-<n>`, with the same `<date>` (YYYY-MM-DD, the day the run started)
+  in all of them: the dashboard takes the pull requests of one date as one cleaning, and the newest of them merged
+  as its date.
 - **Documentation fixes** (step 1, where the repository is right and the text is wrong): make them
   on a branch `chore/garden-<date>` from the main branch and take it to a pull request with
   `/suwgate:ship`. Keep each pull request small enough to read in a minute: one kind of fix
@@ -128,29 +151,11 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
 - **Everything else** goes on one short list in chat: at most ten lines, most valuable first, each line
   one finding and who decides (the owner, or the next task). More than ten: keep the ten that save
   the most work and say how many were left out.
-- **Leave a trace**, when the repository has suwgate: as the last step run
-  `suwgate garden-ran docs=<n> gate=<n> guards=<n> lessons=<n> untangled=<n> exceptions=<n>` with the number of findings of steps 1 to 6
-  (zero counts too). `suwgate dashboard` shows the date and these numbers as the last cleaning run.
-  A suwgate without this command: skip it and say so. End with the status line.
+- End with the status line. The cleaning leaves no trace of its own: its merged pull requests are the trace.
 
-## Scheduling it weekly
+## When it runs
 
-Documented in Claude Code's "Schedule recurring tasks in Claude Code Desktop", "Automate work with
-scheduled tasks" (cloud) and "Run prompts on a schedule" pages. A scheduled run can start a skill
-only when Claude may invoke it on its own, which is why this skill does not set
-`disable-model-invocation`; the rule that it starts only on request or on a schedule is in
-its description.
-
-- **On the owner's machine (recommended: the plugin and `suwgate` are there).** In Claude Code
-  Desktop: **Code** tab → **Scheduled** → **New task** → **Name** `garden`; **Instructions**
-  `Run /suwgate:garden in this repository.`; turn on **Only on this computer**; **Local folder** the
-  repository; **Trigger** → **Weekly**, pick the day and a time. Then **Edit** → **Worktree**, so a run
-  does not use the checked-out branch. It runs only while the app is open and the computer is awake;
-  a missed run is made up once. Or ask in a Desktop session: "set up a weekly task that runs
-  /suwgate:garden in this repository every Monday at 9:07".
-- **In the cloud** (runs with the computer off): `/schedule weekly on Monday at 9:07, run /suwgate:garden
-and push to chore/garden-<date>`. A cloud run clones the repository fresh and pushes to branches that start with `claude` and a slash
-  unless told otherwise. Plugins installed on the owner's machine are not loaded in
-  cloud sessions and `suwgate` is not there, so this works only when the plugin is available to
-  the cloud session; step 2 is skipped without suwgate. The cron is in UTC; the minimum interval is one hour.
-- **Inside an open session**: `/loop 7d /suwgate:garden`; it stops after 30 days.
+Not on a schedule: a week without work cleans for nothing and a week of thirty pull requests cleans too late. The
+extra cost grows only when agents merge pull requests, so the next agent session notices it: the suwgate context at
+session start says "Time for garden" and the agent runs this skill. That is why it does not set
+`disable-model-invocation`.

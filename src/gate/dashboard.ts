@@ -16,9 +16,10 @@ import {
     type Parallel,
     type Pull,
     type Rounds,
+    type Sizes,
     type WorkRow,
 } from "./dashboardSpeed.ts";
-import { gardenSum } from "./dashboardGarden.ts";
+import { gardenSum, gardensOf, type GardenSum, type GardenView } from "./dashboardGarden.ts";
 import { exceptions, findings, structure, type CodePart, type Exceptions, type Findings, type StructurePart } from "./dashboardQuality.ts";
 import type { FindingsView } from "./findings.ts";
 import type { RunRecord, ShipReason } from "./history.ts";
@@ -30,6 +31,7 @@ import type { Figure } from "./trend.ts";
 export type { MergedPull } from "./dashboardSpeed.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const TOGETHER = 2;
 
 export interface WallCheck {
     name: string;
@@ -37,13 +39,7 @@ export interface WallCheck {
     detail: string;
 }
 
-export interface GardenView {
-    at: string;
-    branch: string;
-    found: Record<string, number>;
-}
-
-export interface PullsView {
+interface PullsView {
     state: "read" | "unavailable" | "off";
     reason: string;
     pulls: readonly MergedPull[];
@@ -65,11 +61,10 @@ export interface DashboardInput {
     liveBranches: ReadonlySet<string>;
     wall: readonly WallCheck[];
     hooks: readonly HookRow[];
-    gardens: readonly GardenView[];
     events: readonly TimingEvent[];
     askRules: readonly string[];
     findings: FindingsView;
-    fresh: (pull: Pull, since: string | null) => boolean;
+    fresh: (pull: Pull, since: string) => boolean;
     code: readonly CodePart[];
     commits: readonly Commit[];
     exceptions: RuleExceptions;
@@ -89,6 +84,10 @@ export interface FlakyTest {
     commits: number;
 }
 
+export interface RerunTest extends FlakyTest {
+    runs: string[];
+}
+
 interface Breakout {
     question: number;
     section: SectionId;
@@ -99,12 +98,8 @@ interface Breakout {
 
 export type SectionId = "cost" | "work" | "rounds" | "asked" | "parallel" | "structure" | "findings" | "exceptions";
 
-interface GardenDue {
+interface GardenDue extends GardenSum {
     due: boolean;
-    excessPulls: number;
-    costPulls: number;
-    countedPulls: number[];
-    gardenPulls: number[];
     since: string | null;
     breakouts: number;
     questions: number[];
@@ -116,12 +111,12 @@ export interface DashboardData {
     generated: Date;
     ci: CiView;
     pulls: Omit<PullsView, "pulls">;
-    findingsSource: Omit<FindingsView, "findings">;
+    findingsSource: Omit<FindingsView, "findings" | "since">;
     gardens: GardenView[];
     versions: { at: string; version: string }[];
     now: AttentionItem[];
     later: AttentionItem[];
-    flaky: FlakyTest[];
+    flaky: RerunTest[];
     machine: FlakyTest[];
     garden: GardenDue;
     cost: Cost;
@@ -167,20 +162,30 @@ function versionChanges(local: readonly RunRecord[], since: number): { at: strin
     return changes;
 }
 
-export function flakyTests(runs: readonly RunRecord[], since: number): FlakyTest[] {
-    const found = new Map<string, FlakyTest & { seen: Set<string> }>();
+export function flakyTests(runs: readonly RunRecord[], since: number): RerunTest[] {
+    const found = new Map<string, FlakyTest & { seen: Set<string>; runs: Set<string> }>();
     for (const run of runs.filter((one) => one.ci && time(one.at) >= since))
         for (const step of run.steps)
             for (const test of step.passedOnRerun ?? []) {
                 const key = `${step.id}\n${test}`;
-                const own = found.get(key) ?? { test, step: step.id, commits: 0, seen: new Set<string>() };
+                const own = found.get(key) ?? { test, step: step.id, commits: 0, seen: new Set<string>(), runs: new Set<string>() };
                 own.seen.add(run.commit ?? run.at);
+                own.runs.add(run.run ?? run.at);
                 own.commits = own.seen.size;
                 found.set(key, own);
             }
     return [...found.values()]
-        .map(({ test, step, commits }) => ({ test, step, commits }))
+        .map(({ test, step, commits, runs: failedIn }) => ({ test, step, commits, runs: [...failedIn].sort() }))
         .sort((a, b) => b.commits - a.commits || a.test.localeCompare(b.test));
+}
+
+function together(flaky: readonly RerunTest[]): RerunTest[][] {
+    const groups = new Map<string, RerunTest[]>();
+    for (const test of flaky) {
+        const key = `${test.step}\n${test.runs.join("\n")}`;
+        groups.set(key, [...(groups.get(key) ?? []), test]);
+    }
+    return [...groups.values()].filter((group) => group.length >= TOGETHER);
 }
 
 export function machineTests(runs: readonly RunRecord[], since: number, flaky: readonly FlakyTest[]): FlakyTest[] {
@@ -233,6 +238,22 @@ function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: 
     });
 }
 
+function flakyItems(flaky: readonly RerunTest[]): AttentionItem[] {
+    const groups = together(flaky);
+    const grouped = new Set(groups.flat());
+    return [
+        ...groups.map((group) => ({
+            kind: "flaky" as const,
+            text: `${plural(group.length, "test")} of ${group[0]?.step ?? ""} failed together in the same ${plural(group[0]?.runs.length ?? 0, "CI run")}: one shared cause (the stack, the network or an external service)`,
+            fix: "find the shared cause: suwgate dashboard --json names the tests and the runs",
+        })),
+        ...testsItem(
+            "flaky",
+            flaky.filter((test) => !grouped.has(test)),
+        ),
+    ];
+}
+
 function testsItem(kind: "flaky" | "machine", tests: readonly FlakyTest[]): AttentionItem[] {
     if (tests.length === 0) return [];
     const steps = [...new Set(tests.map((test) => test.step))].join(", ");
@@ -272,7 +293,7 @@ export interface AttentionInput {
     liveBranches: ReadonlySet<string>;
     wall: readonly WallCheck[];
     hooks: readonly HookRow[];
-    flaky: readonly FlakyTest[];
+    flaky: readonly RerunTest[];
     machine: readonly FlakyTest[];
     workedAt: Readonly<Record<string, number>>;
 }
@@ -289,7 +310,7 @@ export function attentionOf(input: AttentionInput): AttentionItem[] {
             .filter((hook) => !hook.wired)
             .map((hook): AttentionItem => ({ kind: "hook", text: `the ${hook.id} hook is not wired`, fix: `wire it in ${hook.where}` })),
         ...stuck(live, input.liveBranches, input.workedAt),
-        ...testsItem("flaky", input.flaky),
+        ...flakyItems(input.flaky),
         ...testsItem("machine", input.machine),
     ];
 }
@@ -387,6 +408,7 @@ function breakoutsOf(data: Omit<DashboardData, "breakouts" | "garden" | "later">
             column: "since the last garden",
             figure: row.count,
         })),
+        { section: "findings", row: "review noise", column: "since the last garden", figure: data.findings.noise },
         { section: "findings", row: "fixes of fresh code", column: "since the last garden", figure: data.findings.fresh },
         ...data.exceptions.groups.map((group) => ({
             section: "exceptions" as const,
@@ -398,18 +420,44 @@ function breakoutsOf(data: Omit<DashboardData, "breakouts" | "garden" | "later">
     return all.filter((one) => one.figure.trend.off === "worse").map((one) => ({ ...one, question: QUESTION[one.section] }));
 }
 
+export interface GardenState {
+    merged: MergedPull[];
+    local: RunRecord[];
+    events: TimingEvent[];
+    gardens: GardenView[];
+    pulls: Pull[];
+    sizes: Sizes | null;
+    sum: GardenSum;
+    due: boolean;
+}
+
+export function gardenState(merged: readonly MergedPull[], runs: readonly RunRecord[], events: readonly TimingEvent[]): GardenState {
+    const sorted = merged.toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
+    const gardens = gardensOf(sorted);
+    const local = runs.filter((run) => !run.ci).toSorted(oldestFirst);
+    const ordered = events.toSorted(oldestFirst);
+    const raw = sorted.flatMap((pull) => pullOf(pull, sorted, local, ordered) ?? []);
+    const sizes = sizesOf(raw, gardens[0]?.from ?? null);
+    const pulls = raw.map((pull) => sized(pull, sizes));
+    const sum = gardenSum(pulls, gardens);
+    return {
+        merged: sorted,
+        local,
+        events: ordered,
+        gardens,
+        pulls,
+        sizes,
+        sum,
+        due: sum.countedPulls.length > 0 && sum.excessPulls >= sum.costPulls,
+    };
+}
+
 export function collectDashboard(input: DashboardInput): DashboardData {
     const now = input.now.getTime();
     const since = now - input.days * DAY_MS;
-    const gardens = input.gardens.filter((garden) => time(garden.at) <= now).toSorted(oldestFirst);
+    const { merged, local, events, gardens, pulls, sizes, sum, due } = gardenState(input.pulls.pulls, input.runs, input.events);
     const last = gardens.at(-1) ?? null;
     const frame: Frame = { since, now, garden: last?.at ?? null };
-    const local = input.runs.filter((run) => !run.ci).toSorted(oldestFirst);
-    const events = input.events.toSorted(oldestFirst);
-    const merged = input.pulls.pulls.toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
-    const raw = merged.flatMap((pull) => pullOf(pull, merged, local, events) ?? []);
-    const sizes = sizesOf(raw, gardens[0]?.at ?? null);
-    const pulls = raw.map((pull) => sized(pull, sizes));
     const withoutRuns =
         merged.filter((pull) => time(pull.mergedAt) >= since).length - pulls.filter((pull) => time(pull.mergedAt) >= since).length;
     const flaky = flakyTests(input.runs, since);
@@ -446,13 +494,11 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         asked: asked(pulls, events, input.askRules, frame),
         parallel: parallel(local, frame),
         structure: structure(input.runs, input.code, input.commits, gardenTimes, frame),
-        findings: findings(input.findings.findings, merged, pulls, input.fresh, gardenTimes, frame),
+        findings: findings(input.findings, merged, pulls, input.fresh, gardenTimes, local[0]?.at ?? new Date(since).toISOString(), frame),
         exceptions: exceptions(input.exceptions, frame),
     };
     const breakouts = breakoutsOf(base);
-    const sum = gardenSum(pulls, frame.garden, gardens.at(-2)?.at ?? null);
     const questions = [...new Set(breakouts.map((one) => one.question))].sort((a, b) => a - b);
-    const due = sum.countedPulls.length > 0 && sum.excessPulls >= sum.costPulls;
     const garden: GardenDue = { due, ...sum, since: frame.garden, breakouts: breakouts.length, questions };
     return { ...base, breakouts, garden, later: due ? [gardenItem(garden, last)] : [] };
 }

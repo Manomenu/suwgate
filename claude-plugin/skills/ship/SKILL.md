@@ -126,8 +126,10 @@ needs neither goes through without suwagent.
    `AGENTS.md` names). Every new commit needs `suwgate ship` again before the next push.
    When step 4 ran, write the findings of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
    under the heading `## Review findings`, for every finding fixed or not: one line
-   `- <kind> · <severity> · <guard> · <finding> (<file:line>)` per finding, or the single line `none` when the review
-   found nothing. `/suwgate:garden` and the dashboard read this section of the merged pull requests with `gh`, so it
+   `- <kind> · <severity> · <guard> · <finding> (<file:line>) · fixed` per finding this pull request fixed, and
+   `- <kind> · <severity> · <guard> · <finding> (<file:line>) · left: <why>` per finding it left without a change of
+   code, with the reason in a few words; or the single line `none` when the review found nothing. A finding left
+   counts as review noise, not as a mistake caught. `/suwgate:garden` and the dashboard read this section of the merged pull requests with `gh`, so it
    stays in the description, in this format, and nowhere else. A change that had no review gets no section.
 7. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.

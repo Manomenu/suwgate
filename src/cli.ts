@@ -13,11 +13,11 @@ import { dev, realEnvironment } from "./dev/index.ts";
 import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
-import { allRuns, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
-import { branchOf, inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipFacts } from "./gate/history.ts";
+import { allRuns, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
+import { inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipFacts } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
-import { dashboard, dashboardAsJson, GARDEN_TRACE_FILE, mergedPulls } from "./gate/dashboardFile.ts";
-import { cachedFindings, readReviewFindings } from "./gate/findings.ts";
+import { dashboard, dashboardAsJson } from "./gate/dashboardFile.ts";
+import { cachedPulls, openGardenPulls, readMergedPulls } from "./gate/findings.ts";
 import { ruleExceptions } from "./gate/ruleExceptions.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
 import { readTiming, recordTiming, TIMING_FILE } from "./gate/timing.ts";
@@ -39,7 +39,6 @@ import {
 } from "./profiles/index.ts";
 import { readTimes, reportLocation } from "./profiles/reports.ts";
 import { doctor, type DoctorVerdict } from "./session/doctor.ts";
-import { gardenTraces, parseFound, recordGarden } from "./session/gardenRecord.ts";
 import { guardPr } from "./session/guardPr.ts";
 import { guardEdit, type EditHookProject, type EditHookSettings } from "./session/guardEdit.ts";
 import { formatStaged } from "./session/formatStaged.ts";
@@ -52,7 +51,7 @@ import { changeOf } from "./gate/changeKind.ts";
 import { shipReason } from "./gate/shipReason.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate reworded <criterion id> | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate reworded <criterion id> | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -107,9 +106,6 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
                            stdout (schemaVersion 3, repository, days, generated, sources, now, later, garden, cost, work, rounds,
                            asked, parallel, structure, findings, exceptions, breakouts), no file
-  suwgate garden-ran <kind>=<count> ...
-                           records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
-                           git common directory, the cleanings suwgate dashboard measures from; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
@@ -227,6 +223,7 @@ async function runStep(argv: readonly string[]): Promise<number> {
 
 const HANDED_OVER = "SUWGATE_OWN";
 const GUARDS_OF_ONE_TOOL_CALL = new Set(["guard-pr", "guard-edit"]);
+const CONTEXT_GH_MS = 5000;
 
 function judgesOneToolCall(argv: readonly string[]): boolean {
     return argv.length === 2 && argv[0] === "hook" && GUARDS_OF_ONE_TOOL_CALL.has(argv[1] ?? "");
@@ -298,7 +295,18 @@ async function main(argv: readonly string[]): Promise<number> {
         return verdict.exitCode;
     }
     if (command === "context" && hook === undefined) {
-        const text = readContext({ cwd: process.cwd(), now: () => new Date(), catalog }, suwgateVersion(), process.argv[1] ?? "");
+        const quick = ghWithin(CONTEXT_GH_MS);
+        const text = await readContext(
+            {
+                cwd: process.cwd(),
+                now: () => new Date(),
+                catalog,
+                merged: (root) => readMergedPulls(root, quick),
+                openGardens: (root) => openGardenPulls(root, quick),
+            },
+            suwgateVersion(),
+            process.argv[1] ?? "",
+        );
         if (text !== "") console.log(text.trimEnd());
         return 0;
     }
@@ -334,10 +342,7 @@ async function main(argv: readonly string[]): Promise<number> {
             wall: async (root: string) => (await runDoctor(root)).checks,
             ci: (root: string, now: Date): Promise<CiView> =>
                 offline ? Promise.resolve({ state: "off", syncedTo: null, reason: "" }) : syncCi(root, now),
-            pulls: (root: string, since: Date) =>
-                offline ? Promise.resolve({ state: "off" as const, reason: "", pulls: [] }) : mergedPulls(root, since),
-            findings: (root: string) => (offline ? Promise.resolve(cachedFindings(root)) : readReviewFindings(root)),
-            gardens: gardenTraces,
+            merged: (root: string) => (offline ? Promise.resolve(cachedPulls(root)) : readMergedPulls(root)),
             exceptions: (root: string, lastGarden: string | null, now: Date) => {
                 const file = path.join(root, GARDEN_FILE);
                 const registry = existsSync(file) ? readGardenRegistry(readFileSync(file, "utf8")) : null;
@@ -350,22 +355,6 @@ async function main(argv: readonly string[]): Promise<number> {
         if (await openInBrowser(result.text)) return 0;
         console.error("suwgate dashboard: no browser could be opened here: open the path above yourself");
         return 1;
-    }
-    if (command === "garden-ran") {
-        const parsed = parseFound(positionals.slice(1));
-        if ("problem" in parsed) {
-            console.error(parsed.problem);
-            return 2;
-        }
-        const root = repositoryRoot(process.cwd());
-        const file = root === null ? null : inCommonDir(root, GARDEN_TRACE_FILE);
-        if (root === null || file === null) {
-            console.error(`suwgate garden-ran: ${process.cwd()} is not inside a git repository: run it in a checkout`);
-            return 2;
-        }
-        recordGarden(file, { at: new Date().toISOString(), branch: branchOf(root), found: parsed.found });
-        console.log(`recorded a cleaning run in ${file}`);
-        return 0;
     }
     if (command === "review-kinds" && hook === undefined) {
         console.log(values.json === true ? JSON.stringify(REVIEW_KINDS) : formatReviewKinds());
