@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/hero-dark.png">
-  <img alt="suwgate, npm CLI and NuGet guards. One quality gate for every repository: one command runs the steps of its profiles and its guards, configured in one suwgate.yml. Tags: suwgate check, agent hooks, suwgate dev, CI workflows, Renovate preset. Terminal: suwgate check --quick prints PASS, all 8 steps in 4s (14 exceptions in suwgate.yml); suwgate step dotnet-test prints PASS, all 2 steps in 55s. Numbers: 4 profiles (web, library, dotnet, database), 25 steps the profiles bring, 36 repository guards, 14 .NET guards in xUnit, 5 hooks for agents and git, 3 reusable CI workflows." src="docs/visual/board/img/readme/hero-light.png" width="100%">
+  <img alt="suwgate, npm CLI and NuGet guards. One quality gate for every repository: one command runs the steps of its profiles and its guards, configured in one suwgate.yml. Tags: suwgate check, agent hooks, suwgate dev, CI workflows, Renovate preset. Terminal: suwgate check --quick prints PASS, all 8 steps in 4s (14 exceptions in suwgate.yml); suwgate step dotnet-test prints PASS, all 2 steps in 55s. Numbers: 4 profiles (web, library, dotnet, database), 25 steps the profiles bring, 37 repository guards, 14 .NET guards in xUnit, 3 hooks for agents and git, 3 reusable CI workflows." src="docs/visual/board/img/readme/hero-light.png" width="100%">
 </picture>
 
 suwgate is the one quality gate of a stack of repositories that agents and one developer work on: the CLI
@@ -148,7 +148,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate reworded <criterion id> | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -175,7 +175,8 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
                            prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
-                           not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
+                           not change on the branch (CI runs those); the new or changed ones run 10 times in a row without
+                           retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
                            push of it through); the run records why this round runs (first, main, ship, review, proof, ci,
                            flaky or change) and the kind of the change with its lines of product code, both worked out from the
                            branch
@@ -209,6 +210,9 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            from the server, and a report of the slowest tests; suwgate dev --help
   suwgate agents-shared    writes AGENTS.shared.md, the rules every repository shares, as this suwgate ships it, into the
                            repository root (the agents-shared guard fails until the copy is current)
+  suwgate reworded <criterion id>
+                           confirms that only the wording of a criterion changed on the branch: writes the SHA-256 of its
+                           current text into criteria-reworded.json, which the criterion-tests guard reads; commit that file
   suwgate verdict <tests|holdout|guards|tsconfig|eslint> ...
                            what the steps call after their tool: did tests run, did the .NET guards run (evidence),
                            are the strict compiler options and the eslint rules in effect, which holdout scenarios failed
