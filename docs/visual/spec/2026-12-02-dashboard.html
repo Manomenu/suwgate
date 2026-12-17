@@ -438,7 +438,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h1>Dashboard suwgate mówi, co czeka na Ciebie teraz, co mieć na uwadze i kiedy opłaca się sprzątanie</h1>
   <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-16</span><span>dopisek: struktura kodu, koszt zmiany, panel w dwóch częściach</span></div>
   <ul class="marks">
-    <li class="mark">15 nowych kryteriów, 17 zmienionych, 4 usunięte</li>
+    <li class="mark">16 nowych kryteriów, 17 zmienionych, 4 usunięte</li>
   </ul>
   <nav class="doc-nav"><a aria-current="page">Spec</a></nav>
 </header>
@@ -595,6 +595,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><code>AC-dashboard-60</code> <b>Szum recenzji osobno.</b> Ship zapisuje przy każdym znalezisku, czy PR je naprawił, a jeśli nie, to dlaczego. Znalezisko pozostawione bez zmiany kodu nie liczy się w „złapane przez review”, tylko w grupie „szum recenzji”, z liczbą od ostatniego sprzątania i trendem. Gdy szum rośnie szybciej niż trend, <code>suwgate dashboard --json</code> podaje te znaleziska z powodami, a „czas na garden” wymienia pytanie 7; garden przynosi Ci z nich jedną regułę dla recenzenta, czego nie zgłaszać, i po Twoim „tak” trafia ona do recenzenta.</li>
     <li><code>AC-dashboard-56</code> <b>Cztery rodzaje wyjątków od zasad.</b> Pytanie 8 ma grupy: obejścia w kodzie, wyłączone strażniki (także pominięty test i dyrektywa lintera z powodem), liczby bez uzasadnienia i obietnice bez strażnika. Każda grupa ma liczbę z trendem i normę 0, nawet gdy jest pusta. Każda rzecz ma powód zwykłymi słowami, datę, od kiedy jest, i jeden status: „yes, at garden” z datą, „its code changed: garden checks”, „ask you”, „remove it”, „back it” albo „waits for” ze strażnikiem.</li>
     <li><code>AC-dashboard-61</code> <b>Co czeka na garden.</b> Pytanie 9 w części Quality pokazuje, co garden weźmie przy następnym sprzątaniu i jak blisko jest progu. Nad wierszami stoi suma nadwyżek z kosztem sprzątania w PR-ach (np. „2,1 z 4,5”) z małą linią sumy, na której zamiast kanału trendu stoi przerywana linia progu, bo normą sumy jest próg; klik w małą linię, jak w każdym pytaniu, otwiera wykres sumy po każdym PR-ze od ostatniego sprzątania z linią progu i tabelą: PR, rodzaj, rozmiar, środowisko, praca, średnia, do której go porównano, i ile dołożył. Pod paskiem stoi wiersz na każdy rodzaj pracy, który da się policzyć bez modelu, z liczbą i miejscem, z którego pochodzi: zmiany plików bramki do sprawdzenia, wyjątki ze statusem „garden sprawdza” (pytanie 8), pliki do odplątania (pytanie 6), znaleziska „inne” i szum recenzji, gdy rosną szybciej niż trend (pytanie 7). Rodzaj bez pracy znika. Klik w wiersz pokazuje jego pozycje; <code>suwgate dashboard --json</code> wymienia każdą.</li>
+    <li><code>AC-dashboard-63</code> <code>AC-dashboard-NOFIT</code> <b>Nic nie wystaje.</b> Przy szerokości telefonu i szerokiego ekranu, z każdym ⓘ i każdym dużym wykresem otwartym po kolei, żaden tekst ani znak nie wychodzi poza swoje okienko ani nie zasłania innego.</li>
   </ul>
   <h3>Jak strona wygląda</h3>
   <ul class="checks">
