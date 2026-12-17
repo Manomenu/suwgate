@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DashboardInput } from "./dashboard.ts";
 import { collected, gardened, gardenPull, many, shipped, withPulls } from "./dashboardTesting.ts";
-import { renderDashboard } from "./dashboardPage.ts";
+import { INFO_TOGGLE, renderDashboard } from "./dashboardPage.ts";
 
 const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions", "garden"];
 
@@ -61,13 +61,14 @@ describe("the dashboard page", () => {
         const html = page();
 
         for (const id of ["attention", ...SECTIONS]) expect(html).toContain(`<section id="${id}"`);
-        expect(html).not.toMatch(/<script|<link|src="http|href="http/);
+        expect(html).not.toMatch(/<script[^>]* src=|<link|src="http|href="http/);
     });
 
-    it("AC-dashboard-2: has no button, form or script: the only inputs choose which chart or which row's items are open", () => {
+    it("AC-dashboard-2: has no button, form or script but the one that opens and closes ⓘ: the only inputs choose which chart or which row's items are open", () => {
         const html = page(busy());
 
-        expect(html).not.toMatch(/<button|<form|<script/);
+        expect(html.split(INFO_TOGGLE)).toHaveLength(2);
+        expect(html.replace(INFO_TOGGLE, "")).not.toMatch(/<button|<form|<script/);
         expect([...html.matchAll(/<input [^>]*>/g)].every(([input]) => /type="(radio|checkbox)"/.test(input))).toBe(true);
     });
 

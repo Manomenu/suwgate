@@ -112,6 +112,29 @@ const CUES = `
         target.blur();
         if (!seen) problems.push(name(element) + " shows no keyboard focus: render it with clickable() of dashboardPage.ts");
     };
+    const infos = [...document.querySelectorAll(".info")];
+    const tipOpen = (info) => getComputedStyle(info.querySelector(".tip")).display !== "none";
+    const openTips = () => infos.filter(tipOpen).length;
+    const tapInfo = (info) => {
+        const other = infos.find((one) => one !== info);
+        info.click();
+        if (!tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not open on a tap");
+        info.click();
+        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on a second tap");
+        info.click();
+        document.querySelector("h1").click();
+        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on a tap outside it");
+        info.click();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on Esc");
+        if (other !== undefined) {
+            info.click();
+            other.click();
+            if (openTips() !== 1) problems.push("ⓘ " + infos.indexOf(info) + " stayed open when another ⓘ opened");
+            other.click();
+        }
+        if (openTips() !== 0) problems.push("ⓘ " + infos.indexOf(info) + " left a tip open");
+    };
     const met = { opens: 0, jumps: 0 };
     const tried = new Set();
     for (const element of clickables) {
@@ -119,6 +142,7 @@ const CUES = `
         const own = Object.entries(OWN_SIGN).find(([selector]) => element.matches(selector));
         if (own !== undefined) {
             if (!element.textContent.includes(own[1])) problems.push(name(element) + " lost its own sign " + own[1]);
+            if (element.matches(".info")) tapInfo(element);
             continue;
         }
         if (element.matches('a[href^="#"]')) {
@@ -248,7 +272,7 @@ describe("the dashboard page in a browser", () => {
         },
     );
 
-    it("AC-dashboard-64: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus", () => {
+    it("AC-dashboard-64, AC-dashboard-65: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus; a tap opens and closes ⓘ, a tap outside or Esc closes it, one open at a time", () => {
         const result = measured(renderDashboard(crowded()), PHONE, CUES) as { problems: string[]; met: { opens: number; jumps: number } };
 
         expect(result.problems).toEqual([]);

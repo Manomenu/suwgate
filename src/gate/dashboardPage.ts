@@ -83,7 +83,8 @@ label.open::before{position:absolute;left:2px;top:13px}
 .crclose{cursor:pointer;padding:0 4px}
 .info{position:relative;display:inline-block;margin-left:6px;color:var(--muted);font-size:13px;font-weight:400;cursor:help;outline:none;text-transform:none;letter-spacing:0}
 .info .tip{display:none;position:absolute;left:-8px;top:22px;z-index:5;width:max-content;max-width:420px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.45;box-shadow:0 4px 16px rgba(0,0,0,.12)}
-.info:hover .tip,.info:focus .tip{display:block}
+.info.on .tip,.info:focus-visible .tip{display:block}
+@media (hover:hover){.info:hover .tip{display:block}}
 .info .tip .t-r{margin:0 0 8px}.info .tip .t-r:last-child{margin:0}
 .t-w{font-weight:600;display:flex;gap:6px;align-items:baseline}.t-i{font-size:12px}
 .t-fl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
@@ -159,6 +160,20 @@ function toggled(scope: string, id: string, shows: string): string {
     const when = (state: string): string => `#${scope}:has(#${id}:${state})`;
     return `${when("checked")} ${shows}${when("checked")} label[for="${id}"]{--turn:45deg}${when("focus-visible")} label[for="${id}"]{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}`;
 }
+
+export const INFO_TOGGLE = `<script>
+const closeAll = (except) => document.querySelectorAll(".info.on").forEach((one) => one !== except && one.classList.remove("on"));
+document.addEventListener("click", (event) => {
+    const info = event.target.closest(".info");
+    closeAll(info);
+    if (info !== null && event.target.closest(".tip") === null) info.classList.toggle("on");
+});
+document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    closeAll(null);
+    if (document.activeElement?.classList.contains("info")) document.activeElement.blur();
+});
+</script>`;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -520,5 +535,5 @@ export function renderDashboard(data: DashboardData): string {
     const css = [...built.flatMap((one) => one.css), ...queueCss, itemCss([...data.now, ...data.later])].join("");
     const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(data.name)}</title><style>${STYLE}${css}</style>`;
     const header = `<header><h1>${escapeHtml(data.name)}${headerInfo(data, sourcesOf(data), stamp(data.generated))}</h1></header>`;
-    return `<!DOCTYPE html><html lang="en"><head>${head}</head><body><main>${header}${panel(data)}${rail(data)}${built.map((one) => one.body).join("")}</main></body></html>`;
+    return `<!DOCTYPE html><html lang="en"><head>${head}</head><body><main>${header}${panel(data)}${rail(data)}${built.map((one) => one.body).join("")}</main>${INFO_TOGGLE}</body></html>`;
 }
