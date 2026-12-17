@@ -456,14 +456,14 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
 <section data-role="scenarios">
   <h2>Jak to wygląda</h2>
   <table>
-    <tr><th>PR po sprzątaniu</th><th>rodzaj, rozmiar</th><th>praca agenta</th><th>średnia tuż po sprzątaniu</th><th>do sumy</th><th>suma</th></tr>
-    <tr><td>1</td><td>funkcja, średni</td><td>50 min</td><td>40 min</td><td>+10</td><td>10</td></tr>
-    <tr><td>2</td><td>poprawka, mały</td><td>12 min</td><td>15 min</td><td>−3</td><td>7</td></tr>
-    <tr><td>3</td><td>funkcja, duży</td><td>110 min</td><td>80 min</td><td>+30</td><td>37</td></tr>
-    <tr><td>…</td><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td>14</td><td>refaktor, średni</td><td>45 min</td><td>30 min</td><td>+15</td><td><b>182</b></td></tr>
+    <tr><th>PR po sprzątaniu</th><th>gdzie</th><th>rodzaj, rozmiar</th><th>praca agenta</th><th>zwykle tam, tuż po sprzątaniu</th><th>do sumy</th><th>suma</th></tr>
+    <tr><td>1</td><td>laptop</td><td>funkcja, średni</td><td>50 min</td><td>40 min</td><td>+0,25</td><td>0,25</td></tr>
+    <tr><td>2</td><td>chmura</td><td>funkcja, średni</td><td>60 min</td><td>60 min</td><td>0</td><td>0,25</td></tr>
+    <tr><td>3</td><td>laptop</td><td>poprawka, mały</td><td>12 min</td><td>15 min</td><td>−0,20</td><td>0,05</td></tr>
+    <tr><td>…</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>21</td><td>chmura</td><td>refaktor, średni</td><td>66 min</td><td>45 min</td><td>+0,47</td><td><b>4,6</b></td></tr>
   </table>
-  <p>Ostatnie sprzątanie kosztowało 180 minut pracy agenta. Po PR-ze 14 suma 182 ≥ 180, więc zapala się „czas na garden”. Liczby są przykładowe. Definicja: AC-dashboard-9.</p>
+  <p>Ostatnie sprzątanie kosztowało tyle, co 4,5 zwykłego refaktoru średniego rozmiaru. Po PR-ze 21 suma 4,6 ≥ 4,5, więc zapala się „czas na garden”. PR 2 trwał w chmurze dłużej niż PR 1 na laptopie, a nic nie dołożył, bo w chmurze to zwykły czas. Liczby są przykładowe. Definicja: AC-dashboard-9.</p>
   <ol class="flow">
     <li><b>PR scalony.</b> Suma nadwyżek przekracza koszt ostatniego sprzątania.</li>
     <li><b>Najbliższa sesja agenta, na laptopie albo w chmurze.</b> Kontekst na starcie mówi: garden jest należny, uruchom go teraz na własnej gałęzi, przed nową pracą. AC-garden-trigger-4, 5.</li>
