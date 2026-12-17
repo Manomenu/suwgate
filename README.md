@@ -148,7 +148,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
 <summary>suwgate --help</summary>
 
 ```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path> | --json] | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -202,9 +202,6 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
                            stdout (schemaVersion 3, repository, days, generated, sources, now, later, garden, cost, work, rounds,
                            asked, parallel, structure, findings, exceptions, breakouts), no file
-  suwgate garden-ran <kind>=<count> ...
-                           records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
-                           git common directory, the cleanings suwgate dashboard measures from; a kind is a kebab-case word, a count a whole number
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
@@ -260,7 +257,7 @@ Follow these steps in order; each has the form a person types in a session and t
 | `/suwgate:dashboard-open` | you                    | the same, and opens it in your browser                                     |
 | `/suwgate:doctor`         | you                    | runs `suwgate doctor` and reports each finding with its fix                |
 | `/suwgate:ship`           | you, or a refused push | takes a finished change to a pull request (agent `shipper`)                |
-| `/suwgate:garden`         | you or a schedule      | the weekly run over documentation drift and the gate's own numbers         |
+| `/suwgate:garden`         | you or the context     | the cleaning when it pays off: documentation drift, the gate's own numbers |
 | `/suwgate:update`         | you                    | updates the plugin and checks it against the repository's suwgate          |
 
 The plugin has one agent, the shipper, with its own clean context. `/suwgate:ship` decides by the size of the change whether the shipper simplifies it and the review runs; the sizes are in the ship skill. The review and the PR proof are the suwagent skills `/suwagent:agent-review` and `/suwagent:pr-proof`; `/suwgate:ship` stops before pushing, with one message, when they are needed and suwagent is not installed.
@@ -269,7 +266,7 @@ The plugin has one agent, the shipper, with its own clean context. `/suwgate:shi
 | :---------------- | :----------------------------- | :----------------------------------------------------------------------------------------------------- |
 | `suwgate:shipper` | shell, files, `Agent`, `Skill` | takes the change to a pull request: `suwgate ship`, push, CI, simplify, and starts the suwagent skills |
 
-The plugin describes the suwgate version named at the top of its `suwgate` skill; a repository on an older package lacks `stats`, `doctor`, `dashboard` and `garden-ran`, or answers other questions on the dashboard, and the skills say so instead of working around it.
+The plugin describes the suwgate version named at the top of its `suwgate` skill; a repository on an older package lacks `stats`, `doctor` and `dashboard`, or answers other questions on the dashboard, and the skills say so instead of working around it.
 
 ## Configuration
 

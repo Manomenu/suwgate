@@ -123,14 +123,15 @@ describe("the suwgate plugin", () => {
         expect(steps[steps.findIndex((step) => step.startsWith("actions/checkout")) + 1]).toContain("Start the record of this run empty");
     });
 
-    it("has a ship skill that writes the findings of every review, fixed or not, in a fixed section of the pull request description", () => {
+    it("AC-dashboard-60: has a ship skill that writes the findings of every review, fixed or left with its reason, in a fixed section of the pull request description", () => {
         const step =
             skill("ship").split("6. **Push and open the pull request**")[1]?.split("7. **Wait for CI**")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain("pull request description");
         expect(step).toContain("`## Review findings`");
         expect(step).toContain("fixed or not");
-        expect(step).toContain("`- <kind> · <severity> · <guard> · <finding> (<file:line>)`");
+        expect(step).toContain("`- <kind> · <severity> · <guard> · <finding> (<file:line>) · fixed`");
+        expect(step).toContain("`- <kind> · <severity> · <guard> · <finding> (<file:line>) · left: <why>`");
         expect(skill("ship")).toContain("`suwgate review-kinds`");
         expect(step).toContain("`none`");
     });

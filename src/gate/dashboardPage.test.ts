@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { DashboardInput, GardenView } from "./dashboard.ts";
-import { collected, many, START, withPulls } from "./dashboardTesting.ts";
+import type { DashboardInput } from "./dashboard.ts";
+import { collected, gardenPull, many, withPulls } from "./dashboardTesting.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 
 const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions"];
-const DAY = 24 * 3_600_000;
-const garden: GardenView = { at: new Date(START + 30 * DAY).toISOString(), branch: "chore/garden-1", found: {} };
 
 function page(overrides: Partial<DashboardInput> = {}): string {
     return renderDashboard(collected(overrides));
@@ -27,11 +25,13 @@ function section(html: string, id: string): string {
 }
 
 const busy = (): Partial<DashboardInput> => ({
-    ...withPulls([
-        ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
-        ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
-    ]),
-    gardens: [garden],
+    ...withPulls(
+        [
+            ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+            ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+        ],
+        [gardenPull(30)],
+    ),
     exceptions: {
         workarounds: [
             {

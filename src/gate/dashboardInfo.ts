@@ -167,11 +167,13 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 counts(["mistakes of one kind", "since the last garden"]),
                 map([
                     ...REVIEW_KINDS.map((kind) => [escapeHtml(kind.kind), escapeHtml(kind.meaning)] as const),
+                    ["left without a change", "a finding the pull request did not fix, with the reason ship wrote: review noise"],
                     ["fixes of fresh code", "a bug fix of code written since the last garden: the mistake reached master"],
                 ]),
                 grows([
                     ["a kind", "garden makes it impossible: a guard or a fixed one"],
                     ["other", "garden brings you one new kind"],
+                    ["review noise", "garden brings you one rule for the reviewer: what not to report"],
                 ]),
                 noData("the review findings in the description of merged PRs, by suwgate ship"),
                 ...shared,

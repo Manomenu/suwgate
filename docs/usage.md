@@ -247,7 +247,8 @@ The header is the repository's name; its ⓘ gives the period, when the page was
 
 - **Now**: what blocks or misleads every run until fixed: a check of the wall (`suwgate doctor`) that does not hold, or once that the
   wall was not checked; a hook of suwgate that is not wired; a live branch whose newest run is red and on which no agent worked since;
-  the tests that passed when CI reran them (flaky) and the tests that pass on one machine and fail on another on the same commit;
+  the tests that passed when CI reran them (flaky; two or more that failed in the same CI runs are one item, a shared cause to find)
+  and the tests that pass on one machine and fail on another on the same commit;
   data that could not be read (CI, pull requests, review findings), with why and how far the data reaches.
 - **Keep in mind**: only "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
   cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1).
@@ -259,8 +260,9 @@ Then a list of the two parts (at the left on a wide screen, under the panel othe
   fix: your yes, an allow rule or a split command), 5 runs at once (the slowest step alone and at 2, 3, 4 or more at once, and the work
   they do together).
 - Quality: 6 the structure of the code per part (the reach of a change, the largest tangle and the hidden coupling: files changed
-  together on master with no dependency between them), 7 mistakes (review findings per kind since the last cleaning, and the fixes of
-  code written since then), 8 exceptions to the rules (workarounds, guards switched off, numbers without a reason, promises without a
+  together on master with no dependency between them), 7 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
+  first pull request recorded with kinds; the findings it left without a change, with their reason, as review noise; and the fixes of
+  code written since then, each line followed by its content), 8 exceptions to the rules (workarounds, guards switched off, numbers without a reason, promises without a
   guard).
 
 Every number with a history has its change since the last cleaning and a small line; a click opens its big chart, with a dashed line at
@@ -296,24 +298,26 @@ The `suwgate` plugin's SessionStart hook runs it with the repository's own binar
 their changes, reach, tangle and hidden coupling, the steps that made ship red with their fix, the names of flaky and machine-dependent
 tests, the findings of the kind "other", and the place of every exception. `/suwgate:garden` and the `insights` skill read it.
 
-| Field                                         | What it holds                                                                                   |
-| :-------------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| `schemaVersion`                               | `3`; it changes when a field is renamed or removed                                              |
-| `repository`, `days`, `generated`, `sources`  | the repository's name, the period, when the data was read, what was read from GitHub or why not |
-| `now`, `later`                                | the panel: `kind`, `text`, `fix`                                                                |
-| `garden`                                      | the extra cost since the last cleaning and its cost, in pull requests, and whether it is due    |
-| `gardens`, `versions`                         | the cleanings and the new versions of suwgate the charts mark                                   |
-| `flaky`, `machine`                            | the tests of the two Now items, with their step                                                 |
-| `cost`, `work`, `rounds`, `asked`, `parallel` | questions 1 to 5; `cost.pulls` has every merged pull request the numbers come from              |
-| `structure`, `findings`, `exceptions`         | questions 6 to 8                                                                                |
-| `breakouts`                                   | every number that grows faster than its trend: question, row, column and the number itself      |
+| Field                                         | What it holds                                                                                                                                               |
+| :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`                               | `3`; it changes when a field is renamed or removed                                                                                                          |
+| `repository`, `days`, `generated`, `sources`  | the repository's name, the period, when the data was read, what was read from GitHub or why not                                                             |
+| `now`, `later`                                | the panel: `kind`, `text`, `fix`                                                                                                                            |
+| `garden`                                      | the extra cost since the last cleaning and its cost, in pull requests, whether it is due, and `calledByPulls`, the extra cost that called the last cleaning |
+| `gardens`, `versions`                         | the cleanings (`from`, `at`, `pulls`) and the new versions of suwgate the charts mark                                                                       |
+| `flaky`, `machine`                            | the tests of the Now items, with their step; a flaky test also with its CI `runs`                                                                           |
+| `cost`, `work`, `rounds`, `asked`, `parallel` | questions 1 to 5; `cost.pulls` has every merged pull request the numbers come from                                                                          |
+| `structure`, `findings`, `exceptions`         | questions 6 to 8                                                                                                                                            |
+| `breakouts`                                   | every number that grows faster than its trend: question, row, column and the number itself                                                                  |
 
 A number is `{unit, value, change, samples, trend}`, and `trend` has its daily `points`, the counts `before` and `after` the last
 cleaning, the fitted `channel` (or `null` when too few) and `off` (`worse`, `better` or `null`).
 
-`suwgate garden-ran <kind>=<count> [<kind>=<count> ...]` (for example `suwgate garden-ran docs=3 guards=2`) is the trace of a cleaning
-run: it appends one line `{at, branch, found}` to `suwgate-garden.jsonl` in the git common directory, and the dashboard reads them as
-the cleanings it measures from. A kind is a kebab-case word and a count a whole number from 0; anything else exits 2. `/suwgate:garden` ends with it.
+A cleaning is the pull requests of `chore/garden-<date>` and `chore/garden-<date>-<n>` branches merged on GitHub, one cleaning per
+`<date>`; the newest of them merged is the date of that cleaning. The dashboard and `suwgate context` read them from the same list of
+merged pull requests, kept in `suwgate-merged-pulls.json` in the git common directory and read again only from the day of the newest
+one, so every machine, the cloud and CI count from the same last cleaning. When it is time for garden, `suwgate context` tells the
+agent at session start to run `/suwgate:garden` before other work, or names the open pull request of a cleaning under way.
 
 ## Holdout scenarios: tests the agent cannot see or edit
 
@@ -460,7 +464,7 @@ The guard `garden-registry` fails on an entry that breaks the schema, with its l
 its file: remove the entry. The guards switched off are not written here: the exceptions and skips of `suwgate.yml`, a skipped test
 (`it.skip`, `describe.skip`, `test.skip`, `test.fixme`, `skipIf`, xUnit's `Skip =`) and a linter directive (`SuppressMessage`,
 `# shellcheck disable=`) are found by scanning, each with its place, the day its line was last written and whether its code changed
-after the last `suwgate garden-ran`.
+after the last cleaning.
 
 ## Hooks
 

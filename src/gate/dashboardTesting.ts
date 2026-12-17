@@ -80,10 +80,9 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         liveBranches: new Set(),
         wall: [],
         hooks: wiredHooks,
-        gardens: [],
         events: [],
         askRules: [],
-        findings: { state: "read", reason: "", findings: [] },
+        findings: { state: "read", reason: "", since: null, findings: [] },
         fresh: () => false,
         code: [],
         past: [],
@@ -175,10 +174,20 @@ export function many(count: number, fromDay: number, options: ShipOptions = {}):
     return Array.from({ length: count }, (_, index) => shipped(fromDay + index, `feature/p${fromDay + index}`, fromDay + index, options));
 }
 
-export function withPulls(items: readonly Shipped[]): Partial<DashboardInput> {
+export function withPulls(items: readonly Shipped[], others: readonly MergedPull[] = []): Partial<DashboardInput> {
     return {
         runs: items.flatMap((item) => item.runs),
         events: items.flatMap((item) => item.events),
-        pulls: { state: "read" as const, reason: "", pulls: items.map((item) => item.pull) },
+        pulls: { state: "read" as const, reason: "", pulls: [...items.map((item) => item.pull), ...others] },
     };
+}
+
+export function gardenPull(day: number, number = 900 + day): MergedPull {
+    const at = iso(START + day * 24 * HOUR);
+    return { number, branch: `chore/garden-${at.slice(0, 10)}`, createdAt: at, mergedAt: at };
+}
+
+export function gardened(input: Partial<DashboardInput>, ...days: number[]): Partial<DashboardInput> {
+    const read = input.pulls ?? { state: "read" as const, reason: "", pulls: [] };
+    return { ...input, pulls: { ...read, pulls: [...read.pulls, ...days.map((day) => gardenPull(day))] } };
 }

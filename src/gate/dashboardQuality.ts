@@ -1,6 +1,6 @@
 import { hiddenCoupling, worstFiles, type Commit, type CoupledPair, type WorstFile } from "./coupling.ts";
 import type { Frame, MergedPull, Pull } from "./dashboardSpeed.ts";
-import type { ReviewFinding } from "./findings.ts";
+import type { FindingsView, ReviewFinding } from "./findings.ts";
 import type { RunRecord } from "./history.ts";
 import { OTHER_KIND, REVIEW_KINDS } from "./reviewKinds.ts";
 import type { RuleException, RuleExceptions } from "./ruleExceptions.ts";
@@ -148,34 +148,46 @@ interface FindingRow {
 
 export interface Findings {
     caught: FindingRow[];
+    noise: Figure;
+    noisy: ReviewFinding[];
     fresh: Figure;
     freshFixes: number[];
 }
 
 export function findings(
-    found: readonly ReviewFinding[],
+    view: FindingsView,
     merged: readonly MergedPull[],
     pulls: readonly Pull[],
-    fresh: (pull: Pull, since: string | null) => boolean,
+    fresh: (pull: Pull, since: string) => boolean,
     gardens: readonly string[],
+    firstMeasurement: string,
     frame: Frame,
 ): Findings {
-    const dated = found.map((finding) => ({ ...finding, at: finding.mergedAt }));
-    const pullDates = merged.map((pull) => ({ at: pull.mergedAt })).sort((a, b) => a.at.localeCompare(b.at));
-    const kinds = REVIEW_KINDS.map((kind) => kind.kind).filter((kind) => dated.some((finding) => finding.kind === kind));
+    const recorded = view.since;
+    const dated = view.findings.map((finding) => ({ ...finding, at: finding.mergedAt }));
+    const kept = dated.filter((finding) => finding.fixed);
+    const left = dated.filter((finding) => !finding.fixed);
+    const allDates = merged.map((pull) => ({ at: pull.mergedAt })).sort((a, b) => a.at.localeCompare(b.at));
+    const pullDates = allDates.filter((pull) => recorded !== null && pull.at >= recorded);
+    const kinds = REVIEW_KINDS.map((kind) => kind.kind).filter((kind) => kept.some((finding) => finding.kind === kind));
     const fixes = pulls
-        .filter((pull) => pull.kind === "bug fix" && fresh(pull, gardenBefore(gardens, pull.mergedAt)))
+        .filter((pull) => pull.kind === "bug fix" && fresh(pull, gardenBefore(gardens, pull.mergedAt) ?? firstMeasurement))
         .map((pull) => ({ at: pull.mergedAt, number: pull.number }));
+    const noise = countFigure("findings", left, pullDates, gardens, frame);
+    const undated = ({ at: _at, ...finding }: ReviewFinding & Dated): ReviewFinding => finding;
     return {
         caught: kinds.map((kind) => {
-            const own = dated.filter((finding) => finding.kind === kind);
+            const own = kept.filter((finding) => finding.kind === kind);
             return {
                 kind,
                 count: countFigure("findings", own, pullDates, gardens, frame),
-                findings: kind === OTHER_KIND ? own.map(({ at: _at, ...finding }) => finding) : [],
+                findings: kind === OTHER_KIND ? own.map(undated) : [],
             };
         }),
-        fresh: countFigure("fixes", fixes, pullDates, gardens, frame),
+        noise,
+        noisy:
+            noise.trend.off === "worse" ? left.filter((finding) => frame.garden === null || finding.at >= frame.garden).map(undated) : [],
+        fresh: countFigure("fixes", fixes, allDates, gardens, frame),
         freshFixes: fixes.map((fix) => fix.number),
     };
 }

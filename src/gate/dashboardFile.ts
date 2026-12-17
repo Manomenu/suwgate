@@ -3,22 +3,15 @@ import { homedir } from "node:os";
 import path from "node:path";
 
 import { isProductCode, type CodeLayout } from "./changeKind.ts";
-import { allRuns, firstLine, gh, type CiView, type Gh } from "./ciHistory.ts";
+import { allRuns, type CiView } from "./ciHistory.ts";
 import { loadConfig, type Catalog, type Config } from "./config.ts";
 import type { Commit } from "./coupling.ts";
-import {
-    collectDashboard,
-    hookRows,
-    type DashboardData,
-    type GardenView,
-    type MergedPull,
-    type PullsView,
-    type WallCheck,
-} from "./dashboard.ts";
+import { collectDashboard, hookRows, type DashboardData, type WallCheck } from "./dashboard.ts";
 import { dashboardJson } from "./dashboardJson.ts";
+import { gardensOf } from "./dashboardGarden.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 import type { Pull } from "./dashboardSpeed.ts";
-import type { FindingsView } from "./findings.ts";
+import { findingsOf, type MergedView } from "./findings.ts";
 import { inCommonDir } from "./history.ts";
 import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
 import type { RuleExceptions } from "./ruleExceptions.ts";
@@ -28,11 +21,8 @@ import { readTiming, TIMING_FILE } from "./timing.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
 const MAIN_BRANCH = "master";
-const PULL_LIMIT = "1000";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const COMMIT_MARK = "\u0001";
-
-export const GARDEN_TRACE_FILE = "suwgate-garden.jsonl";
 
 export interface DashboardRequest {
     cwd: string;
@@ -42,9 +32,7 @@ export interface DashboardRequest {
     catalog: Catalog;
     wall: (root: string) => Promise<readonly WallCheck[]>;
     ci: (root: string, now: Date) => Promise<CiView>;
-    pulls: (root: string, since: Date) => Promise<PullsView>;
-    findings: (root: string) => Promise<FindingsView>;
-    gardens: (file: string | null) => GardenView[];
+    merged: (root: string) => Promise<MergedView>;
     exceptions: (root: string, lastGarden: string | null, now: Date) => RuleExceptions;
 }
 
@@ -101,38 +89,6 @@ export function liveBranches(root: string): Set<string> {
     );
 }
 
-function pullOf(value: unknown): MergedPull | null {
-    if (typeof value !== "object" || value === null) return null;
-    const item = value as Record<string, unknown>;
-    const { number, headRefName, createdAt, mergedAt } = item;
-    if (typeof number !== "number" || typeof headRefName !== "string" || typeof createdAt !== "string" || typeof mergedAt !== "string")
-        return null;
-    return { number, branch: headRefName, createdAt, mergedAt };
-}
-
-export async function mergedPulls(root: string, since: Date, run: Gh = gh): Promise<PullsView> {
-    const result = await run(root, [
-        "pr",
-        "list",
-        "--state",
-        "merged",
-        "--search",
-        `merged:>=${since.toISOString().slice(0, 10)}`,
-        "--json",
-        "number,headRefName,createdAt,mergedAt",
-        "--limit",
-        PULL_LIMIT,
-    ]);
-    if (!result.ok) return { state: "unavailable", reason: firstLine(result.stderr), pulls: [] };
-    try {
-        const parsed: unknown = JSON.parse(result.stdout);
-        const pulls = Array.isArray(parsed) ? parsed.flatMap((item) => pullOf(item) ?? []) : [];
-        return { state: "read", reason: "", pulls };
-    } catch {
-        return { state: "unavailable", reason: "gh answered something that is not a list of pull requests", pulls: [] };
-    }
-}
-
 function askRules(root: string, home: string = homedir()): string[] {
     const files = [
         path.join(root, ".claude/settings.json"),
@@ -183,8 +139,7 @@ function removedLines(diff: string): Map<string, string[]> {
     return found;
 }
 
-export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: string | null): boolean {
-    if (since === null) return true;
+export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: string): boolean {
     if (pull.commit === null) return false;
     const before = git(root, [
         "rev-list",
@@ -201,7 +156,7 @@ export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: st
     const limit = Date.parse(since) / 1000;
     return [...changed].some(([file, ranges]) => {
         if (!isProductCode(file, layout)) return false;
-        const blame = git(root, ["blame", "--porcelain", ...ranges.flatMap((range) => ["-L", range]), base, "--", file]) ?? "";
+        const blame = git(root, ["blame", "--porcelain", "-M", "-C", ...ranges.flatMap((range) => ["-L", range]), base, "--", file]) ?? "";
         return [...blame.matchAll(/^committer-time (\d+)$/gm)].some((found) => Number(found[1]) > limit);
     });
 }
@@ -210,9 +165,8 @@ async function collect(request: DashboardRequest, root: string, config: Config):
     const now = request.now();
     const ci = await request.ci(root, now);
     const runs = allRuns(root);
-    const gardens = request.gardens(inCommonDir(root, GARDEN_TRACE_FILE));
-    const earliest = new Date(Math.min(now.getTime() - request.days * DAY_MS, ...runs.map((run) => Date.parse(run.at))));
-    const pulls = await request.pulls(root, earliest);
+    const merged = await request.merged(root);
+    const gardens = gardensOf(merged.pulls);
     const lastGarden = gardens.at(-1)?.at ?? null;
     const since = now.getTime() - request.days * DAY_MS;
     const firstMeasured = Math.min(
@@ -225,14 +179,13 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         now,
         runs,
         ci,
-        pulls,
+        pulls: { state: merged.state, reason: merged.reason, pulls: merged.pulls },
         liveBranches: liveBranches(root),
         wall: await request.wall(root),
         hooks: hookRows((file) => readOptional(path.join(root, file)), git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? ""),
-        gardens,
         events: readTiming(inCommonDir(root, TIMING_FILE)),
         askRules: askRules(root),
-        findings: await request.findings(root),
+        findings: findingsOf(merged),
         fresh: (pull, since) => freshFix(root, config, pull, since),
         code: partGraphs((file) => readFileSync(path.join(root, file), "utf8"), config.profiles, config.directories, repositoryFiles(root)),
         past: pastStructure(root, mainRef(root), config, since, Math.min(now.getTime(), firstMeasured - DAY_MS)),

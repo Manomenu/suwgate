@@ -74,7 +74,7 @@ label.pick:hover svg{outline:1px solid var(--line);outline-offset:2px}
 .info .tip .t-r{margin:0 0 8px}.info .tip .t-r:last-child{margin:0}
 .t-w{font-weight:600;display:flex;gap:6px;align-items:baseline}.t-i{font-size:12px}
 .t-fl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-.t-b,.t-k{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:1px 7px;background:var(--bg);white-space:nowrap}
+.t-b,.t-k{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:1px 7px;background:var(--bg);white-space:normal;max-width:100%;overflow-wrap:anywhere}
 .t-ar{color:var(--muted);padding:0 2px}
 .t-mp{display:grid;grid-template-columns:auto auto 1fr;gap:3px 6px;align-items:baseline}
 .t-mp>span:nth-child(3n+1){font-weight:600}
@@ -283,7 +283,7 @@ function subRows(rows: readonly string[]): string[] {
 }
 
 function findingsBody(data: DashboardData, charts: Charts): string {
-    const { caught, fresh } = data.findings;
+    const { caught, noise, fresh } = data.findings;
     const kindRow = (name: string, figure: Figure) =>
         `<tr><td class="name">${escapeHtml(name)}</td>${figureCells(figure, charts, `Findings since the last garden · ${name}`)}</tr>`;
     return table([
@@ -292,6 +292,8 @@ function findingsBody(data: DashboardData, charts: Charts): string {
         ...(caught.length === 0
             ? subRows([`<tr><td class="name">no finding recorded yet</td><td></td><td></td><td></td></tr>`])
             : subRows(caught.map((row) => kindRow(row.kind, row.count)))),
+        `<tr class="grp"><td class="name"><b>review noise</b></td><td></td><td></td><td></td></tr>`,
+        ...subRows([kindRow("left without a change", noise)]),
         `<tr class="grp"><td class="name"><b>got past the review</b></td><td></td><td></td><td></td></tr>`,
         ...subRows([kindRow("fixes of fresh code", fresh)]),
     ]);
