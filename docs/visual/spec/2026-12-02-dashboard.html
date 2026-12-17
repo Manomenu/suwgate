@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard suwgate</title>
+<meta name="claude:search" content="Specyfikacja dashboardu suwgate: strony, która pokazuje, gdzie proces wysyłki zmian traci czas i czy kod się plącze. Czytelnik zatwierdza kryteria akceptacji i odpowiada na pytania otwarte. Jedna jasna kolumna z listą kryteriów, tabelą i schematem pętli sprzątania.">
 <!--
   suwagent visual document. Copy this file, then replace only TITLE and the
   content between CONTENT START and CONTENT END. Leave the <style> and <script>
@@ -434,11 +435,10 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
 <!-- CONTENT START -->
 <header class="doc-head">
   <span class="doc-kind">Spec</span>
-  <h1>Dashboard suwgate odpowiada na pytania o czas PR i mówi, co poprawić</h1>
-  <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-07</span><span>przebudowa wersji z 2026-12-02</span></div>
+  <h1>Dashboard suwgate mówi, co czeka na Ciebie teraz, co mieć na uwadze i kiedy opłaca się sprzątanie</h1>
+  <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-16</span><span>dopisek: struktura kodu, koszt zmiany, panel w dwóch częściach</span></div>
   <ul class="marks">
-    <li class="mark">kryteria poniżej</li>
-    <li class="mark holds">zatwierdzone przez właściciela</li>
+    <li class="mark">11 nowych kryteriów, 16 zmienionych, 4 usunięte</li>
   </ul>
   <nav class="doc-nav"><a aria-current="page">Spec</a></nav>
 </header>
@@ -446,38 +446,102 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
 <section data-role="goal">
   <h2>Cel i stałe</h2>
   <p><b>Cel:</b> właściciel wie, który krok procesu ship skrócić albo naprawić i jak, a każda wskazówka ma oparcie w danych. Przykład z suwstocks: e2e trwa 48 s, gdy biegnie samo, i 119 s przy 4 przebiegach naraz, więc wiadomo, że ograniczyć trzeba równoległość, a nie same testy.</p>
+  <p><b>Cel, część druga:</b> właściciel widzi, czy kod się plącze i gdzie, bez czytania kodu, a sprzątanie odplątuje najgorsze miejsca. Przykład z suwstocks (szacunek, 2026-12-16): w części .NET 46 z 220 plików ontologii tworzy jeden splot, a zmiana jednego pliku sięga średnio 25% kodu tej części; w serwerze to 4% i splotu nie ma.</p>
+  <p><b>Cel, część trzecia:</b> patrząc na jedno pytanie, właściciel widzi, czy od ostatniego sprzątania coś zmieniło się na tyle, że trzeba zareagować, np. puścić garden, i nie musi niczego doliczać. Przykład: w wierszu „after merging the main branch” stoi „1.5 +0.4” na czerwono.</p>
   <ul class="leads">
     <li><b>Żadnej zmyślonej odpowiedzi.</b> Gdy brakuje danych, pytanie mówi „brak danych” i wyjaśnia, co je zapisuje. Liczba z próbki mniejszej niż 5 nie jest pokazywana.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
     <li><b>Na stronie jest tylko to, co prowadzi do decyzji.</b> Część, z której nic nie wynika, to szum, nawet przy poprawnych danych.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
+    <li><b>Spokojna strona.</b> Widać tylko sygnał, a każde wyjaśnienie czeka pod ⓘ, aż po nie sięgniesz, i też jest obrazkiem, nie ścianą tekstu. Na co nie musisz patrzeć codziennie, tego strona nie pokazuje.<span class="note">Twarde wymaganie właściciela, 2026-12-16</span></li>
     <li><b>GitHub trzyma artefakty CI publicznego repozytorium najwyżej 90 dni.</b> Najdłuższy okres strony to 90 dni.<span class="note">Dokumentacja GitHub Actions</span></li>
   </ul>
-  <p class="muted">Usunięte: części Gałęzie, Suwagent, Kryteria i Co mamy, udział czerwonych szybkich bramek, przebiegi dziennie, tryb na żywo i zwijane części. Żadna z nich nie odpowiada na pytanie o czas PR, a kryteriów pilnuje już krok criteria w bramce.</p>
+  <p class="muted">Usunięte: części Gałęzie, Suwagent, Kryteria i Co mamy, udział czerwonych szybkich bramek, przebiegi dziennie, tryb na żywo i zwijane części. Żadna z nich nie odpowiada na pytanie o czas PR, a kryteriów pilnuje już krok criteria w bramce. Usunięte jest też hasło pod nazwą („Where shipping loses time and what to change”), bo nic z niego nie wynika.</p>
 </section>
 
 <section data-role="scenarios">
   <h2>Jak to wygląda</h2>
-  <p>Jedna kolumna czytana z góry na dół, bez zwijania. Najpierw panel uwagi, potem sześć pytań, każde otwarte wnioskiem w jednym zdaniu.</p>
+  <p>Jedna kolumna czytana z góry na dół, bez zwijania. Najpierw panel w dwóch częściach, potem dziewięć pytań, każde od razu z tabelą, bez zdania, które powtarza jej liczby. Przy liczbie stoi tylko zmiana od ostatniego sprzątania, w kolorze („52 min ▲ 37%”, „4 +1”), bez „było” i bez osobnej kolumny.</p>
+  <figure>
+    <img src="img/2026-12-02-dashboard-a.png" alt="Cały dashboard">
+    <figcaption>Cały dashboard na danych suwstocks, z przełącznikiem środowisk. Pytania 1, 2, 3, 6–8 i pozycja „garden” mają przykładowe liczby.</figcaption>
+  </figure>
+  
+  <figure>
+    <img src="img/2026-12-02-dashboard-work-info.png" alt="ⓘ pytania 2">
+    <figcaption>Pytanie 2: minuty na PR na tle trendu, bez udziału. AC-dashboard-40.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-pick.png" alt="Pytanie 1 z otwartym dużym wykresem">
+    <figcaption>Klik w małą linię „agent work” przy new feature · medium rozwija jej duży wykres. AC-dashboard-38.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-cost-rounds.png" alt="Pytanie 1 z otwartym wykresem rund">
+    <figcaption>Pytanie 1: drugi rodzaj dużego wykresu, rundy, otwarty kliknięciem w małą linię w kolumnie „rounds”. AC-dashboard-38.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-structure-reach.png" alt="Pytanie 6 z otwartym wykresem zasięgu zmiany">
+    <figcaption>Pytanie 6: drugi rodzaj dużego wykresu, zasięg zmiany .NET. AC-dashboard-48.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-trend.png" alt="Wybicie ponad kanał trendu, powiększone">
+    <figcaption>Kanał trendu w powiększeniu: stały wzrost mieści się w pasie, a wybicie ponad niego robi kropkę czerwoną i daje linię ⚠. AC-dashboard-53.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-rounds-info.png" alt="ⓘ pytania 3">
+    <figcaption>Pytanie 3: powody rundy i co je obniża. AC-dashboard-41.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-asked.png" alt="Pytanie 4">
+    <figcaption>Pytanie 4: co zatrzymuje agenta, jak często i jaka poprawka. AC-dashboard-42.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-parallel-info.png" alt="ⓘ pytania 5">
+    <figcaption>Pytanie 5: praca przebiegów naraz jako wielokrotność jednego przebiegu. AC-dashboard-43.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/2026-12-02-dashboard-hover.png" alt="ⓘ pytania 1">
+    <figcaption>Pytanie 1 z otwartym ⓘ w stałej kolejności części. AC-dashboard-50.</figcaption>
+  </figure>
+
+  <h3>Część, sekcja, wiersz</h3>
+  <ul class="leads">
+    <li><b>Część</b> to jedno z dwóch podstawowych pytań: <i>Speed</i>, czyli czy shipowanie drożeje i gdzie traci (sekcje 1–5), oraz <i>Quality</i>, czyli czy repo zostaje zdrowe (sekcje 6–8).</li>
+    <li><b>Sekcja</b> to jedno pytanie, na które odpowiada jedna Twoja decyzja. Wszystkie jej wiersze mają te same kolumny, czyli tę samą miarę, to samo odniesienie i ten sam rodzaj poprawki.</li>
+    <li><b>Wiersz</b> to jeden przypadek tej miary: rodzaj, przyczyna, część kodu albo konkretna rzecz. Wiersze tej samej miary mogą stać w grupach z nagłówkiem. Rzeczy grupy są wcięte i spięte z nagłówkiem linią zakresu.</li>
+    <li><b>Spis</b> pokazuje obie części z ich sekcjami i liczbą ⚠ przy każdej. Stoi z lewej, gdy obok wyśrodkowanej strony jest miejsce, a inaczej na górze, pod panelem. Pytanie części jest pod ⓘ przy jej nazwie.</li>
+  </ul>
+  <h3>Po co jest każda sekcja</h3>
+  <p>Sekcja jest na stronie tylko wtedy, gdy wypełnia każdą kolumnę i ma jedną miarę. Dwie sekcje o tej samej mierze i tej samej decyzji to jedna sekcja.</p>
   <table>
-    <tr><th>Część</th><th>Na co odpowiada</th></tr>
-    <tr><td>Czeka na Ciebie</td><td>co utknęło, co łamie się notorycznie albo losowo, co z murem i hakami, co z budżetem szybkiej bramki i ze sprzątaniem</td></tr>
-    <tr><td>1. Czas PR</td><td>ile trwa PR od pierwszego przebiegu na gałęzi do scalenia i czy to się skraca</td></tr>
-    <tr><td>2. Gdzie idzie czas</td><td>który rodzaj pracy zajmuje najwięcej czasu</td></tr>
-    <tr><td>3. Rundy</td><td>ile razy PR przechodzi ship i dlaczego wraca</td></tr>
-    <tr><td>4. Czekanie na Ciebie</td><td>o co agent pyta i ile na to czeka</td></tr>
-    <tr><td>5. Równoległość</td><td>czy przebiegi naraz spowalniają najwolniejszy krok</td></tr>
-    <tr><td>6. Losowe testy</td><td>które testy padają i przechodzą na tym samym kodzie</td></tr>
+    <tr><th>Sekcja</th><th>Decyzja, którą podejmujesz</th><th>Na czym stoi</th><th>Do czego porównujesz</th><th>Gdy źle</th></tr>
+    <tr><td>Teraz</td><td>co naprawić, zanim cokolwiek innego</td><td>wymaganie: master bierze tylko zieloną bramkę, a test mówi prawdę</td><td>normą jest pusto</td><td>poprawka stoi pod pozycją</td></tr>
+    <tr><td>Do pamiętania</td><td>czy uruchomić garden</td><td>Twoja decyzja: sprzątanie, gdy nadwyżka kosztu dorówna jego cenie (2026-12-16)</td><td>nadwyżka kosztu PR-ów wobec ceny ostatniego sprzątania</td><td><code>/suwgate:garden</code>, od wybić z trendu</td></tr>
+    <tr><td>1. Koszt zmiany</td><td>czy shipowanie drożeje</td><td>cel dashboardu: decydować, jak optymalizować shipowanie (2026-12-07)</td><td>trend tego samego rodzaju i rozmiaru</td><td>pytanie 2 albo 3 mówi, gdzie</td></tr>
+    <tr><td>2. Gdzie idzie czas</td><td>co przyspieszyć najpierw</td><td>ten sam cel; minuty z haka czasu</td><td>trend minut na PR</td><td>najwolniejszy krok bramki albo CI; własna praca → pytanie 6</td></tr>
+    <tr><td>3. Dlaczego ship biegnie znowu</td><td>którą przyczynę rundy wyciąć</td><td>ten sam cel; każda runda ma zapisany powód</td><td>trend rund na PR</td><td>przyczyna → poprawka; który krok zrobił ship czerwonym, garden bierze z <code>--json</code></td></tr>
+    <tr><td>4. Co zatrzymuje agenta</td><td>którą zgodę zamienić w regułę</td><td>Twoja decyzja: autonomia, mało zatrzymań (2026-12-09)</td><td>normą jest 0, i trend</td><td>allow rule, split albo Twoje „tak”</td></tr>
+    <tr><td>5. Przebiegi naraz</td><td>ile agentów puszczać naraz</td><td>Twoja decyzja: 4 naraz, próba 5 odłożona do pomiaru</td><td>1× to jeden przebieg sam</td><td>najwyższe × to najlepsza liczba</td></tr>
+    <tr><td>6. Struktura kodu</td><td>gdzie sprzątać</td><td>Twoja decyzja: splot w dashboardzie, garden odplątuje (2026-12-16)</td><td>trend zasięgu i splotu</td><td>garden odplątuje najgorsze pliki z <code>--json</code></td></tr>
+    <tr><td>7. Błędy</td><td>który rodzaj błędu uczynić niemożliwym</td><td>zasada repo: błąd niemożliwy albo głośny</td><td>trend liczby od ostatniego sprzątania</td><td>garden dodaje albo naprawia strażnika; błąd, który przeszedł review, liczy się tak samo</td></tr>
+    <tr><td>8. Wyjątki od zasad</td><td>czy każdy wyjątek jeszcze trzyma: obejście, wyłączony strażnik, liczba bez uzasadnienia, obietnica bez strażnika</td><td>zasady repo, od których to wyjątki</td><td>normą jest 0 w każdej grupie, i trend</td><td>garden usuwa, co może; liczby i obietnice rozstrzygasz Ty</td></tr>
   </table>
+  <p>Pętla sprzątania: koszt zmiany mówi, kiedy sprzątanie się opłaca, struktura mówi, gdzie sprzątać, a następny pomiar pokazuje, czy pomogło.</p>
+  <div class="flow">
+    <div><span class="tag accent">AC-dashboard-37</span><h4>Pytanie 1</h4><p class="when">PR-y drożeją</p></div>
+    <div><span class="tag accent">AC-dashboard-9</span><h4>Do pamiętania</h4><p class="when">sprzątanie już się opłaca</p></div>
+    <div><span class="tag accent">AC-dashboard-48, 49</span><h4>Pytanie 6</h4><p class="when">gdzie sprzątać</p></div>
+    <div class="alt"><span class="tag note">agent</span><h4>Garden</h4><p class="when">odplątuje w małych PR</p></div>
+  </div>
 </section>
 
 <section data-role="acceptance">
   <h2>Co obiecujemy</h2>
   <h3>Gdy uruchamiasz komendę</h3>
   <ul class="checks">
-    <li><code>AC-dashboard-1</code> <b>Jeden plik, który działa bez sieci.</b> <code>suwgate dashboard</code> w repozytorium z <code>suwgate.yml</code> tworzy jeden plik HTML i wypisuje jego ścieżkę. Plik otwarty bez sieci i bez serwera pokazuje panel uwagi i sześć pytań.</li>
+    <li><code>AC-dashboard-1</code> <b>Jeden plik, który działa bez sieci.</b> <code>suwgate dashboard</code> w repozytorium z <code>suwgate.yml</code> tworzy jeden plik HTML i wypisuje jego ścieżkę. Plik otwarty bez sieci i bez serwera pokazuje panel uwagi i siedem pytań.</li>
     <li><code>AC-dashboard-2</code> <b>Niczego nie zmienia.</b> Komenda nie zmienia niczego poza swoim plikiem i własną kopią przebiegów CI w katalogu gita: nie uruchamia bramki, nie dopisuje przebiegu do historii, nie zmienia ustawień GitHuba. Strona nie ma przycisku ani formularza, który cokolwiek uruchamia.</li>
-    <li><code>AC-dashboard-11</code> <b>Nagłówek mówi, skąd są liczby.</b> Nagłówek podaje repozytorium, okres, czas wygenerowania i źródła: tę maszynę, CI z czasem, do którego je odczytano, i pull requesty z GitHuba. Domyślny okres to 90 dni, a <code>--days n</code> skraca go dla wszystkich liczb.</li>
-    <li><code>AC-dashboard-21</code> <b>Te same dane dla programu.</b> <code>suwgate dashboard --json</code> wypisuje dane strony jako jeden obiekt z wersją schematu i nie zapisuje pliku. Liczby są takie same jak na stronie.</li>
-    <li><code>AC-dashboard-10</code> <b>Bez danych strona mówi „brak danych”.</b> Bez zapisanych przebiegów strona powstaje, a każde pytanie mówi, że nie ma danych, i wymienia, co je zapisuje.</li>
+    <li><code>AC-dashboard-11</code> <b>Nagłówek to sama nazwa repozytorium.</b> Skąd są liczby, mówi ⓘ przy nazwie: okres, czas wygenerowania i źródła, czyli ta maszyna, CI z czasem, do którego je odczytano, i pull requesty z GitHuba. Domyślny okres to 90 dni, a <code>--days n</code> skraca go dla wszystkich liczb.</li>
+    <li><code>AC-dashboard-21</code> <b>CLI ma wszystko, co strona, i szczegóły.</b> <code>suwgate dashboard --json</code> wypisuje jeden obiekt z wersją schematu i nie zapisuje pliku. Ma wszystko, co pokazuje strona: każdą pozycję panelu z poprawką, każdą liczbę ze zmianą i jej linią, każde ⚠ wybicia z trendu z pytaniem, wierszem, kanałem i punktami. Nigdy nie ma mniej niż strona. Ma też szczegóły, których strona celowo nie pokazuje, bo czyta ją człowiek: najgorsze pliki splotu z ich zależnościami, kroki, które robią ship czerwonym, z poprawką, nazwy testów losowych i zależnych od maszyny obejścia i wyłączone strażniki z miejscem i dowodem oraz miejsce każdej liczby bez uzasadnienia i każdej obietnicy bez strażnika. Garden i agent biorą z niego, co i gdzie naprawić.</li>
+    <li><code>AC-dashboard-10</code> <b>Bez danych strona mówi „brak danych”.</b> Bez zapisanych przebiegów strona powstaje, a każde pytanie mówi, że nie ma danych. Co je zapisuje, mówi ⓘ tego pytania.</li>
     <li><code>AC-dashboard-28</code> <b>Jedna komenda pokazuje stronę.</b> <code>suwgate dashboard --open</code> zapisuje stronę, wypisuje jej ścieżkę i otwiera ją w domyślnej przeglądarce. <code>--serve</code> i <code>--port</code> kończą się błędem, który mówi, że strona jest plikiem, i podaje <code>suwgate dashboard --open</code>.</li>
   </ul>
   <h3>Co zapisuje historia</h3>
@@ -485,38 +549,52 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><code>AC-dashboard-22</code> <b>CI zostawia każdy przebieg.</b> Bramka w CI (<code>gate.yml</code>) zostawia zapis każdego przebiegu, zielonego i czerwonego, jako artefakt <code>gate-history</code> przechowywany 90 dni.</li>
     <li><code>AC-dashboard-23</code> <b>Dociąga tylko nowe przebiegi CI.</b> Dashboard dociąga z GitHuba tylko przebiegi CI nowsze niż ostatni, który już odczytał; pierwszy raz bierze ostatnie 90 dni. Gdy nie ma nowych, nie pobiera żadnego artefaktu. Odczytane trzyma lokalnie 90 dni, każdy z gałęzią, commitem i adresem przebiegu.</li>
     <li><code>AC-dashboard-24</code> <b>Jedna historia.</b> Przebiegi CI i tej maszyny tworzą jedną historię, z której liczą się wszystkie odpowiedzi.</li>
-    <li><code>AC-dashboard-25</code> <b>Bez GitHuba strona i tak powstaje.</b> Gdy GitHuba nie da się zapytać, strona powstaje z przebiegów tej maszyny i z tego, co odczytano wcześniej, a nagłówek mówi, że CI i pull requestów nie odczytano i dlaczego. <code>--no-ci</code> nie pyta GitHuba o nic poza murem.</li>
+    <li><code>AC-dashboard-25</code> <b>Bez GitHuba strona i tak powstaje.</b> Gdy GitHuba nie da się zapytać, strona powstaje z przebiegów tej maszyny i z tego, co odczytano wcześniej, a panel ma pozycję, że CI i pull requestów nie odczytano, dlaczego i do kiedy sięgają dane. Pominięcie ich na Twoje życzenie (<code>--no-ci</code>) nie jest pozycją panelu, tylko stoi pod ⓘ przy nazwie. <code>--no-ci</code> nie pyta GitHuba o nic poza murem.</li>
     <li><code>AC-dashboard-26</code> <b>Każdy przebieg jest zapisany.</b> Historia zapisuje każdy przebieg <code>suwgate check</code>, <code>suwgate ship</code> i <code>suwgate step</code>. Testy e2e zmiany w <code>suwgate ship</code> są przebiegiem ship.</li>
     <li><code>AC-dashboard-29</code> <b>Przebieg zna swój kod.</b> Każdy przebieg zapisuje commit, to, czy drzewo było czyste, i wersję suwgate.</li>
-    <li><code>AC-dashboard-30</code> <b>Ship zapisuje, dlaczego biegnie.</b> Przebieg ship zapisuje powód rundy: pierwsza runda gałęzi, po scaleniu gałęzi głównej, po czerwonym CI tej gałęzi, po review (<code>suwgate ship --reason review</code>) albo zwykła zmiana.</li>
-    <li><code>AC-dashboard-31</code> <b>Pytanie o zgodę zapisuje, o co pytano.</b> Hak czasu zapisuje przy pytaniu o zgodę narzędzie, a dla komendy powłoki początek każdej z jej najwyżej czterech różnych części (najwyżej trzy zwykłe słowa, np. <code>cd + gh pr merge</code>), i nic więcej z komendy. Cztery części wystarczą, żeby z zapisu dało się napisać regułę zgody, a dłuższy łańcuch i tak trzeba rozbić.</li>
+    <li><code>AC-dashboard-30</code> <b>Ship zapisuje, dlaczego biegnie.</b> Przebieg ship zapisuje powód rundy: pierwsza runda gałęzi, po scaleniu gałęzi głównej, po czerwonym ship (poprzedni przebieg na tej gałęzi nie przeszedł), po review (gdy od poprzedniej rundy na tej gałęzi zapisano pracę recenzenta), po Twoim spojrzeniu na PR proof (gdy od poprzedniej rundy powstał PR proof), po czerwonym CI tej gałęzi, po czerwonym CI, które przeszło przy ponownym przebiegu padniętego testu (losowy test), albo inna zmiana. Wygrywa pierwszy pasujący powód w tej kolejności, a „inna zmiana” bierze każdą rundę, do której nie pasuje żaden inny, więc każda runda ma dokładnie jeden powód. Powód rozpoznaje sam ship, nikt go nie podaje.</li>
+    <li><code>AC-dashboard-31</code> <b>Pytanie o zgodę zapisuje, o co pytano.</b> Hak czasu zapisuje przy pytaniu o zgodę narzędzie, a dla komendy powłoki początek każdej z jej najwyżej czterech różnych części (najwyżej trzy zwykłe słowa, np. <code>cd + gh pr merge</code>). Zapisuje też gałąź i to, czy Claude Code zaproponował przy tym pytaniu regułę zgody, ale nic więcej z komendy ani z reguły, bo w nich może stać sekret. Cztery części wystarczą, żeby z zapisu dało się napisać regułę zgody, a dłuższy łańcuch i tak trzeba rozbić.</li>
+    <li><code>AC-dashboard-46</code> <b>Pełna bramka mierzy strukturę kodu.</b> Każdy przebieg pełnej bramki zapisuje dla każdej części kodu, czyli każdego profilu z <code>suwgate.yml</code>, którego kod ma zależności między plikami (web, library, .NET; database ich nie ma) zasięg zmiany (średni udział plików tej części, do których zmiana jednego pliku może dotrzeć przez zależności) i wielkość największego splotu (plików, z których każdy zależy od każdego), z plikami tego splotu.</li>
   </ul>
   <h3>Gdy coś czeka na Ciebie</h3>
   <ul class="checks">
-    <li><code>AC-dashboard-12</code> <b>Najpierw odpowiedź.</b> Pierwsza linia strony mówi jednym zdaniem, czy coś czeka na właściciela. Pod nią panel wymienia każdą pozycję z tym, co zrobić. Gdy nic nie czeka, panel jest jednym zdaniem.</li>
+    <li><code>AC-dashboard-12</code> <b>Najpierw odpowiedź, w dwóch częściach.</b> Gdy nic nie czeka na Ciebie teraz, panel mówi to jednym zdaniem; gdy czeka, od razu stoją pozycje. Część „Teraz” to stan, który blokuje albo wprowadza w błąd każdy przebieg, aż go naprawisz: mur, haki, utknięta gałąź, testy losowe i zależne od maszyny, nieodczytane dane. Część „Do pamiętania” ma tylko pozycję „czas na garden”. To, co rośnie powoli, pokazuje ⚠ w swoim pytaniu, a nie panel. Każda pozycja mówi, co zrobić. Pusta część znika.</li>
     <li><code>AC-dashboard-7</code> <b>Mur tylko wtedy, gdy nie trzyma.</b> Każde sprawdzenie <code>suwgate doctor</code>, które nie trzyma, jest pozycją panelu z tym samym zdaniem naprawy. Sprawdzenie, które trzyma, nie pojawia się nigdzie. Gdy GitHub nie odpowiada, panel mówi raz, że muru nie sprawdzono, a komenda kończy się powodzeniem.</li>
     <li><code>AC-dashboard-32</code> <b>Niepodpięty hak.</b> Każdy niepodpięty hak suwgate jest pozycją panelu z miejscem, w którym ma być.</li>
-    <li><code>AC-dashboard-33</code> <b>Co utknęło.</b> Żywa gałąź (istnieje w repozytorium i nie jest scalona z gałęzią główną), której najnowszy przebieg jest czerwony i starszy niż 24 godziny, jest pozycją panelu z przyczyną.</li>
-    <li><code>AC-dashboard-34</code> <b>Co łamie się notorycznie.</b> Strażniki i kroki, które w ostatnich 7 dniach zatrzymały ship albo pełną bramkę na co najmniej 3 gałęziach (także już scalonych), są jedną pozycją panelu: każdy z liczbą gałęzi, pod nimi jedna wskazówka, żeby błąd stał się niemożliwy wcześniej.</li>
-    <li><code>AC-dashboard-35</code> <b>Za wolna szybka bramka.</b> Gdy szybka bramka przekroczyła budżet co najmniej 3 razy w ostatnich 7 dniach, panel to mówi i podaje najwolniejszy krok.</li>
-    <li><code>AC-dashboard-9</code> <b>Sprzątanie tylko wtedy, gdy zalega.</b> Gdy od ostatniego sprzątania (albo od początku, gdy nie biegło nigdy) na master scalono 50 pull requestów lub więcej, panel to mówi i podaje ich liczbę. Przerwa w pracy niczego nie zmienia, więc o nic nie prosi. Strona nie podaje następnego terminu.</li>
+    <li><code>AC-dashboard-33</code> <b>Co utknęło.</b> Żywa gałąź (istnieje w repozytorium i nie jest scalona z gałęzią główną), której najnowszy przebieg jest czerwony i na której od tego przebiegu nie pracował żaden agent, jest pozycją panelu z przyczyną. Hak czasu zapisuje gałąź przy każdej turze agenta.</li>
+    <li><code>AC-dashboard-9</code> <b>Sprzątanie, gdy się opłaca.</b> Od ostatniego sprzątania strona sumuje, o ile więcej pracy agenta kosztował każdy scalony PR niż mediana jego rodzaju i rozmiaru przy tym sprzątaniu. Gdy ta suma dorówna pracy agenta nad ostatnim sprzątaniem, „Do pamiętania” ma pozycję „czas na garden” z obiema liczbami oraz z tym, ile liczb rośnie szybciej niż trend i w których pytaniach. Przed pierwszym sprzątaniem porównuje do pierwszych pomiarów, a za koszt sprzątania bierze medianę pracy nad refaktorem średniego rozmiaru. Przerwa w pracy niczego nie dodaje do sumy.</li>
     <li><code>AC-dashboard-36</code> <b>Czerwone na martwej gałęzi to nie sprawa.</b> Gałąź usunięta albo scalona nie daje żadnej pozycji panelu.</li>
   </ul>
-  <h3>Gdy pytasz o czas PR</h3>
+  <h3>Gdy pytasz o koszt zmiany i czas</h3>
   <ul class="checks">
-    <li><code>AC-dashboard-37</code> <b>Czas PR od pierwszego przebiegu do scalenia.</b> Dla każdego PR scalonego w okresie strona liczy czas od pierwszego przebiegu bramki na jego gałęzi do scalenia, w podziale na budowanie (do pierwszego ship), wysyłkę (do otwarcia PR) i review ze scaleniem. Pokazuje medianę z liczbą PR.</li>
-    <li><code>AC-dashboard-38</code> <b>Trend w dwóch zakresach.</b> Czas PR jest na dwóch wykresach: dziś w podziale na godziny i cały okres w podziale na dni. Każdy punkt podaje liczbę PR, a punktu z mniej niż 5 PR nie ma.</li>
-    <li><code>AC-dashboard-39</code> <b>Przed i po zmianie.</b> Każda zmiana wersji suwgate w okresie jest pionową kreską na wykresie, także ta z ostatniego dnia, z etykietą w całości na wykresie; bliskie wersje dzielą jedną etykietę. Obok stoi mediana czasu do otwarcia PR (bez czekania na review, na które suwgate nie wpływa) przed i po ostatniej zmianie, z najkrótszym i najdłuższym czasem po każdej stronie. Gdy po którejś stronie jest mniej niż 5 PR, zamiast liczby stoi „za mało PR”. Wykres mówi, że przerwa to mniej niż 5 próbek.</li>
-    <li><code>AC-dashboard-40</code> <b>Gdzie idzie czas.</b> Każdy rodzaj pracy zapisany przez hak czasu (bramka, czekanie na CI, review, pull request i proof, commit i push, własna praca agenta) i czekanie na zgodę mają sumę, udział i medianę.</li>
-    <li><code>AC-dashboard-41</code> <b>Rundy i ich powody.</b> Strona podaje medianę rund ship na scalony PR i liczbę rund każdego powodu, licząc od pierwszego ship, który zapisał powód. Wcześniejsze rundy są pominięte, a strona mówi, od kiedy liczy i ile pominęła. Późniejsze rundy bez powodu liczą się jako „powód niezapisany”.</li>
-    <li><code>AC-dashboard-42</code> <b>O co agent pyta.</b> Każdy rodzaj pytania o zgodę ma liczbę, sumę i najdłuższe czekanie. Zapisy sprzed zapisywania całego początku komendy nie trafiają na listę, bo by ją przekłamały (np. „cd” zamiast „cd + gh pr merge”); ich czekanie wchodzi do sumy, a strona mówi, ile ich pominęła.</li>
-    <li><code>AC-dashboard-43</code> <b>Równoległość.</b> Dla najwolniejszego kroku bramki wykres pokazuje medianę jego czasu dzień po dniu, osobną linią dla 1, 2, 3 oraz 4 i więcej przebiegów naraz. Punktu z mniej niż 5 przebiegów nie ma.</li>
-    <li><code>AC-dashboard-44</code> <b>Losowe testy.</b> Test, który na tym samym commicie padł w jednym pełnym przebiegu i przeszedł w innym, jest losowy. Strona wymienia takie testy, a panel uwagi ma jedną pozycję z ich liczbą i krokami, która odsyła do tej listy. Gdy nie ma żadnego, strona mówi, z ilu par przebiegów to wynika.</li>
+    <li><code>AC-dashboard-37</code> <b>Koszt zmiany według rodzaju i rozmiaru.</b> Dla PR-ów scalonych w okresie strona podaje medianę pracy agenta i rund ship, osobno dla każdego rodzaju i rozmiaru, który ma w okresie co najmniej 5 PR. Liczby PR-ów strona nie pokazuje: o małej próbie mówi linia przerywana, a liczbę ma <code>--json</code>. Rodzaje z mniejszą liczbą PR wymienia ⓘ pytania. Praca agenta liczy się od pierwszego przebiegu bramki na gałęzi do zielonego PR, bez czekania na Ciebie, czyli bez czekania na zgodę i bez czasu od końca tury agenta do Twojej następnej wiadomości. Przy liczbie, która się zmieniła od ostatniego sprzątania, stoi tylko zmiana w kolorze, bez starej liczby. Czasy i rozmiary są w procentach, udziały w punktach procentowych, a liczby zdarzeń jako różnica, bo procent z małej liczby przesadza.</li>
+    <li><code>AC-dashboard-38</code> <b>Mała linia otwiera duży wykres.</b> Każda liczba z historią, w każdym pytaniu, ma w swoim wierszu małą linię trendu. Klik w nią obrysowuje ją i rozwija pod tabelą duży wykres tej jednej liczby, na jej własnej skali, z datami, jednostką, kanałem trendu i kreską z etykietą przy każdym sprzątaniu i każdej zmianie wersji suwgate. Tytuł wykresu mówi, co pokazuje i którego wiersza dotyczy, a ✕ go zamyka. W pytaniu jest otwarty najwyżej jeden duży wykres, a na starcie wszystkie są zamknięte. W pytaniu 1 każdy punkt to mediana ostatnich 5 PR-ów do tego dnia, więc linia nie ma dziur.</li>
+    <li><code>AC-dashboard-51</code> <b>Rodzaj i rozmiar z diffu.</b> Ship liczy rodzaj zmiany z diffu, a wygrywa pierwszy pasujący: nowe id kryterium to funkcja, zmieniony tekst kryterium to zmiana zachowania, test czerwony przed zmianą przy nietkniętych kryteriach to poprawka błędu, zmiana bez linii kodu produktu (tylko dokumentacja, konfiguracja albo testy) to zmiana bez kodu, a reszta to refaktor. Każdy PR ma więc dokładnie jeden rodzaj. Rozmiar to zmienione linie kodu produktu: mały, średni i duży to trzy równe części PR-ów z pierwszego pomiaru, zamrożone, żeby porównanie w czasie było uczciwe. Zmiana bez kodu nie ma rozmiaru. Granice w liniach podaje ⓘ pytania.</li>
+    <li><code>AC-dashboard-40</code> <b>Gdzie idzie czas agenta.</b> Każdy rodzaj pracy zapisany przez hak czasu (bramka, czekanie na CI, review, pull request i proof, commit i push, własna praca agenta) ma medianę minut na scalony PR, ze zmianą od ostatniego sprzątania i linią na tle trendu. Wiersze stoją od największej liczby minut. Czekanie na zgodę jest tylko w pytaniu „Czekanie na Ciebie”.</li>
+    <li><code>AC-dashboard-41</code> <b>Dlaczego ship biegnie znowu.</b> Dla każdego powodu strona podaje średnią liczbę rund na scalony PR, ze zmianą od ostatniego sprzątania i linią na tle trendu. Średnia, nie mediana, bo większość PR-ów nie ma rundy danego powodu i mediana pokazałaby 0. Liczy od pierwszego ship, który zapisał powód. Wcześniejsze rundy są pominięte, a strona mówi, od kiedy liczy i ile pominęła. Późniejsze rundy bez powodu nie są na liście, a ich liczbę podaje ⓘ. <code>suwgate dashboard --json</code> podaje dla każdego kroku, który zrobił ship czerwonym, rundy na scalony PR, zmianę, linię na tle trendu i poprawkę: <i>hak naprawia przed commitem</i>, gdy krok umie sam naprawić to, co znalazł (np. format), a w każdym innym razie <i>garden: niemożliwe wcześniej</i>.</li>
+    <li><code>AC-dashboard-42</code> <b>Co zatrzymuje agenta i jak to usunąć.</b> Każde zapisane pytanie o zgodę ma liczbę zatrzymań na scalony PR (liczoną na gałęzi tego PR), zmianę od ostatniego sprzątania, linię na tle trendu i jedną poprawkę. Poprawka wynika z zapisu i ustawień, a nie z oceny. Wygrywa pierwsza reguła, która pasuje: <i>your yes</i>, gdy jedna z Twoich reguł ask obejmuje zapisane narzędzie albo początek komendy; <i>allow rule</i>, gdy Claude Code zaproponował regułę, a wtedy po Twoim „tak” garden ją dopisuje; <i>split</i>, gdy komenda ma co najmniej dwie części, a wtedy garden uczy agenta wydawać je osobno; w każdym innym razie <i>your yes</i>. Normą jest 0. Czasu czekania nie ma, bo mówi, kiedy Cię nie było, a nie co poprawić. Zatrzymania bez całego zapisu albo poza gałęzią scalonego PR nie trafiają na listę, a ⓘ mówi, ile ich jest.</li>
+    <li><code>AC-dashboard-43</code> <b>Ile przebiegów naraz się opłaca.</b> Dla najwolniejszego kroku bramki strona podaje medianę jego czasu przy 1, 2, 3 oraz 4 i więcej przebiegach naraz i pracę, jaką te przebiegi wykonują razem: liczba przebiegów × czas jednego samego ÷ czas przy tej liczbie (2 naraz po 60 s zamiast 53 s to 1,8×), z paskiem tej pracy na wspólnej skali. Mediany z mniej niż 5 przebiegów nie ma.</li>
+    <li><code>AC-dashboard-44</code> <b>Losowe testy i testy zależne od maszyny.</b> Gdy test padnie w CI, CI od razu puszcza ponownie sam ten test, raz, na tym samym commicie, a przebieg zostaje czerwony bez względu na wynik. Test, który przeszedł za drugim razem, jest losowy. Test, który na tym samym commicie przechodzi na jednej maszynie (laptop, chmura), a pada na innej, zależy od maszyny. Panel „Teraz” ma po jednej pozycji na każdy z tych dwóch rodzajów, z liczbą testów, krokiem i poprawką, a nazwy testów są w <code>suwgate dashboard --json</code>. Nie ma osobnego pytania o losowe testy.</li>
+  </ul>
+  <h3>Gdy pytasz o strukturę kodu</h3>
+  <ul class="checks">
+    <li><code>AC-dashboard-48</code> <b>Trend struktury na master.</b> Każda część kodu ma zasięg zmiany i wielkość największego splotu, każde z małą linią dzień po dniu z ostatniego pomiaru dnia na master, która otwiera duży wykres tak samo jak każda mała linia.</li>
+    <li><code>AC-dashboard-49</code> <b>Najgorsze miejsca z tym, co je trzyma.</b> <code>suwgate dashboard --json</code> wymienia dla każdej części najwyżej 10 plików: najpierw pliki największego splotu, potem te z największą liczbą zależności, każdy z zależnościami, które trzymają go w splocie. Strona nie pokazuje plików.</li>
+  </ul>
+  <h3>Gdy pytasz o błędy i wyjątki</h3>
+  <ul class="checks">
+    <li><code>AC-dashboard-54</code> <b>Każdy błąd ma jeden rodzaj z zamkniętej listy.</b> Listę rodzajów z ich znaczeniem ma jedna komenda suwgate: słaby test, czas lub kolejność, zdublowana logika, ukryty błąd, luźny typ i inny. Ship daje ją recenzentowi, recenzent daje każdemu znalezisku jeden rodzaj z niej, a ship zapisuje każde znalezisko, naprawione czy nie, z rodzajem, wagą i strażnikiem w opisie PR. Dashboard czyta znaleziska ze scalonych PR-ów. Rodzaj spoza listy liczy się jako inny. Pytanie 7 ma w grupie „złapane przez review” wiersz na każdy rodzaj, który miał znalezisko od pierwszego pomiaru, z liczbą od ostatniego sprzątania i tym, od kiedy rodzaj blokuje strażnik.</li>
+    <li><code>AC-dashboard-57</code> <b>Nowy rodzaj błędu z „inny”.</b> Gdy wiersz „inny” rośnie szybciej niż trend, <code>suwgate dashboard --json</code> podaje przy nim każde jego znalezisko z PR-em i strażnikiem, a pozycja „czas na garden” wymienia pytanie 7. Garden przynosi Ci z nich jeden nowy rodzaj: nazwę, znaczenie, znaleziska, które obejmie, i strażnika. Po Twoim „tak” rodzaj trafia na listę w suwgate, a jego znaleziska przechodzą z „inny” do niego.</li>
+    <li><code>AC-dashboard-55</code> <b>Błąd, który przeszedł review.</b> Grupa „przeszło przez review” ma poprawki świeżego kodu: scalone poprawki błędu kodu napisanego od ostatniego sprzątania, z liczbą od ostatniego sprzątania i trendem.</li>
+    <li><code>AC-dashboard-56</code> <b>Cztery rodzaje wyjątków od zasad.</b> Pytanie 8 ma grupy: obejścia w kodzie, wyłączone strażniki (także pominięty test i dyrektywa lintera z powodem), liczby bez uzasadnienia i obietnice bez strażnika. Każda grupa ma liczbę z trendem i normę 0, nawet gdy jest pusta. Każda rzecz ma powód zwykłymi słowami, datę, od kiedy jest, i jeden status: „yes, at garden” z datą, „its code changed: garden checks”, „ask you”, „remove it”, „back it” albo „waits for” ze strażnikiem.</li>
   </ul>
   <h3>Jak strona wygląda</h3>
   <ul class="checks">
+    <li><code>AC-dashboard-52</code> <b>Tabele, które da się porównać.</b> Każda lista z liczbami ma wiersz nagłówka, a każda kolumna jest w każdym wierszu albo w żadnym. Kolumny są wspólne dla wszystkich wierszy listy, liczby stoją wyrównane do prawej, jedna pod drugą, a zmiana od ostatniego sprzątania ma własną kolumnę wyrównaną do lewej. Pasek stoi tuż za liczbą, którą pokazuje, a pokazuje liczbę, na której opiera się sygnał. Paski, linie i wykresy są szare. Kolor niesie tylko sygnał: czerwony to gorzej, zielony to lepiej.</li>
     <li><code>AC-dashboard-15</code> <b>Kolor tylko na stanie.</b> Kolor występuje tylko na znacznikach stanu i liniach wykresów. Strona ma jasny i ciemny motyw według ustawienia systemu.</li>
-    <li><code>AC-dashboard-45</code> <b>Nic nie jest zwinięte.</b> Strona to jedna kolumna bez zwijanych części, a każde pytanie zaczyna się zdaniem z wnioskiem.</li>
+    <li><code>AC-dashboard-53</code> <b>Każde pytanie daje sygnał.</b> Każde pytanie pokazuje przy swoich liczbach zmianę od ostatniego sprzątania. Pytanie nie ma zdania, które powtarza jego liczby. Każda liczba z historią ma kanał trendu. Trend to mediana nachyleń wszystkich par punktów sprzed ostatniego sprzątania, a kanał wokół niego obejmuje 8 z 10 tych punktów. Za sprzątaniem trend biegnie dalej linią przerywaną. Mała linia w wierszu i duży wykres mają ten sam kanał. Kanał leży pod kreskami i siatką, więc ich nie zakrywa. Kropka jest czerwona albo zielona tylko poza kanałem, więc stały wzrost razem z repozytorium zostaje szary, a skok albo szybsza wspinaczka nie. Gdy coś wyjdzie poza kanał w złą stronę, pod tytułem pytania stoi linia ⚠, osobna dla każdej rzeczy, która rośnie szybciej niż trend, a na dużym wykresie to miejsce obejmuje czerwone kółko. Linia trendu stoi pod tym samym nagłówkiem co liczba, którą rysuje: jeden nagłówek z klamrą obejmuje liczbę, zmianę i linię, więc nie ma osobnej kolumny „trend” do zgadywania. Kanał i ⚠ są tylko wtedy, gdy przed ostatnim sprzątaniem jest co najmniej 10 PR-ów, a po nim co najmniej 5. Przy mniejszej liczbie stoi linia przerywana z liczbą PR-ów, bez koloru i bez ⚠. 10 to najmniej, przy którym „8 z 10” coś znaczy, a 5 to tyle samo co punkt w pytaniu 1. Przy tych liczbach wybicie przez sam przypadek zdarza się rzadziej niż raz na 100. Każde wybicie jest też w <code>suwgate dashboard --json</code>, z pytaniem i nazwą, więc garden zaczyna od nich. Definicja kanału, z datą pierwszego zapisu i liczbą PR-ów, jest pod ⓘ. Pytanie, które ma już duży wykres, małej linii nie ma. To, co wymaga reakcji, jest pozycją panelu, a po co jest pytanie, mówi jego ⓘ.</li>
+    <li><code>AC-dashboard-50</code> <b>Wyjaśnienia tylko pod ⓘ, jedno na sekcję.</b> Na stronie stoją tylko nazwy, liczby, zmiany i w panelu to, co zrobić. Każda sekcja ma jedno ⓘ przy tytule, a wiersz nie ma własnego; ⓘ pokazuje się po najechaniu albo po fokusie. ⓘ jest obrazkiem, a nie akapitem, i ma zawsze te same części w tej samej kolejności: 👁 i pytanie, na które sekcja odpowiada; „counts”: jak liczona jest liczba; znaczenie każdego rodzaju wiersza, gdy wiersze są rodzajami; „when it grows”: co zrobić, gdy liczba rośnie; na końcu wspólna legenda zmiany i trendu.</li>
+    <li><code>AC-dashboard-45</code> <b>Nic nie jest zwinięte.</b> Strona to jedna kolumna bez zwijanych części, a zdanie ma tylko pytanie bez danych, które mówi, dlaczego ich nie ma.</li>
   </ul>
 </section>
 
@@ -526,10 +604,28 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><b>Pokrycia specyfikacji testami.</b> Pilnuje go krok criteria w bramce, a procent z wolnego tekstu byłby zmyślony.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
     <li><b>Kosztu w tokenach.</b> Ważne, ale odłożone na później.<span class="note">Decyzja właściciela, 2026-12-06</span></li>
     <li><b>Spisu strażników, kroków i pluginu.</b> To dokumentacja, którą mają już <code>suwgate.yml</code>, <code>suwgate stats</code> i plugin.<span class="note">Ocena dashboardu, 2026-12-06</span></li>
+    <li><b>Że sprzątanie odplącze kod.</b> To praca agenta w <code>/suwgate:garden</code>, nie obietnica strony: bierze najgorsze miejsca z <code>suwgate dashboard --json</code>, odplątuje je od najgorszego, każde w osobnym małym pull requeście bez zmiany zachowania, aż koszt sprzątania dorówna nadwyżce, która je wywołała, a skutek widać w trendzie pytania 6.<span class="note">Decyzja właściciela, 2026-12-16</span></li>
+    <li><b>Sprzątanie wtedy, gdy nadwyżka kosztu dorówna kosztowi sprzątania.</b> To reguła „wypożyczyć albo kupić”: płacisz nadwyżkę przy każdym PR, dopóki suma nie zrówna się z ceną sprzątania. Żadna reguła bez znajomości przyszłości nie wypada lepiej niż dwa razy gorzej od najlepszej możliwej, a ta osiąga właśnie ten pułap. Próg wynika więc z Twoich danych, nie z liczby PR-ów ani punktów procentowych. Splot sprzątania nie woła: mówi, gdzie sprzątać, bo gorszy graf przy niezmienionym koszcie nic nie kosztuje.<span class="note">Karlin, Manasse, Rudolph, Sleator 1988, „Competitive snoopy caching” (Algorithmica)</span></li>
+    <li><b>Czasu PR do scalenia i porównania „przed i po wersji suwgate” liczbami.</b> Czas do scalenia mieszał pracę agenta z czekaniem na Ciebie. Wersję suwgate pokazuje kreska na wykresie kosztu zmiany.</li>
+    <li><b>Dwie liczby zamiast dziesięciu.</b> Zasięg zmiany i splot opisują graf zależności jako całość; z badań nad architekturą oprogramowania wiadomo, że pliki splotu częściej mają błędy i wolniej się je zmienia.<span class="note">MacCormack, Rusnak, Baldwin 2006 (Management Science); Baldwin, MacCormack, Rusnak 2014 (Research Policy)</span></li>
+    <li><b>Osobnych sekcji dla rzeczy o tej samej mierze.</b> Poprawki świeżego kodu to błąd, który przeszedł review, więc są wierszem sekcji „Błędy”. Obejścia, wyłączone strażniki, liczby bez uzasadnienia i obietnice bez strażnika to wyjątki od zasad, więc są grupami jednej sekcji.<span class="note">Twoja uwaga, 2026-12-17</span></li>
+    <li><b>Wiersza „inne” w zbiorach, które mają resztę.</b> Rodzaj zmiany ma refaktor, a powód rundy „inną zmianę”, które biorą wszystko, do czego nie pasuje nic innego, a wygrywa pierwszy pasujący. Każdy PR i każda runda ma więc dokładnie jedno miejsce. Wiersz „inny” ma tylko rodzaj błędu, bo tam lista rośnie: z jego znalezisk garden proponuje nowy rodzaj.<span class="note">Twoja uwaga, 2026-12-17</span></li>
+    <li><b>Liczby PR-ów przy wierszu.</b> Nie mówi, co zrobić, a za małą próbę pokazuje już linia przerywana z liczbą PR-ów zamiast kanału. Liczby są w <code>--json</code>.<span class="note">Twoja uwaga, 2026-12-17</span></li>
+    <li><b>Nazw plików, kroków i testów na stronie.</b> Stronę czyta człowiek, który nie czyta kodu: widzi, że coś się psuje i w której sekcji. To, co dokładnie się psuje, jest w <code>suwgate dashboard --json</code> dla agenta, który to naprawia.<span class="note">Twoja uwaga, 2026-12-17</span></li>
+    <li><b>Sekcji, które nie wypełniły tabeli „Po co jest każda sekcja”.</b> Losowe testy jako pytanie (stan, więc trafiają do „Teraz”), „co łamie się notorycznie” i „za wolna szybka bramka” w panelu (liczone w arbitralnym oknie 7 dni, a to samo pokazują trendy pytań 3 i 2), udział w pytaniu 2 (rośnie, gdy inna praca przyspiesza, więc nie mówi, co poprawić) i ⓘ przy wierszach (rozbijały jedno wyjaśnienie na wiele miejsc).<span class="note">Twoja uwaga, 2026-12-17</span></li>
+    <li><b>Poprawki ocenianej przez agenta i powodu pytania.</b> Ocena „ta komenda jest bezpieczna” zmieniałaby się od przebiegu do przebiegu, a Claude Code nie mówi hakowi, dlaczego pyta. Poprawka bierze się więc tylko z tego, co zapisane, i z Twoich reguł, a decyzja „bezpieczne czy nie” zostaje przy Tobie, przy regule.<span class="note">Twoja uwaga, 2026-12-16; dokumentacja hooków Claude Code</span></li>
+    <li><b>Zależności między częściami kodu.</b> Aplikacja web i .NET to osobne grafy; łączy je kontrakt API, którego pilnują już inne kroki.</li>
   </ul>
+  <h3>Odrzucone podejścia</h3>
+  <div class="cols">
+    <div class="chosen"><h4>A. Koszt mówi kiedy, splot mówi gdzie</h4><p>Nic nie blokuje pull requestu. Gdy nadwyżka kosztu PR-ów dorówna kosztowi sprzątania, garden odplątuje najgorsze pliki splotu w ontologii suwstocks.</p></div>
+    <div class="rejected"><h4>B. Bramka nie przepuszcza pogorszenia</h4><p>Agent, który musi dodać potrzebną zależność, utyka albo obchodzi liczbę, zamiast odplątać.</p></div>
+    <div class="rejected"><h4>C. Długość plików i metod</h4><p>Plik narzędzi badacza w suwstocks ma 791 linii, ale żaden pojedynczy plik nie zdradza splotu 46 plików ontologii.</p></div>
+  </div>
 </section>
 
-<p class="muted">Szczegóły na pytanie: dlaczego dane progi (5 punktów, 3 gałęzie, 24 godziny, 50 scalonych pull requestów), skąd się bierze czas PR, jak liczony jest losowy test.</p>
+
+<p class="muted">Szczegóły na pytanie: dlaczego dane progi (3 gałęzie, 24 godziny), jak liczona jest nadwyżka kosztu, jak liczony jest losowy test, jak liczone są zasięg zmiany i splot.</p>
 <!-- CONTENT END -->
 </main>
 </div>

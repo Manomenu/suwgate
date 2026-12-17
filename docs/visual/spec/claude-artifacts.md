@@ -5,4 +5,4 @@ source; the artifact is its published copy. Maintained by `vdoc.py register`, so
 
 | Document | File | Artifact | Updated |
 | :- | :- | :- | :- |
-| Dashboard suwgate | [2026-12-02-dashboard.html](2026-12-02-dashboard.html) | <https://claude.ai/artifact/9Mj96H3NsKtKUzGo2iq8AD> | 2026-12-02 |
+| Dashboard suwgate | [2026-12-02-dashboard.html](2026-12-02-dashboard.html) | <https://claude.ai/artifact/9Mj96H3NsKtKUzGo2iq8AD> | 2026-12-16 |
