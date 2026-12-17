@@ -71,6 +71,21 @@ describe("compose-postgres", () => {
         expect(shown(await findingsOf(composePostgres, { "compose.yaml": unnamed }))).toEqual(["compose.yaml:2"]);
     });
 
+    it("AC-shared-test-database-2: a timeout that is not a duration is red, saying so", async () => {
+        const bare = BOUNDED_HEALTHCHECK.replace('"10s"', "10");
+        const findings = await findingsOf(composePostgres, { "compose.yaml": db(bare) });
+        expect(shown(findings)).toEqual(["compose.yaml:2"]);
+        expect(findings[0]?.message).toContain('timeout "10" is not a duration');
+    });
+
+    it.each(["postgrest/postgrest:v12.2.0", "quay.io/prometheuscommunity/postgres-exporter:v0.15.0"])(
+        "leaves %s alone, which is not PostgreSQL",
+        async (image) => {
+            const service = `services:\n  api:\n    image: ${image}\n`;
+            expect(await findingsOf(composePostgres, { "compose.yaml": service })).toEqual([]);
+        },
+    );
+
     it("leaves other services and other files alone", async () => {
         const files = {
             "compose.yaml": "services:\n  web:\n    image: nginx:1.27\n    healthcheck:\n      test: curl -f http://localhost\n",

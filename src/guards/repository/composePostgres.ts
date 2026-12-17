@@ -1,10 +1,9 @@
-import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node, type YAMLMap } from "yaml";
+import { isMap, isScalar, isSeq, type YAMLMap } from "yaml";
 
 import type { Finding, Guard } from "../../gate/contract.ts";
-import { baseName } from "./text.ts";
+import { composeServices, isComposeFile } from "./compose.ts";
 
-const COMPOSE_FILE = /^(docker-)?compose(\.[\w-]+)?\.ya?ml$/;
-const POSTGRES_IMAGE = /(^|\/)(postgres|pgvector|postgis)[^/]*$/;
+const POSTGRES_IMAGE = /(^|\/)(postgres|postgresql|pgvector|postgis)$/;
 const DEFAULT_HEALTHCHECK_SECONDS = 30;
 const MIN_CONNECTIONS = 400;
 const DURATION_PART = /(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)/g;
@@ -35,11 +34,6 @@ function imageName(service: YAMLMap): string {
     return typeof image === "string" ? (image.split("@")[0] ?? "").replace(/:[^/:]*$/, "") : "";
 }
 
-function lineOf(node: Node | undefined, lineCounter: LineCounter): number | undefined {
-    const start = node?.range?.[0];
-    return start === undefined ? undefined : lineCounter.linePos(start).line;
-}
-
 function healthcheckOf(service: YAMLMap): YAMLMap | null {
     const healthcheck = service.get("healthcheck", true);
     return isMap(healthcheck) ? healthcheck : null;
@@ -54,7 +48,9 @@ function healthcheckProblem(service: YAMLMap): string | null {
     if (bound === null) return null;
     const timeout = words(healthcheckOf(service)?.get("timeout", true));
     const limit = timeout === "" ? DEFAULT_HEALTHCHECK_SECONDS : durationSeconds(timeout);
-    if (limit !== null && bound < limit) return null;
+    if (limit === null)
+        return `the healthcheck's timeout "${timeout}" is not a duration, so its pg_isready cannot be checked against it: write a duration such as timeout: 10s`;
+    if (bound < limit) return null;
     const shown = bound === Number.POSITIVE_INFINITY ? "no bound of its own" : `its own bound of ${bound}s`;
     return `the healthcheck's pg_isready has ${shown}, not shorter than the healthcheck's timeout (${timeout === "" ? `${DEFAULT_HEALTHCHECK_SECONDS}s by default` : timeout}), so under load the container engine kills it while it holds a connection and PostgreSQL restarts every connection ("terminated by signal 13"): give it its own shorter bound, e.g. pg_isready -t 2 with timeout: 10s`;
 }
@@ -66,14 +62,12 @@ function connectionsProblem(service: YAMLMap): string | null {
 }
 
 function postgresProblems(text: string): { line?: number; message: string }[] {
-    const lineCounter = new LineCounter();
-    const services = parseDocument(text, { lineCounter }).get("services", true);
-    if (!isMap(services)) return [];
-    return services.items.flatMap((item) => {
+    const { services, lineOf } = composeServices(text);
+    return services.flatMap((item) => {
         const service = item.value;
         if (!isMap(service)) return [];
         if (!POSTGRES_IMAGE.test(imageName(service)) && healthcheckBound(service) === null) return [];
-        const line = lineOf(isScalar(item.key) ? item.key : undefined, lineCounter);
+        const line = lineOf(item.key);
         return [healthcheckProblem(service), connectionsProblem(service)]
             .filter((message) => message !== null)
             .map((message) => (line === undefined ? { message } : { line, message }));
@@ -87,7 +81,7 @@ export const composePostgres: Guard = {
     set: "stack",
     check(context) {
         return context.files
-            .filter((file) => COMPOSE_FILE.test(baseName(file)))
+            .filter(isComposeFile)
             .flatMap((file) =>
                 postgresProblems(context.read(file)).map(({ line, message }): Finding =>
                     line === undefined ? { target: file, message } : { target: file, message, line },
