@@ -461,7 +461,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h3>Gdy rodzi się test</h3>
   <ul class="checks">
     <li><code>AC-test-bindings-2</code> <b>Nowy test e2e od razu stabilny.</b> Ship uruchamia każdy nowy albo zmieniony w gałęzi test e2e 10 razy pod rząd. Jeden błąd zatrzymuje ship z nazwą testu i zdaniem, że test jest niestabilny jeszcze przed scaleniem.</li>
-    <li><code>AC-test-bindings-3</code> <b>Test nie czeka na zegar.</b> Strażnik szybkiej bramki odrzuca stałe czekanie w testach (np. czekanie na upływ milisekund w Playwright, uśpienie wątku, opóźnienie w pętli). Komunikat każe czekać na zdarzenie albo ustawić czas w teście.</li>
+    <li><code>AC-test-bindings-3</code> <b>Test nie czeka na zegar.</b> Strażnik szybkiej bramki odrzuca stałe czekanie w testach (np. czekanie na upływ milisekund w Playwright, uśpienie wątku, sen przez obietnicę z timerem); pętla, która co chwilę sprawdza warunek, czeka na zdarzenie i przechodzi. Komunikat każe czekać na zdarzenie albo ustawić czas w teście.</li>
   </ul>
 </section>
 
