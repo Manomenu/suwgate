@@ -92,8 +92,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            branch suwgate-history of origin, as check does after a run; never blocks and never fails
   suwgate ship             needs a clean working tree and a branch that holds master of origin (it fetches it first, and only
                            says so when it cannot): runs every step of the gate except the e2e tests whose files did
-                           not change on the branch (CI runs those); the new or changed ones run 10 times in a row without
-                           retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
+                           not change on the branch (CI runs those); the new or changed ones run 10 times in a row, each run
+                           against a fresh database, without retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
                            push of it through); the run records why this round runs (first, main, ship, review, proof, ci,
                            flaky or change) and the kind of the change with its lines of product code, both worked out from the
                            branch
@@ -457,7 +457,7 @@ async function main(argv: readonly string[]): Promise<number> {
                     const result = await step({
                         cwd: root,
                         id: "e2e",
-                        only: false,
+                        only: true,
                         args,
                         verbose: false,
                         recordedAs: "ship",

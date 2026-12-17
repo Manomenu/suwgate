@@ -7,7 +7,7 @@ export const LEFT_TO_CI = ["e2e", "criteria-ran"];
 
 const NEW_E2E_RUNS = 10;
 
-const IN_A_ROW = [`--repeat-each=${NEW_E2E_RUNS}`, "--retries=0", "--workers=1", "--max-failures=1"];
+const ONCE = ["--retries=0", "--max-failures=1"];
 
 export interface ShipVerdict {
     exitCode: 0 | 1;
@@ -64,13 +64,13 @@ async function gated(root: string, steps: ShipSteps): Promise<ShipVerdict> {
         return { exitCode: 1, message: `${tail(gate.text)}\nship: the gate is red (above): fix it, commit, and run ship again` };
     }
     const tests = steps.changedFiles().filter((file) => file.endsWith(".e2e.ts"));
-    if (tests.length > 0) {
-        const e2e = await steps.e2e([...tests, ...IN_A_ROW]);
+    for (let run = 1; tests.length > 0 && run <= NEW_E2E_RUNS; run++) {
+        const e2e = await steps.e2e([...tests, ...ONCE]);
         if (e2e.exitCode !== 0) {
             const named = e2e.failed.length === 0 ? tests : e2e.failed;
             return {
                 exitCode: 1,
-                message: `${tail(e2e.text)}\nship: ${named.join(", ")} failed within ${NEW_E2E_RUNS} runs in a row: a new or changed e2e test that fails once in ${NEW_E2E_RUNS} is flaky before it is even merged; make it wait for an event or set its time in the test, commit, and run ship again`,
+                message: `${tail(e2e.text)}\nship: ${named.join(", ")} failed in run ${run} of ${NEW_E2E_RUNS} in a row, each run against a fresh database: a new or changed e2e test that fails once in ${NEW_E2E_RUNS} is flaky before it is even merged; make it wait for an event or set its time in the test, commit, and run ship again`,
             };
         }
     }
