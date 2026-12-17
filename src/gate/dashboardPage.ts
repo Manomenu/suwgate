@@ -96,7 +96,8 @@ label.pick:hover svg{outline:1px solid var(--line);outline-offset:2px}
 .grail a{color:inherit;text-decoration:none;min-width:0}
 .grail .rn{color:var(--muted);width:14px;flex:none}
 .grail .rw{margin-left:auto;font-size:12px;white-space:nowrap;flex:none}
-@media (max-width:600px){.info .tip{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}.grail{grid-template-columns:1fr}}
+@media (max-width:900px){.info .tip{position:fixed;left:8px;right:8px;top:auto;width:auto;max-width:none}}
+@media (max-width:600px){.grail{grid-template-columns:1fr}}
 @media (min-width:1400px){.grail{position:fixed;top:72px;left:calc(50% - 430px - 266px);width:250px;display:block;background:none;border:0;padding:0;margin:0}.grail .rgroup{margin-bottom:14px}}
 .mark,.warn,.worse,.grail .rw{color:var(--worse)}
 .better{color:var(--better)}

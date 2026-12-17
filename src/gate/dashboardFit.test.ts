@@ -10,6 +10,7 @@ import { collected, gardenPull, many, run, shipped, START, withPulls } from "./d
 import { renderDashboard } from "./dashboardPage.ts";
 
 const PHONE = 375;
+const TABLET = 768;
 const WIDE = 1440;
 const HEIGHT = 900;
 const DAY = 24 * 3_600_000;
@@ -173,7 +174,7 @@ function crowded(): DashboardData {
 }
 
 describe("the dashboard page in a browser", () => {
-    it.each([PHONE, WIDE])(
+    it.each([PHONE, TABLET, WIDE])(
         "AC-dashboard-63: at %ipx wide, with each ⓘ and each big chart open in turn, no text sticks out of its box, covers another or breaks inside a short word",
         (width) => {
             expect(problemsAt(renderDashboard(crowded()), width)).toEqual([]);
