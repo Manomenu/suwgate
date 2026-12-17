@@ -18,9 +18,10 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
   waits for CI, fixes a red run and writes the PR proof. A push or a pull
   request without a ship record for its commit is refused; a person without the plugin runs `suwgate ship` before pushing.
 - What the PR proof shows, by the kind of change: a refactor, optimisation, performance or stability change none ("behaviour
-  unchanged"); a UI change screenshots and video, before and after; a behaviour change one scenario, before and after; a bug
-  fix one scenario, before and after, where before is the bug (a test red before the fix, no spec changed); a new feature
-  the behaviour after.
+  unchanged"); a bug fix that restores what a spec already says none (a test red before the fix, no spec changed; merged on
+  green CI, one line in the report); a UI change screenshots and video, before and after; a behaviour change one scenario,
+  before and after, which includes a fix of what no spec says yet (the fix puts the promise into the spec); a new feature the
+  behaviour after.
 - KISS and YAGNI first: a repository grows only when a real need shows up; one developer maintains it after hours. When in doubt,
   leave it out, and say in the change what was left out and why.
 - Plan a change by listing what it makes obsolete, and delete that first, in the same change.
