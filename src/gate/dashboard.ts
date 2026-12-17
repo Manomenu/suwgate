@@ -385,7 +385,7 @@ export const WORK_LABEL: Record<WorkKind, string> = {
 
 export const REASON_LABEL: Record<ShipReason, string> = {
     first: "first round of the branch",
-    main: "after merging the main branch it was behind",
+    main: "after merging the main branch",
     ship: "after a red ship",
     review: "after the review",
     proof: "after your look at the proof",

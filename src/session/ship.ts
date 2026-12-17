@@ -27,18 +27,22 @@ function tail(text: string): string {
 
 type MainState = "contained" | "behind" | "unchecked";
 
-function succeeds(root: string, args: readonly string[]): boolean {
+const FETCH_TIMEOUT_MS = 15_000;
+
+function git(root: string, args: readonly string[], timeout?: number): string | null {
     try {
-        execFileSync("git", args, { cwd: root, stdio: "ignore", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
-        return true;
+        const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+        return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env, timeout }).trim();
     } catch {
-        return false;
+        return null;
     }
 }
 
 function mainState(root: string): MainState {
-    if (!succeeds(root, ["fetch", "--quiet", "--no-tags", "origin", "+refs/heads/master:refs/remotes/origin/master"])) return "unchecked";
-    return succeeds(root, ["merge-base", "--is-ancestor", "origin/master", "HEAD"]) ? "contained" : "behind";
+    if (git(root, ["fetch", "--quiet", "--no-tags", "origin", "+refs/heads/master:refs/remotes/origin/master"], FETCH_TIMEOUT_MS) === null)
+        return "unchecked";
+    if (git(root, ["rev-parse", "--is-shallow-repository"]) !== "false") return "unchecked";
+    return git(root, ["merge-base", "--is-ancestor", "origin/master", "HEAD"]) === null ? "behind" : "contained";
 }
 
 export async function ship(root: string, steps: ShipSteps): Promise<ShipVerdict> {
@@ -60,7 +64,7 @@ export async function ship(root: string, steps: ShipSteps): Promise<ShipVerdict>
     if (main === "contained") return verdict;
     return {
         ...verdict,
-        message: `${verdict.message}\nship: could not fetch master from origin, so it did not check that the branch has the latest master`,
+        message: `${verdict.message}\nship: could not fetch master from origin, or the clone is shallow, so it did not check that the branch has the latest master`,
     };
 }
 

@@ -177,7 +177,20 @@ describe("ship", () => {
         const verdict = await ship(root, { changedFiles: () => changedFiles(root), gate: green, e2e: green });
 
         expect(verdict.exitCode).toBe(0);
-        expect(verdict.message).toContain("could not fetch master from origin, so it did not check");
+        expect(verdict.message).toContain("so it did not check that the branch has the latest master");
         expect(record()).toBe(git("rev-parse", "HEAD^{tree}"));
+    });
+
+    it("AC-test-bindings-4: ship goes on in a shallow clone, where it cannot tell whether the branch holds master, and says it did not check", async () => {
+        git("checkout", "-qb", "feature/x");
+        commit("c.txt");
+        git("push", "-q", "origin", "feature/x");
+        gitIn(folder, "clone", "-q", "--depth", "1", "--branch", "feature/x", `file://${path.join(folder, "origin.git")}`, "shallow");
+        const shallow = path.join(folder, "shallow");
+
+        const verdict = await ship(shallow, { changedFiles: () => changedFiles(shallow), gate: green, e2e: green });
+
+        expect(verdict.exitCode).toBe(0);
+        expect(verdict.message).toContain("so it did not check that the branch has the latest master");
     });
 });
