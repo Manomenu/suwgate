@@ -7,7 +7,17 @@ import { parse } from "yaml";
 import { loadConfig, MAX_ALIASES, type Catalog, type Config } from "./config.ts";
 import type { GuardException } from "./contract.ts";
 import { sameException } from "./guardsStep.ts";
-import { branchOf, headOf, recordRun, suwgateVersion, type RunMode, type RunRecord, type RunSource, type ShipFacts } from "./history.ts";
+import {
+    branchOf,
+    headOf,
+    inCloud,
+    recordRun,
+    suwgateVersion,
+    type RunMode,
+    type RunRecord,
+    type RunSource,
+    type ShipFacts,
+} from "./history.ts";
 import { allSteps, GUARDS_STEP, listSteps, plan, type Target } from "./plan.ts";
 import { report } from "./report.ts";
 import { changedFiles, fileOnMaster, repositoryFiles, repositoryRoot } from "./repository.ts";
@@ -169,6 +179,7 @@ async function run(
                 elapsed: (performance.now() - began) / 1000,
                 overBudget: quickLimit !== null && totalSeconds > quickLimit && results.every((result) => result.status !== "fail"),
                 ci: (options.env["CI"] ?? "") !== "",
+                cloud: inCloud(options.env),
                 ...(options.recorded.mode === "full" ? measured(root, config, files) : {}),
             }),
         );
@@ -188,6 +199,7 @@ function runRecord(input: {
     elapsed: number;
     overBudget: boolean;
     ci: boolean;
+    cloud: boolean;
     structure?: PartStructure[];
 }): RunRecord {
     const tally = input.results.find((result) => result.guards !== undefined)?.guards;
@@ -214,6 +226,7 @@ function runRecord(input: {
         guards: tally?.failed ?? {},
         excepted: tally?.excepted ?? {},
         ci: input.ci,
+        ...(input.cloud ? { cloud: true } : {}),
         ...headOf(input.root),
         version: suwgateVersion(),
         ...input.ship,

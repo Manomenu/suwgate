@@ -182,6 +182,37 @@ describe("the panel", () => {
         expect([notYet.garden.excessPulls, notYet.garden.due, notYet.later]).toEqual([1, false, []]);
     });
 
+    it("AC-dashboard-9: compares each PR only with PRs of its own environment, so a slower machine adds nothing, and says where each counted PR was made, a record without one being the laptop", () => {
+        const before = [
+            ...many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
+            ...many(5, 5, { kind: "feature", lines: 50, workMinutes: 40, cloud: true }),
+        ];
+        const cleaning = shipped(12, "chore/garden-2026-09-22", 12, { kind: "refactor", lines: 50, workMinutes: 20 });
+        const laptop = shipped(20, "feature/on-laptop", 20, { kind: "feature", lines: 50, workMinutes: 30 });
+        const cloud = shipped(21, "feature/in-cloud", 21, { kind: "feature", lines: 50, workMinutes: 40, cloud: true });
+
+        const data = collected(withPulls([...before, cleaning, laptop, cloud]));
+
+        expect(data.garden.excessPulls).toBe(0.5);
+        expect(data.garden.countedPulls.map(({ number, environment }) => ({ number, environment }))).toEqual([
+            { number: 20, environment: "laptop" },
+            { number: 21, environment: "cloud" },
+        ]);
+    });
+
+    it("AC-dashboard-9: an environment with nothing before the garden compares with its own first measurements", () => {
+        const before = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
+        const cleaning = shipped(6, "chore/garden-2026-09-16", 6, { kind: "refactor", lines: 50, workMinutes: 20 });
+        const cloud = [10, 11].map((offset) =>
+            shipped(offset, `feature/c${offset}`, offset, { kind: "feature", lines: 50, workMinutes: 60, cloud: true }),
+        );
+
+        const data = collected(withPulls([...before, cleaning, ...cloud]));
+
+        expect(data.garden.excessPulls).toBe(0);
+        expect(data.garden.countedPulls.map((pull) => pull.environment)).toEqual(["cloud", "cloud"]);
+    });
+
     it("AC-dashboard-9: before the first garden compares with the first measurements and prices the garden at one PR", () => {
         const first = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
         const later = (minutes: number[]) =>
@@ -211,7 +242,7 @@ describe("the panel", () => {
 
         expect(data.gardens).toEqual([{ from: cleaning[0]?.pull.mergedAt, at: cleaning[1]?.pull.mergedAt, pulls: [10, 11] }]);
         expect(data.garden.since).toBe(cleaning[1]?.pull.mergedAt);
-        expect(data.garden.countedPulls.map((pull) => pull.number)).toEqual([12]);
+        expect(data.garden.countedPulls.map((pull) => [pull.number, pull.environment])).toEqual([[12, "laptop"]]);
     });
 
     it("AC-garden-trigger-7: gives the extra cost that called the last cleaning and the work its pull requests used so far", () => {

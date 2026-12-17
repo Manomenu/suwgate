@@ -116,6 +116,7 @@ export interface ShipOptions {
     kinds?: { step: string; minutes: number }[];
     red?: string[];
     version?: string;
+    cloud?: boolean;
 }
 
 export const START = Date.parse("2026-09-10T09:00:00.000Z");
@@ -123,14 +124,16 @@ export const START = Date.parse("2026-09-10T09:00:00.000Z");
 export function shipped(day: number, branch: string, number: number, options: ShipOptions = {}): Shipped {
     const start = START + day * 24 * HOUR;
     const reasons = options.reasons ?? ["first"];
+    const cloud = options.cloud === true ? { cloud: true } : {};
     const runs: RunRecord[] = [
-        run({ at: iso(start), seconds: 0, branch, ...(options.version === undefined ? {} : { version: options.version }) }),
+        run({ at: iso(start), seconds: 0, branch, ...(options.version === undefined ? {} : { version: options.version }), ...cloud }),
         ...reasons.map((reason, index) =>
             run({
                 at: iso(start + HOUR + index * MINUTE),
                 seconds: 0,
                 mode: "ship",
                 branch,
+                ...cloud,
                 ...(options.version === undefined ? {} : { version: options.version }),
                 ...(options.red?.[index] === undefined
                     ? { steps: [{ id: "lint", verdict: "pass" as const, seconds: 3 }] }

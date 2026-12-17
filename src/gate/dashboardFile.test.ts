@@ -19,6 +19,7 @@ const collectedPull: Pull = {
     lines: 1,
     size: null,
     commit: null,
+    environment: "laptop",
     workMs: null,
     kinds: null,
     rounds: {},

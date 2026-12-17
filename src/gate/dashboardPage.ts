@@ -412,7 +412,7 @@ function gardenBody(data: DashboardData, charts: Charts, css: string[]): string 
         `<tr class="head"><th class="lead">PR</th><th class="name">kind · size</th><th>where</th><th class="num">work</th><th class="num">usual</th><th class="num">adds</th></tr>`,
         ...garden.countedPulls.map(
             (pull) =>
-                `<tr><td class="lead">#${pull.number}</td><td class="name">${escapeHtml(SIZE_LABEL(pull.kind ?? "", pull.size))}</td><td>${escapeHtml(pull.environment ?? "laptop")}</td><td class="num">${escapeHtml(duration(pull.workMs / 1000))}</td><td class="num">${escapeHtml(duration(pull.usualMs / 1000))}</td><td class="num">${escapeHtml(signed(pull.adds))}</td></tr>`,
+                `<tr><td class="lead">#${pull.number}</td><td class="name">${escapeHtml(SIZE_LABEL(pull.kind ?? "", pull.size))}</td><td>${escapeHtml(pull.environment)}</td><td class="num">${escapeHtml(duration(pull.workMs / 1000))}</td><td class="num">${escapeHtml(duration(pull.usualMs / 1000))}</td><td class="num">${escapeHtml(signed(pull.adds))}</td></tr>`,
         ),
     ]);
     const small = sumSpark(sums, garden.costPulls);
