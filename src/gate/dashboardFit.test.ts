@@ -170,6 +170,13 @@ const CUES = `
     }
     for (const element of document.body.querySelectorAll("*"))
         if ((chevron(element) !== null || jumps(element)) && !tried.has(element)) problems.push(name(element) + " shows a cue but cannot be clicked");
+    const outlined = () => [...shown()].some((element) => getComputedStyle(element).outlineStyle !== "none" && getComputedStyle(element).opacity !== "0");
+    for (const input of inputs) {
+        input.focus();
+        if (!outlined()) problems.push("the keyboard reaches " + input.id + " but nothing on the page shows its focus");
+        input.blur();
+    }
+    if (document.querySelector("form, button") !== null) problems.push("a click left a form or a button on the page");
     parent.document.getElementById("out").textContent = JSON.stringify({ problems, met });
 })();
 `;

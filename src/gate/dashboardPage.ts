@@ -14,6 +14,8 @@ import { headerInfo, info, panelInfo, partInfo, PARTS, sectionInfo } from "./das
 import type { RuleException } from "./ruleExceptions.ts";
 import type { Figure } from "./trend.ts";
 
+const FOCUS = "outline:2px solid var(--ink);outline-offset:2px;border-radius:4px";
+
 const STYLE = `
 :root{--bg:#fafafa;--surface:#fff;--text:#1d1d1f;--muted:#6b6b70;--line:#e2e2e6;--band:#e6e6e1;--ink:#6f6f6b;--worse:#c62828;--better:#2e7d32}
 @media (prefers-color-scheme:dark){:root{--bg:#121214;--surface:#1a1a1d;--text:#e8e8ea;--muted:#9a9aa0;--line:#2c2c31;--band:#2a2a2e;--ink:#a8a8ae;--worse:#ff7b72;--better:#6fcf86}}
@@ -69,15 +71,13 @@ svg.chart{width:100%;height:auto;display:block}
 .pickin{position:absolute;opacity:0;pointer-events:none}
 .opens{cursor:pointer}
 .opens::before{content:"";display:inline-block;flex:none;width:6px;height:6px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(var(--turn,-45deg))}
-.opens:hover::before{border-color:var(--text)}
 label.pick{display:inline-flex;align-items:center;gap:6px;line-height:1}
-label.open:hover,.jumps:hover{text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:3px}
 table:has(label.open) td.name{position:relative;padding-left:18px}
 table:has(label.open) tr.sub td.name{padding-left:42px}
 table:has(label.open) tr.sub td.name::before,table:has(label.open) tr.sub td.name::after{left:26px}
 label.open::before{position:absolute;left:2px;top:13px}
 .jumps::after{content:" ↓";color:var(--ink);font-size:13px}
-.jumps:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+.jumps:focus-visible{${FOCUS}}
 .cr{display:none;margin-top:10px}
 .crhead{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted)}
 .crclose{cursor:pointer;padding:0 4px}
@@ -158,7 +158,7 @@ function clickable(click: Click, body: string): string {
 
 function toggled(scope: string, id: string, shows: string): string {
     const when = (state: string): string => `#${scope}:has(#${id}:${state})`;
-    return `${when("checked")} ${shows}${when("checked")} label[for="${id}"]{--turn:45deg}${when("focus-visible")} label[for="${id}"]{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}`;
+    return `${when("checked")} ${shows}${when("checked")} label[for="${id}"]{--turn:45deg}${when("focus-visible")} label[for="${id}"]{${FOCUS}}`;
 }
 
 export const INFO_TOGGLE = `<script>
@@ -195,6 +195,7 @@ function chartsOf(section: SectionId, garden: string | null, gardens: readonly s
     const css: string[] = [];
     const open = (small: string, title: string, big: string): string => {
         const id = `${section}-d${radios.length}`;
+        if (radios.length === 0) css.push(`#${section}:has(#${section}-none:focus-visible) label[for="${id}"]{${FOCUS}}`);
         radios.push(`<input class="pickin" type="radio" name="${section}-d" id="${id}">`);
         panes.push(
             `<div class="cr cr-${id}"><div class="crhead"><span>${escapeHtml(title)}</span><label class="crclose" for="${section}-none" aria-label="close">✕</label></div>${big}</div>`,

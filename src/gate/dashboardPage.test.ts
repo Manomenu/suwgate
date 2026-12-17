@@ -61,7 +61,7 @@ describe("the dashboard page", () => {
         const html = page();
 
         for (const id of ["attention", ...SECTIONS]) expect(html).toContain(`<section id="${id}"`);
-        expect(html).not.toMatch(/<script[^>]* src=|<link|src="http|href="http/);
+        expect(html).not.toMatch(/<script[^>]* src=|<link|src="http|href="http|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|import\(/);
     });
 
     it("AC-dashboard-2: has no button, form or script but the one that opens and closes ⓘ: the only inputs choose which chart or which row's items are open", () => {
