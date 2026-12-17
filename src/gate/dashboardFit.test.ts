@@ -85,6 +85,71 @@ const MEASURE = `
 })();
 `;
 
+const OWN_SIGN = `{ ".info": "ⓘ", ".crclose": "✕" }`;
+
+const CUES = `
+(() => {
+    const OWN_SIGN = ${OWN_SIGN};
+    const problems = [];
+    const pointer = (element) => element !== null && getComputedStyle(element).cursor === "pointer";
+    const clickables = new Set(document.querySelectorAll("a, button, label[for], [tabindex], [onclick], summary"));
+    for (const element of document.body.querySelectorAll("*")) if (pointer(element) && !pointer(element.parentElement)) clickables.add(element);
+    const name = (element) => "'" + (element.textContent.trim().replace(/\\s+/g, " ").slice(0, 50) || element.title || element.tagName) + "'";
+    const chevron = (element) => {
+        const before = getComputedStyle(element, "::before");
+        const drawn = before.content !== "none" && parseFloat(before.borderRightWidth) > 0 && parseFloat(before.borderBottomWidth) > 0;
+        return drawn && before.transform !== "none" ? new DOMMatrix(before.transform) : null;
+    };
+    const down = (matrix) => matrix.b > 0;
+    const jumps = (element) => getComputedStyle(element, "::after").content.includes("↓");
+    const shown = () => new Set([...document.body.querySelectorAll("*")].filter((element) => element.getClientRects().length > 0));
+    const inputs = [...document.querySelectorAll("input")];
+    const initial = inputs.map((input) => input.checked);
+    const reset = () => inputs.forEach((input, index) => (input.checked = initial[index]));
+    const focusShows = (element, target) => {
+        target.focus();
+        const seen = getComputedStyle(element).outlineStyle !== "none";
+        target.blur();
+        if (!seen) problems.push(name(element) + " shows no keyboard focus: render it with clickable() of dashboardPage.ts");
+    };
+    const met = { opens: 0, jumps: 0 };
+    const tried = new Set();
+    for (const element of clickables) {
+        tried.add(element);
+        const own = Object.entries(OWN_SIGN).find(([selector]) => element.matches(selector));
+        if (own !== undefined) {
+            if (!element.textContent.includes(own[1])) problems.push(name(element) + " lost its own sign " + own[1]);
+            continue;
+        }
+        if (element.matches('a[href^="#"]')) {
+            if (!jumps(element)) problems.push(name(element) + " jumps to a section without ↓ after it: render it with clickable({ jumps }) of dashboardPage.ts");
+            else if (document.getElementById(element.getAttribute("href").slice(1)) === null) problems.push(name(element) + " shows ↓ but jumps nowhere");
+            else met.jumps++;
+            focusShows(element, element);
+            continue;
+        }
+        const closed = chevron(element);
+        if (closed === null) {
+            problems.push(name(element) + " can be clicked but shows no › before it: render it with clickable({ opens }) of dashboardPage.ts");
+            continue;
+        }
+        if (down(closed)) problems.push(name(element) + " points down before anything is open");
+        const before = shown();
+        element.click();
+        const opened = [...shown()].some((one) => !before.has(one));
+        const open = chevron(element);
+        if (!opened) problems.push(name(element) + " shows › but opens nothing");
+        else if (open === null || !down(open)) problems.push(name(element) + " opened something but its › did not turn down");
+        else met.opens++;
+        reset();
+        if (element.control !== null && element.control !== undefined) focusShows(element, element.control);
+    }
+    for (const element of document.body.querySelectorAll("*"))
+        if ((chevron(element) !== null || jumps(element)) && !tried.has(element)) problems.push(name(element) + " shows a cue but cannot be clicked");
+    parent.document.getElementById("out").textContent = JSON.stringify({ problems, met });
+})();
+`;
+
 function browser(): string | null {
     const cache = process.env["PLAYWRIGHT_BROWSERS_PATH"] ?? path.join(homedir(), ".cache/ms-playwright");
     const installed = existsSync(cache)
@@ -103,13 +168,13 @@ const attribute = (html: string): string => html.replace(/&/g, "&amp;").replace(
 const work = mkdtempSync(path.join(tmpdir(), "suwgate-fit-"));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
-function problemsAt(html: string, width: number): string[] {
+function measured(html: string, width: number, script: string): unknown {
     const chrome = browser();
     if (chrome === null)
         throw new Error(
             "no Chrome or Chromium found for the dashboard's layout test: install Google Chrome or Chromium, or a Playwright chromium (pnpm dlx playwright install chromium)",
         );
-    const page = html.replace("</body>", `<script>${MEASURE}</script></body>`);
+    const page = html.replace("</body>", `<script>${script}</script></body>`);
     const harness = path.join(work, `harness-${width}.html`);
     writeFileSync(
         harness,
@@ -121,15 +186,17 @@ function problemsAt(html: string, width: number): string[] {
         { encoding: "utf8" },
     );
     const out = /<pre id="out">([\s\S]*?)<\/pre>/.exec(result.stdout)?.[1] ?? "";
-    if (!out.startsWith("[")) throw new Error(`the browser did not measure the page: ${result.stderr.slice(0, 400)}`);
+    if (!/^[[{]/.test(out)) throw new Error(`the browser did not measure the page: ${result.stderr.slice(0, 400)}`);
     return JSON.parse(
         out
             .replace(/&quot;/g, '"')
             .replace(/&amp;/g, "&")
             .replace(/&lt;/g, "<")
             .replace(/&gt;/g, ">"),
-    ) as string[];
+    );
 }
+
+const problemsAt = (html: string, width: number): string[] => measured(html, width, MEASURE) as string[];
 
 function crowded(): DashboardData {
     const long = "src/a/very/long/path/without/any/place/to/break/the/line/of/the/file/name/dashboardSomethingRatherLong.ts";
@@ -141,7 +208,7 @@ function crowded(): DashboardData {
                     shipped(40 + index, `feature/q${index}`, 40 + index, { kind: "feature", lines: 50, workMinutes: minutes }),
                 ),
             ],
-            [gardenPull(30)],
+            [gardenPull(30), shipped(52, "feature/cloud", 52).pull],
         ),
         gateChanges: [{ pull: 139, mergedAt: "2026-11-20T00:00:00Z", files: [long], reason: `the reason is long: ${long}` }],
         exceptions: {
@@ -180,4 +247,12 @@ describe("the dashboard page in a browser", () => {
             expect(problemsAt(renderDashboard(crowded()), width)).toEqual([]);
         },
     );
+
+    it("AC-dashboard-64: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus", () => {
+        const result = measured(renderDashboard(crowded()), PHONE, CUES) as { problems: string[]; met: { opens: number; jumps: number } };
+
+        expect(result.problems).toEqual([]);
+        expect(result.met.opens).toBeGreaterThan(0);
+        expect(result.met.jumps).toBeGreaterThan(0);
+    });
 });
