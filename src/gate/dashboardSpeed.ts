@@ -1,5 +1,5 @@
 import { stoppersOf } from "./breakdown.ts";
-import type { ChangeKind, RunRecord, ShipReason } from "./history.ts";
+import { environmentOf, type ChangeKind, type Environment, type RunRecord, type ShipReason } from "./history.ts";
 import { GUARDS_STEP } from "./plan.ts";
 import { workOf, type TimingEvent, type WorkKind } from "./timing.ts";
 import { figure, middle, rolling, SMALLEST_SAMPLE, trendOf, type Figure, type Unit } from "./trend.ts";
@@ -36,6 +36,7 @@ export interface Pull {
     lines: number | null;
     size: Size | null;
     commit: string | null;
+    environment: Environment;
     workMs: number | null;
     kinds: Record<WorkKind, number> | null;
     rounds: Partial<Record<ShipReason, number>>;
@@ -100,6 +101,7 @@ export function pullOf(
         lines: facts?.productLines ?? null,
         size: null,
         commit: ships.at(-1)?.commit ?? runs.at(-1)?.commit ?? null,
+        environment: environmentOf(ships.at(-1) ?? first),
         workMs: work?.activeMs ?? null,
         kinds: work?.kinds ?? null,
         rounds,

@@ -54,7 +54,9 @@ an agent's turn that left uncommitted changes, and a gate that takes minutes get
 Every run through `suwgate check`, `suwgate ship`, the Stop hook and the pre-commit hook appends one line of JSON to `suwgate-runs.jsonl` in the
 git common directory (`src/gate/history.ts`), so every worktree of a repository shares one history and nothing is committed; `suwgate step` does
 not record. The line holds the mode, the verdict, the times, the steps, the ids of the guards that ran and the number of findings per guard that
-failed the run or that an exception let through, which the guards step hands over as data next to its text. A write error is swallowed, so
+failed the run or that an exception let through, which the guards step hands over as data next to its text, and where the run happened: `ci`
+when `CI` is set, `cloud` when Claude Code sets `CLAUDE_CODE_REMOTE=true` in a cloud session (Claude Code's environment variables reference),
+and neither on a laptop, so a line written before the mark existed reads as the laptop. A write error is swallowed, so
 recording never changes a verdict, and a file above 5 MB loses its oldest half; `suwgate stats` reads it.
 
 A full gate (`suwgate check` without `--quick`, so every run in CI) also measures the structure of the code (`src/gate/structure.ts`),

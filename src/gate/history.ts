@@ -11,6 +11,7 @@ export type RunMode = "quick" | "full" | "ship" | "step";
 export type ShipReason = "first" | "main" | "ship" | "review" | "proof" | "ci" | "flaky" | "change";
 export type ChangeKind = "feature" | "behaviour change" | "bug fix" | "no code" | "refactor";
 export type RunSource = "cli" | "stop" | "pre-commit";
+export type Environment = "laptop" | "cloud" | "ci";
 
 interface StepRecord {
     id: string;
@@ -33,6 +34,7 @@ export interface RunRecord {
     guards: Record<string, number>;
     excepted: Record<string, number>;
     ci: boolean;
+    cloud?: boolean;
     commit?: string;
     clean?: boolean;
     version?: string;
@@ -42,6 +44,10 @@ export interface RunRecord {
     run?: string;
     structure?: PartStructure[];
 }
+
+export const inCloud = (env: NodeJS.ProcessEnv): boolean => env["CLAUDE_CODE_REMOTE"] === "true";
+
+export const environmentOf = (run: RunRecord): Environment => (run.ci ? "ci" : run.cloud === true ? "cloud" : "laptop");
 
 export type ShipFacts = Pick<RunRecord, "reason" | "kind" | "productLines">;
 

@@ -621,6 +621,15 @@ describe("the run history", () => {
         });
     });
 
+    it("AC-dashboard-9: marks a run in a Claude Code cloud session, and leaves a laptop run without the mark", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+
+        await run(root, true, { CLAUDE_CODE_REMOTE: "true" });
+        await run(root, true);
+
+        expect(history(root).map((line) => line["cloud"])).toEqual([true, undefined]);
+    });
+
     it("records a quick run over its budget as green and over budget", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
         const slow: Catalog = { ...catalog, stepsFor: () => [{ id: "slow", title: "slow", run: "sleep 2", quick: true }] };
