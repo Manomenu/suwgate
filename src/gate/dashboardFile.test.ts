@@ -41,6 +41,7 @@ function request(root: string, now: number, merged: readonly MergedPull[]): Dash
             Promise.resolve({ state: "read", reason: "", pulls: merged.map((pull) => ({ ...pull, reviewed: false, findings: [] })) }),
         exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
         gateChanges: () => Promise.resolve([]),
+        fetchHistory: () => undefined,
     };
 }
 
@@ -127,9 +128,14 @@ describe("suwgate dashboard", () => {
     it("AC-dashboard-25: makes the page when GitHub cannot be asked and says why, and asks GitHub nothing with --no-ci", () => {
         const root = repository("no-github");
         seedHistory(root);
+        const origin = path.join(parent, "no-github-origin.git");
+        execFileSync("git", ["clone", "-q", "--bare", root, origin]);
+        execFileSync("git", ["branch", "suwgate-history", "master"], { cwd: origin });
+        execFileSync("git", ["remote", "add", "origin", origin], { cwd: root });
 
-        const asked = readFileSync(suwgate(root, "dashboard").out, "utf8");
         const notAsked = readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8");
+        const fetchedOffline = execFileSync("git", ["for-each-ref", "refs/suwgate/"], { cwd: root, encoding: "utf8" });
+        const asked = readFileSync(suwgate(root, "dashboard").out, "utf8");
 
         expect(asked).toContain("CI runs were not read: ");
         expect(asked).toContain("pull requests were not read: ");
@@ -137,6 +143,7 @@ describe("suwgate dashboard", () => {
         expect(notAsked).toContain("pull requests not asked (--no-ci)");
         expect(notAsked).not.toContain("were not read");
         expect(existsSync(path.join(root, ".git", "suwgate-ci-runs.jsonl"))).toBe(false);
+        expect(fetchedOffline).toBe("");
     });
 
     it("AC-dashboard-11: changes the period of every number with --days and writes where --out says", () => {

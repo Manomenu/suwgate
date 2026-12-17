@@ -63,6 +63,25 @@ function recorded(root: string, shipped: readonly Shipped[]): void {
     appendFileSync(path.join(root, ".git", "suwgate-timing.jsonl"), lines(shipped.flatMap((item) => item.events)));
 }
 
+function fetchedFromCloud(root: string, shipped: readonly Shipped[]): void {
+    const env = { ...process.env, GIT_INDEX_FILE: path.join(root, ".git", "cloud-index") };
+    const git = (args: string[], input?: string) => execFileSync("git", args, { cwd: root, encoding: "utf8", input, env }).trim();
+    const records = [
+        ...shipped.flatMap((item) => item.runs).map((record) => ["runs", record] as const),
+        ...shipped.flatMap((item) => item.events).map((record) => ["timing", record] as const),
+    ];
+    records.forEach(([folder, record], index) => {
+        const blob = git(
+            ["hash-object", "-w", "--stdin"],
+            `${JSON.stringify(record)}
+`,
+        );
+        git(["update-index", "--add", "--cacheinfo", `100644,${blob},${folder}/${index}.json`]);
+    });
+    const commit = git(["-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", git(["write-tree"]), "-m", "cloud"]);
+    git(["update-ref", "refs/suwgate/history", commit]);
+}
+
 const costlier = (): Shipped[] => [
     ...many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
     ...many(2, 10, { kind: "feature", lines: 50, workMinutes: 60 }),
@@ -158,6 +177,16 @@ describe("suwgate context", () => {
         expect(text).not.toMatch(/ask the owner|offer/i);
         const cheap = await readContext(requestFor(root, shipped.slice(0, 5)), "0.17.0", path.join(root, "src", "cli.ts"));
         expect(cheap).not.toContain("garden");
+    });
+
+    it("AC-garden-trigger-4: counts the work done in the cloud, which only the history branch holds, in the same sum", async () => {
+        const root = repository("garden-cloud");
+        const shipped = costlier();
+        fetchedFromCloud(root, shipped);
+
+        const text = await readContext(requestFor(root, shipped), "0.17.0", path.join(root, "src", "cli.ts"));
+
+        expect(text).toContain("Run /suwgate:garden now");
     });
 
     it("AC-garden-trigger-5: names the open cleaning pull request instead of calling garden a second time", async () => {

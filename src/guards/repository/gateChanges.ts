@@ -81,7 +81,7 @@ export function editNotice(root: string, layout: GateLayout, file: string): stri
         : `${file} is product code, and this branch changes the gate (${some(gate)}): move the gate change to a branch and pull request of its own, with the reason of each gate change under "## Gate changes" in its description, before this branch is shipped; the gate-changes guard refuses a branch with both.`;
 }
 
-function filesOf(settings: unknown): string[] {
+export function gateFilesOf(settings: unknown): string[] {
     const files = isRecord(settings) ? settings["files"] : undefined;
     return Array.isArray(files) ? files.filter((file): file is string => typeof file === "string") : [];
 }
@@ -102,7 +102,7 @@ export const gateChanges: Guard = {
         const mix = branchMix(context.root, {
             profiles: context.profiles,
             directories: context.directories,
-            files: filesOf(context.settings),
+            files: gateFilesOf(context.settings),
         });
         if (mix.gate.length === 0 || mix.product.length === 0) return [];
         return mix.gate.map((file) => ({ target: file, message: mixedMessage(mix.product) }));

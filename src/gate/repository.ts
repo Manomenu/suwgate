@@ -4,7 +4,7 @@ import path from "node:path";
 
 export function git(root: string, args: readonly string[]): string | null {
     try {
-        return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+        return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
     } catch {
         return null;
     }
@@ -27,12 +27,16 @@ export function repositoryFiles(root: string): string[] {
     return lines(git(root, ["ls-files", "--cached", "--others", "--exclude-standard"])).filter((file) => existsSync(path.join(root, file)));
 }
 
-function changeBase(root: string): string | null {
+export function branchPoint(root: string): string | null {
     for (const branch of MAIN_BRANCHES) {
         const base = git(root, ["merge-base", "HEAD", branch])?.trim();
         if (base !== undefined && base.length > 0) return base;
     }
-    return git(root, ["rev-parse", "--verify", "-q", "HEAD"])?.trim() ?? null;
+    return null;
+}
+
+function changeBase(root: string): string | null {
+    return branchPoint(root) ?? git(root, ["rev-parse", "--verify", "-q", "HEAD"])?.trim() ?? null;
 }
 
 export function changedFiles(root: string): string[] {
@@ -44,9 +48,7 @@ export function changedFiles(root: string): string[] {
 }
 
 export function fileOnMaster(root: string, file: string): string | null {
-    for (const branch of MAIN_BRANCHES) {
-        const base = git(root, ["merge-base", "HEAD", branch])?.trim();
-        if (base !== undefined && base.length > 0) return git(root, ["show", `${base}:${file}`]);
-    }
+    const base = branchPoint(root);
+    if (base !== null) return git(root, ["show", `${base}:${file}`]);
     return null;
 }

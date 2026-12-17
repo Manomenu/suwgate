@@ -32,6 +32,31 @@ export function specsFolderOf(criteria: string | null): string {
     }
 }
 
+const ACCEPTANCE = /<section\b[^>]*data-role="acceptance"[^>]*>([\s\S]*?)<\/section>/g;
+const ITEM = /<li\b[^>]*>([\s\S]*?)<\/li>/g;
+const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
+export const CRITERION_ID = /\bAC-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+\b/;
+
+function plain(html: string): string {
+    return html
+        .replace(/<[^>]+>/g, "")
+        .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ENTITIES[name] ?? "")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+export function criteriaOf(html: string): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const section of html.matchAll(ACCEPTANCE)) {
+        for (const item of (section[1] ?? "").matchAll(ITEM)) {
+            const text = plain(item[1] ?? "");
+            const id = CRITERION_ID.exec(text);
+            if (id?.index === 0) found.set(id[0], text.slice(id[0].length).trim());
+        }
+    }
+    return found;
+}
+
 export interface Finding {
     target: string;
     message: string;

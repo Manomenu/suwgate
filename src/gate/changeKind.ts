@@ -1,23 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { CRITERIA_FILE, isProductCode, specsFolderOf, type CodeLayout } from "./contract.ts";
+import { CRITERIA_FILE, criteriaOf, isProductCode, specsFolderOf, type CodeLayout } from "./contract.ts";
 import type { ChangeKind, RunRecord } from "./history.ts";
-import { git, MAIN_BRANCHES } from "./repository.ts";
-
-const CRITERION = /<li\b[^>]*>\s*<code>([A-Za-z][\w.]*(?:-[\w.]+)*-\d+)<\/code>([\s\S]*?)<\/li>/g;
-
-export function criteriaOf(spec: string): Map<string, string> {
-    return new Map(
-        [...spec.matchAll(CRITERION)].map((match) => [
-            match[1] ?? "",
-            (match[2] ?? "")
-                .replace(/<[^>]*>/g, " ")
-                .replace(/\s+/g, " ")
-                .trim(),
-        ]),
-    );
-}
+import { branchPoint, git } from "./repository.ts";
 
 function criteriaChange(root: string, base: string, specs: readonly string[]): "new" | "changed" | null {
     const at = (commit: string, file: string): Map<string, string> => criteriaOf(git(root, ["show", `${commit}:${file}`]) ?? "");
@@ -46,14 +32,6 @@ function redBefore(root: string, base: string, runs: readonly RunRecord[]): bool
     );
 }
 
-function mergeBase(root: string): string | null {
-    for (const main of MAIN_BRANCHES) {
-        const base = git(root, ["merge-base", "HEAD", main])?.trim();
-        if (base !== undefined && base !== "") return base;
-    }
-    return null;
-}
-
 function kindOf(criteria: "new" | "changed" | null, redBeforeTheChange: () => boolean, productLines: number): ChangeKind {
     if (criteria === "new") return "feature";
     if (criteria === "changed") return "behaviour change";
@@ -62,7 +40,7 @@ function kindOf(criteria: "new" | "changed" | null, redBeforeTheChange: () => bo
 }
 
 export function changeOf(root: string, layout: CodeLayout, runs: readonly RunRecord[]): { kind: ChangeKind; productLines: number } | null {
-    const base = mergeBase(root);
+    const base = branchPoint(root);
     if (base === null) return null;
     const changes = (git(root, ["diff", "--numstat", "--no-renames", "-z", base, "HEAD"]) ?? "")
         .split("\0")

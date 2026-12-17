@@ -1,18 +1,23 @@
-import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { CRITERIA_FILE, specsFolderOf, type Finding, type Guard, type GuardContext } from "../../gate/contract.ts";
+import {
+    CRITERIA_FILE,
+    CRITERION_ID,
+    criteriaOf,
+    specsFolderOf,
+    type Finding,
+    type Guard,
+    type GuardContext,
+} from "../../gate/contract.ts";
 
 export const REWORDED_FILE = "criteria-reworded.json";
 
 const MAIN_BRANCHES = ["master", "origin/master"];
-const ACCEPTANCE = /<section\b[^>]*data-role="acceptance"[^>]*>([\s\S]*?)<\/section>/g;
-const ITEM = /<li\b[^>]*>([\s\S]*?)<\/li>/g;
-const ID = /\bAC-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+\b/;
+
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
-const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
 
 type Criteria = ReadonlyMap<string, string>;
 
@@ -30,10 +35,6 @@ function git(root: string, args: readonly string[]): string | null {
     }
 }
 
-function lines(output: string | null): string[] {
-    return (output ?? "").split("\n").filter((line) => line.length > 0);
-}
-
 function branchPoint(root: string): string | null {
     for (const branch of MAIN_BRANCHES) {
         const base = git(root, ["merge-base", "HEAD", branch])?.trim();
@@ -42,24 +43,8 @@ function branchPoint(root: string): string | null {
     return null;
 }
 
-function plain(html: string): string {
-    return html
-        .replace(/<[^>]+>/g, "")
-        .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ENTITIES[name] ?? "")
-        .replace(/\s+/g, " ")
-        .trim();
-}
-
-export function criteriaOf(html: string): Map<string, string> {
-    const found = new Map<string, string>();
-    for (const section of html.matchAll(ACCEPTANCE)) {
-        for (const item of (section[1] ?? "").matchAll(ITEM)) {
-            const text = plain(item[1] ?? "");
-            const id = ID.exec(text);
-            if (id?.index === 0) found.set(id[0], text.slice(id[0].length).trim());
-        }
-    }
-    return found;
+function lines(output: string | null): string[] {
+    return (output ?? "").split("\n").filter((line) => line.length > 0);
 }
 
 function joined(specs: readonly string[]): Criteria {
@@ -83,9 +68,13 @@ function changedLines(root: string, base: string, file: string): Set<number> {
     return touched;
 }
 
+function atBase(root: string, base: string, file: string): boolean {
+    return git(root, ["cat-file", "-e", `${base}:${file}`]) !== null;
+}
+
 export function testLines(text: string, id: string): Set<number> {
     const all = text.split("\n");
-    const names = all.map((line) => ID.test(line));
+    const names = all.map((line) => CRITERION_ID.test(line));
     const own = new Set<number>();
     all.forEach((line, at) => {
         if (!line.includes(id)) return;
@@ -105,9 +94,11 @@ export function testLines(text: string, id: string): Set<number> {
 
 function testedOnBranch(root: string, base: string, files: readonly string[], present: (file: string) => string | null) {
     const before = new Map<string, string>();
-    const touched = new Map<string, Set<number>>();
+    const touched = new Map<string, Set<number> | null>();
     const remembered = <T>(cache: Map<string, T>, file: string, load: () => T): T => {
-        const value = cache.get(file) ?? load();
+        const known = cache.get(file);
+        if (known !== undefined) return known;
+        const value = load();
         cache.set(file, value);
         return value;
     };
@@ -115,8 +106,8 @@ function testedOnBranch(root: string, base: string, files: readonly string[], pr
         files.some((file) => {
             const text = present(file);
             if (!text?.includes(id)) return remembered(before, file, () => git(root, ["show", `${base}:${file}`]) ?? "").includes(id);
-            const changed = remembered(touched, file, () => changedLines(root, base, file));
-            return [...testLines(text, id)].some((line) => changed.has(line));
+            const changed = remembered(touched, file, () => (atBase(root, base, file) ? changedLines(root, base, file) : null));
+            return changed === null || [...testLines(text, id)].some((line) => changed.has(line));
         });
 }
 

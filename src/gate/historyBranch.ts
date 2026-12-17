@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { allRuns } from "./ciHistory.ts";
 import { HISTORY_FILE, inCloud, inCommonDir, parseRuns, type RunRecord } from "./history.ts";
-import { parseTiming, TIMING_FILE, type TimingEvent } from "./timing.ts";
+import { parseTiming, readTiming, TIMING_FILE, type TimingEvent } from "./timing.ts";
 
-export const HISTORY_REF = "refs/heads/suwgate-history";
+const HISTORY_REF = "refs/heads/suwgate-history";
 const FETCHED_REF = "refs/suwgate/history";
 const SENT_FILE = "suwgate-history-sent";
 const NETWORK_TIMEOUT_MS = 15_000;
@@ -79,7 +80,7 @@ function unsent(root: string): Unsent[] {
 
 const network = { timeout: NETWORK_TIMEOUT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } };
 
-function fetchBranch(root: string): void {
+export function fetchHistoryBranch(root: string): void {
     git(root, ["fetch", "--quiet", "--no-tags", "origin", `+${HISTORY_REF}:${FETCHED_REF}`], network);
 }
 
@@ -106,7 +107,7 @@ function sendOnce(root: string, sentFile: string, records: readonly Unsent[]): b
     const folder = mkdtempSync(path.join(tmpdir(), "suwgate-history-"));
     try {
         for (let attempt = 0; attempt < TRIES; attempt++) {
-            fetchBranch(root);
+            fetchHistoryBranch(root);
             const parent = git(root, ["rev-parse", "--verify", "--quiet", FETCHED_REF]);
             const tip = commitsOn(root, parent, records, path.join(folder, "index"));
             if (tip === null) return false;
@@ -125,10 +126,14 @@ function sendOnce(root: string, sentFile: string, records: readonly Unsent[]): b
 const PAUSE = new Int32Array(new SharedArrayBuffer(4));
 const PAUSE_MS = 100;
 
+function heldFresh(lock: string): boolean {
+    const held = statSync(lock, { throwIfNoEntry: false });
+    return held !== undefined && Date.now() - held.mtimeMs <= STALE_LOCK_MS;
+}
+
 function takeLock(lock: string): boolean {
     for (const until = Date.now() + STALE_LOCK_MS; Date.now() < until; Atomics.wait(PAUSE, 0, 0, PAUSE_MS)) {
-        const held = statSync(lock, { throwIfNoEntry: false });
-        if (held !== undefined && Date.now() - held.mtimeMs > STALE_LOCK_MS) rmSync(lock, { force: true });
+        if (!heldFresh(lock)) rmSync(lock, { force: true });
         try {
             closeSync(openSync(lock, "wx"));
             return true;
@@ -162,7 +167,8 @@ export function sendNow(root: string, env: NodeJS.ProcessEnv): SendOutcome {
 const CLI = fileURLToPath(new URL(`../cli${path.extname(fileURLToPath(import.meta.url))}`, import.meta.url));
 
 export function sendHistory(root: string, env: NodeJS.ProcessEnv): void {
-    if (!inCloud(env) || unsent(root).length === 0) return;
+    const lock = inCommonDir(root, LOCK_FILE);
+    if (!inCloud(env) || unsent(root).length === 0 || (lock !== null && heldFresh(lock))) return;
     try {
         spawn(process.execPath, [CLI, "history", "send"], { cwd: root, env, detached: true, stdio: "ignore" }).unref();
     } catch {
@@ -170,8 +176,7 @@ export function sendHistory(root: string, env: NodeJS.ProcessEnv): void {
     }
 }
 
-export function readHistoryBranch(root: string): BranchHistory {
-    fetchBranch(root);
+function readHistoryBranch(root: string): BranchHistory {
     const listing = git(root, ["ls-tree", "-r", FETCHED_REF]) ?? "";
     const blobs = listing
         .split("\n")
@@ -189,7 +194,15 @@ export function readHistoryBranch(root: string): BranchHistory {
     return { runs: parseRuns(read.runs.join("\n")), events: parseTiming(read.timing.join("\n")) };
 }
 
-export function once<T extends { id?: string }>(records: readonly T[]): T[] {
+export function allRecords(root: string): BranchHistory {
+    const cloud = readHistoryBranch(root);
+    return {
+        runs: once([...allRuns(root), ...cloud.runs]),
+        events: once([...readTiming(inCommonDir(root, TIMING_FILE)), ...cloud.events]),
+    };
+}
+
+function once<T extends { id?: string }>(records: readonly T[]): T[] {
     const seen = new Set<string>();
     return records.filter((record) => {
         const key = record.id ?? JSON.stringify(record);

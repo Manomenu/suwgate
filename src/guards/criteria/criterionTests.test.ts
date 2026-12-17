@@ -5,8 +5,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { Finding } from "../../gate/contract.ts";
-import { confirmReworded, criteriaOf, criterionTests, REWORDED_FILE, testLines } from "./criterionTests.ts";
+import { criteriaOf, type Finding } from "../../gate/contract.ts";
+import { confirmReworded, criterionTests, REWORDED_FILE, testLines } from "./criterionTests.ts";
 
 const id = (feature: string, number: number): string => ["AC", feature, String(number)].join("-");
 const NOTES_1 = id("notes", 1);
@@ -109,6 +109,13 @@ describe("criterion-tests", () => {
         write(SPEC, spec("A note has at most 30 characters."));
         write(TEST, tests(30));
         commit("limit 30");
+
+        expect(await findings()).toEqual([]);
+    });
+
+    it("AC-test-bindings-1: a new test file that names the id lets the criterion's new text through before it is ever staged", async () => {
+        write(SPEC, spec("A note has at most 30 characters."));
+        write("src/limit.test.ts", tests(30));
 
         expect(await findings()).toEqual([]);
     });

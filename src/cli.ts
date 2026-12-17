@@ -22,7 +22,7 @@ import { readGateChanges } from "./gate/mergedGateChanges.ts";
 import { ruleExceptions } from "./gate/ruleExceptions.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
 import { readTiming, recordTiming, TIMING_FILE } from "./gate/timing.ts";
-import { HISTORY_REF, sendHistory, sendNow } from "./gate/historyBranch.ts";
+import { fetchHistoryBranch, sendHistory, sendNow } from "./gate/historyBranch.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { formatReviewKinds, REVIEW_KINDS } from "./gate/reviewKinds.ts";
 import { GARDEN_FILE, PROFILES } from "./gate/contract.ts";
@@ -31,6 +31,7 @@ import {
     confirmReworded,
     editNotice,
     guards,
+    gateFilesOf,
     isGate,
     readGardenRegistry,
     SHARED_RULES,
@@ -137,8 +138,7 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests, rerunArguments, clearReports, passedTests };
 
 function gateLayout(config: Config): GateLayout {
-    const gate = config.settings["gate-changes"] as { files?: string[] } | undefined;
-    return { profiles: config.profiles, directories: config.directories, files: gate?.files ?? [] };
+    return { profiles: config.profiles, directories: config.directories, files: gateFilesOf(config.settings["gate-changes"]) };
 }
 
 function editHookProject(root: string): EditHookProject {
@@ -374,6 +374,9 @@ async function main(argv: readonly string[]): Promise<number> {
                 const view = await readGateChanges(root, since, (file) => isGate(file, layout), offline ? notAsked : gh);
                 return view.changes;
             },
+            fetchHistory: (root: string) => {
+                if (!offline) fetchHistoryBranch(root);
+            },
         };
         const result = await (values.json === true ? dashboardAsJson : dashboard)(request);
         (result.exitCode === 0 ? console.log : console.error)(result.text);
@@ -474,7 +477,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "pre-push") {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
-        const verdict = prePush(readInput(), root, HISTORY_REF);
+        const verdict = prePush(readInput(), root);
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
     }

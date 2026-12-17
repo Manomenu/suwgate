@@ -7,18 +7,11 @@ export interface PrePushVerdict {
     message: string;
 }
 
-export function prePush(input: string, root: string, historyRef: string): PrePushVerdict {
+export function prePush(input: string, root: string): PrePushVerdict {
     const refused: string[] = [];
     for (const line of input.split("\n")) {
-        const [localRef, localSha, remoteRef] = line.trim().split(/\s+/);
-        if (
-            localRef === undefined ||
-            localSha === undefined ||
-            !localRef.startsWith("refs/heads/") ||
-            NO_COMMIT.test(localSha) ||
-            remoteRef === historyRef
-        )
-            continue;
+        const [localRef, localSha] = line.trim().split(/\s+/);
+        if (localRef === undefined || localSha === undefined || !localRef.startsWith("refs/heads/") || NO_COMMIT.test(localSha)) continue;
         if (!hasShipRecord(root, treeOf(root, localSha))) {
             refused.push(
                 `pre-push: ${localRef} has no ship record for its tree: run /suwgate:ship (an agent) or \`suwgate ship\`, then push again; push refused`,

@@ -141,7 +141,7 @@ function counts(value: unknown): boolean {
 }
 
 function optionalNames(value: unknown): boolean {
-    return value === undefined || (Array.isArray(value) && value.every((name: unknown) => typeof name === "string"));
+    return value === undefined || strings(value);
 }
 
 function isStep(value: unknown): boolean {

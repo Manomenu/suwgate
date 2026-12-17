@@ -6,10 +6,10 @@ import { loadConfig } from "./config.ts";
 import type { Catalog } from "./config.ts";
 import { attentionOf, flakyTests, gardenState, hookRows, machineTests } from "./dashboard.ts";
 import { liveBranches } from "./dashboardFile.ts";
-import { allRuns } from "./ciHistory.ts";
 import type { MergedView } from "./findings.ts";
-import { branchOf, inCommonDir, type RunRecord } from "./history.ts";
-import { lastWorkedAt, readTiming, TIMING_FILE, type TimingEvent } from "./timing.ts";
+import { branchOf, type RunRecord } from "./history.ts";
+import { allRecords } from "./historyBranch.ts";
+import { lastWorkedAt, type TimingEvent } from "./timing.ts";
 import { git, repositoryRoot } from "./repository.ts";
 
 const MAX_CHARACTERS = 1800;
@@ -156,12 +156,11 @@ export async function readContext(request: ContextRequest, version: string, entr
         }
     };
     const now = request.now();
-    const runs = allRuns(root);
+    const { runs, events } = allRecords(root);
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
     const since = now.getTime() - PERIOD_DAYS * 24 * 60 * 60 * 1000;
     const flaky = flakyTests(runs, since);
-    const events = readTiming(inCommonDir(root, TIMING_FILE));
     const attention = attentionOf({
         runs,
         liveBranches: liveBranches(root),

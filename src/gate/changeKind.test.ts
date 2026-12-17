@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { changeOf, criteriaOf } from "./changeKind.ts";
+import { changeOf } from "./changeKind.ts";
 import { isProductCode, type CodeLayout } from "./contract.ts";
 import { run } from "./dashboardTesting.ts";
 
@@ -16,7 +16,7 @@ const LAYOUT: CodeLayout = { profiles: ["web", "dotnet"], directories: { web: "A
 const SPEC = "docs/visual/spec/thing.html";
 
 const id = (name: string, number: number): string => ["AC", name, String(number)].join("-");
-const [THING_1, THING_2, A_1] = [id("thing", 1), id("thing", 2), id("a", 1)];
+const [THING_1, THING_2] = [id("thing", 1), id("thing", 2)];
 
 function git(root: string, ...args: string[]): string {
     return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8" }).trim();
@@ -33,7 +33,7 @@ function commit(root: string, files: Record<string, string>): string {
 }
 
 function spec(...criteria: string[]): string {
-    return `<ul class="checks">\n${criteria.map((criterion) => `  <li>${criterion}</li>`).join("\n")}\n</ul>\n`;
+    return `<section data-role="acceptance">\n<ul class="checks">\n${criteria.map((criterion) => `  <li>${criterion}</li>`).join("\n")}\n</ul>\n</section>\n`;
 }
 
 function repository(): { root: string; base: string } {
@@ -61,6 +61,15 @@ describe("the kind of a change", () => {
         });
 
         expect(changeOf(root, LAYOUT, [])).toEqual({ kind: "feature", productLines: 1 });
+    });
+
+    it("AC-dashboard-51: is no feature when an id appears in a list outside the acceptance criteria", () => {
+        const { root } = repository();
+        commit(root, {
+            [SPEC]: `${spec(`<code>${THING_1}</code> <b>One.</b> It works.`)}<ul>\n  <li><code>${THING_2}</code> dropped: a speed promise.</li>\n</ul>\n`,
+        });
+
+        expect(changeOf(root, LAYOUT, [])).toEqual({ kind: "no code", productLines: 0 });
     });
 
     it("AC-dashboard-51: is a behaviour change when a criterion's text changed, not when only its markup or spacing did", () => {
@@ -128,11 +137,5 @@ describe("product code", () => {
                 "docs/a.md",
             ].filter((file) => isProductCode(file, LAYOUT)),
         ).toEqual(["App.Web/src/a.ts", "App.Web/src/a.tsx", "Server/Api.cs"]);
-    });
-});
-
-describe("criteria of a spec", () => {
-    it("maps each criterion id to its text without markup", () => {
-        expect(criteriaOf(spec(`<code>${A_1}</code> <b>Title.</b>\n  Text.`, "no id here"))).toEqual(new Map([[A_1, "Title. Text."]]));
     });
 });

@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 
 import { isProductCode, type CodeLayout } from "./contract.ts";
-import { allRuns, type CiView } from "./ciHistory.ts";
+import type { CiView } from "./ciHistory.ts";
 import { loadConfig, type Catalog, type Config } from "./config.ts";
 import type { Commit } from "./coupling.ts";
 import { collectDashboard, hookRows, type DashboardData, type WallCheck } from "./dashboard.ts";
@@ -13,13 +13,12 @@ import { renderDashboard } from "./dashboardPage.ts";
 import type { Pull } from "./dashboardSpeed.ts";
 import { findingsOf, type MergedView } from "./findings.ts";
 import { inCommonDir } from "./history.ts";
-import { once, readHistoryBranch } from "./historyBranch.ts";
+import { allRecords } from "./historyBranch.ts";
 import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
 import type { GateChange } from "./mergedGateChanges.ts";
 import type { RuleExceptions } from "./ruleExceptions.ts";
 import { partGraphs } from "./structure.ts";
 import { pastStructure } from "./structureHistory.ts";
-import { readTiming, TIMING_FILE } from "./timing.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
 const MAIN_BRANCH = "master";
@@ -37,6 +36,7 @@ export interface DashboardRequest {
     merged: (root: string) => Promise<MergedView>;
     exceptions: (root: string, lastGarden: string | null, now: Date) => RuleExceptions;
     gateChanges: (root: string, config: Config, since: Date) => Promise<readonly GateChange[]>;
+    fetchHistory: (root: string) => void;
 }
 
 type Prepared = { root: string; config: Config } | { exitCode: 2; text: string };
@@ -167,8 +167,8 @@ export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: st
 async function collect(request: DashboardRequest, root: string, config: Config): Promise<DashboardData> {
     const now = request.now();
     const ci = await request.ci(root, now);
-    const cloud = readHistoryBranch(root);
-    const runs = once([...allRuns(root), ...cloud.runs]);
+    request.fetchHistory(root);
+    const { runs, events } = allRecords(root);
     const merged = await request.merged(root);
     const gardens = gardensOf(merged.pulls);
     const lastGarden = gardens.at(-1)?.at ?? null;
@@ -187,7 +187,7 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         liveBranches: liveBranches(root),
         wall: await request.wall(root),
         hooks: hookRows((file) => readOptional(path.join(root, file)), git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? ""),
-        events: once([...readTiming(inCommonDir(root, TIMING_FILE)), ...cloud.events]),
+        events,
         askRules: askRules(root),
         findings: findingsOf(merged),
         fresh: (pull, since) => freshFix(root, config, pull, since),

@@ -9,7 +9,7 @@ import { check } from "./check.ts";
 import type { Catalog } from "./config.ts";
 import { dashboardAsJson } from "./dashboardFile.ts";
 import { fakeCatalog } from "./dashboardTesting.ts";
-import { sendNow } from "./historyBranch.ts";
+import { fetchHistoryBranch, sendNow } from "./historyBranch.ts";
 
 const CLI = path.resolve(import.meta.dirname, "../cli.ts");
 const CLOUD = { CLAUDE_CODE_REMOTE: "true" };
@@ -203,6 +203,7 @@ describe("the suwgate-history branch", () => {
                 merged: () => Promise.resolve({ state: "read", reason: "", pulls: [{ ...merged, reviewed: false, findings: [] }] }),
                 exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
                 gateChanges: () => Promise.resolve([]),
+                fetchHistory: fetchHistoryBranch,
             });
             const pull = (JSON.parse(result.text) as { cost: { pulls: Record<string, unknown>[] } }).cost.pulls[0] ?? {};
             return [pull["number"], pull["environment"], pull["kind"], pull["rounds"], (pull["stops"] as unknown[] | undefined)?.length];
