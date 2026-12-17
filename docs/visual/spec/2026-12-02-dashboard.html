@@ -438,7 +438,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h1>Dashboard suwgate mówi, co czeka na Ciebie teraz, co mieć na uwadze i kiedy opłaca się sprzątanie</h1>
   <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-16</span><span>dopisek: struktura kodu, koszt zmiany, panel w dwóch częściach</span></div>
   <ul class="marks">
-    <li class="mark">14 nowych kryteriów, 17 zmienionych, 4 usunięte</li>
+    <li class="mark">15 nowych kryteriów, 17 zmienionych, 4 usunięte</li>
   </ul>
   <nav class="doc-nav"><a aria-current="page">Spec</a></nav>
 </header>
@@ -594,6 +594,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><code>AC-dashboard-55</code> <b>Błąd, który przeszedł review.</b> Grupa „przeszło przez review” ma poprawki świeżego kodu: scalone poprawki błędu kodu napisanego od ostatniego sprzątania, a przed pierwszym sprzątaniem od pierwszego pomiaru; linię śledzi się po jej treści, także gdy się przesunęła, a nie po numerze; z liczbą od ostatniego sprzątania i trendem.</li>
     <li><code>AC-dashboard-60</code> <b>Szum recenzji osobno.</b> Ship zapisuje przy każdym znalezisku, czy PR je naprawił, a jeśli nie, to dlaczego. Znalezisko pozostawione bez zmiany kodu nie liczy się w „złapane przez review”, tylko w grupie „szum recenzji”, z liczbą od ostatniego sprzątania i trendem. Gdy szum rośnie szybciej niż trend, <code>suwgate dashboard --json</code> podaje te znaleziska z powodami, a „czas na garden” wymienia pytanie 7; garden przynosi Ci z nich jedną regułę dla recenzenta, czego nie zgłaszać, i po Twoim „tak” trafia ona do recenzenta.</li>
     <li><code>AC-dashboard-56</code> <b>Cztery rodzaje wyjątków od zasad.</b> Pytanie 8 ma grupy: obejścia w kodzie, wyłączone strażniki (także pominięty test i dyrektywa lintera z powodem), liczby bez uzasadnienia i obietnice bez strażnika. Każda grupa ma liczbę z trendem i normę 0, nawet gdy jest pusta. Każda rzecz ma powód zwykłymi słowami, datę, od kiedy jest, i jeden status: „yes, at garden” z datą, „its code changed: garden checks”, „ask you”, „remove it”, „back it” albo „waits for” ze strażnikiem.</li>
+    <li><code>AC-dashboard-61</code> <b>Co czeka na garden.</b> Pytanie 9 w części Quality pokazuje, co garden weźmie przy następnym sprzątaniu: nad wierszami sumę nadwyżek i koszt sprzątania, w PR-ach, a pod nimi wiersz na każdy rodzaj pracy z liczbą i pytaniem, z którego pochodzi: zmiany bramki do sprawdzenia, wyjątki ze statusem „garden sprawdza”, pliki do odplątania, znaleziska „inne” i szum recenzji, gdy rosną szybciej niż trend, zdania AGENTS.md, których pilnuje strażnik. Rodzaj bez pracy znika. <code>suwgate dashboard --json</code> wymienia każdą pozycję; strona pokazuje pozycje tylko pod kliknięciem wiersza.</li>
   </ul>
   <h3>Jak strona wygląda</h3>
   <ul class="checks">
