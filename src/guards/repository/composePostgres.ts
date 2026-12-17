@@ -6,7 +6,7 @@ import { baseName } from "./text.ts";
 const COMPOSE_FILE = /^(docker-)?compose(\.[\w-]+)?\.ya?ml$/;
 const POSTGRES_IMAGE = /(^|\/)(postgres|pgvector|postgis)[^/]*$/;
 const DEFAULT_HEALTHCHECK_SECONDS = 30;
-export const MIN_CONNECTIONS = 400;
+const MIN_CONNECTIONS = 400;
 const DURATION_PART = /(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)/g;
 const UNIT_SECONDS: Readonly<Record<string, number>> = { ns: 1e-9, us: 1e-6, µs: 1e-6, ms: 1e-3, s: 1, m: 60, h: 3600 };
 
@@ -65,7 +65,7 @@ function connectionsProblem(service: YAMLMap): string | null {
     return `PostgreSQL takes ${raised === null ? "its default of 100" : raised[1]} connections, and the tests of every checkout, their e2e servers and the dev server share this database, so it refuses them with "too many clients already": raise it, e.g. command: ["postgres", "-c", "max_connections=${MIN_CONNECTIONS}"]`;
 }
 
-export function postgresProblems(text: string): { line?: number; message: string }[] {
+function postgresProblems(text: string): { line?: number; message: string }[] {
     const lineCounter = new LineCounter();
     const services = parseDocument(text, { lineCounter }).get("services", true);
     if (!isMap(services)) return [];
