@@ -12,6 +12,7 @@ import { allSteps, GUARDS_STEP, listSteps, plan, type Target } from "./plan.ts";
 import { report } from "./report.ts";
 import { changedFiles, fileOnMaster, repositoryFiles, repositoryRoot } from "./repository.ts";
 import { runSteps, type StepResult } from "./runner.ts";
+import { measureStructure, type PartStructure } from "./structure.ts";
 
 const DEFAULT_QUICK_LIMIT_SECONDS = 20;
 
@@ -103,12 +104,13 @@ async function run(
     const { root, config } = prepared;
     let changed: readonly string[] | undefined;
     const merged = mergedOnceExceptions(root, config);
+    const files = repositoryFiles(root);
     const steps = plan({
         root,
         quick: options.quick,
         config,
         catalog: options.catalog,
-        files: repositoryFiles(root),
+        files,
         changed: () => (changed ??= changedFiles(root)),
         merged,
         ...(options.target === undefined ? {} : { target: options.target }),
@@ -157,6 +159,7 @@ async function run(
                 elapsed: (performance.now() - began) / 1000,
                 overBudget: quickLimit !== null && totalSeconds > quickLimit && results.every((result) => result.status !== "fail"),
                 ci: (options.env["CI"] ?? "") !== "",
+                ...(options.recorded.mode === "full" ? measured(root, config, files) : {}),
             }),
         );
     }
@@ -174,6 +177,7 @@ function runRecord(input: {
     elapsed: number;
     overBudget: boolean;
     ci: boolean;
+    structure?: PartStructure[];
 }): RunRecord {
     const tally = input.results.find((result) => result.guards !== undefined)?.guards;
     return {
@@ -200,7 +204,16 @@ function runRecord(input: {
         ...headOf(input.root),
         version: suwgateVersion(),
         ...(input.reason === undefined ? {} : { reason: input.reason }),
+        ...(input.structure === undefined ? {} : { structure: input.structure }),
     };
+}
+
+function measured(root: string, config: Config, files: readonly string[]): { structure?: PartStructure[] } {
+    try {
+        return { structure: measureStructure(root, config.profiles, config.directories, files) };
+    } catch {
+        return {};
+    }
 }
 
 function tenths(seconds: number): number {

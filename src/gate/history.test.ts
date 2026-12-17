@@ -103,4 +103,16 @@ describe("the run history", () => {
         writeFileSync(historyFile(root) ?? "", `not json\n${JSON.stringify(record("2026-01-01T00:00:00.000Z"))}\n`);
         expect(readRuns(root)).toHaveLength(1);
     });
+
+    it("reads the structure a full gate measured, and skips a record whose structure is not one", () => {
+        const root = repository();
+        const part = { profile: "web", files: 2, reach: 0.75, tangle: [], worst: [{ file: "a.ts", dependencies: 1, tangledWith: [] }] };
+        const lines = [
+            { ...record("2026-01-01T00:00:00.000Z"), mode: "full", structure: [part] },
+            { ...record("2026-01-02T00:00:00.000Z"), mode: "full", structure: [{ ...part, reach: "high" }] },
+        ];
+        writeFileSync(historyFile(root) ?? "", lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+
+        expect(readRuns(root).map((run) => run.structure)).toEqual([[part]]);
+    });
 });

@@ -57,6 +57,15 @@ not record. The line holds the mode, the verdict, the times, the steps, the ids 
 failed the run or that an exception let through, which the guards step hands over as data next to its text. A write error is swallowed, so
 recording never changes a verdict, and a file above 5 MB loses its oldest half; `suwgate stats` reads it.
 
+A full gate (`suwgate check` without `--quick`, so every run in CI) also measures the structure of the code (`src/gate/structure.ts`),
+a measurement and not a guard: it never fails the run, and an error leaves it out of the record. For each profile whose code has
+dependencies between files (`web` and `library`: the TypeScript and JavaScript files of its directory, linked by their relative and
+`tsconfig.json`-mapped imports; `dotnet`: the C# files, linked by name to the files that declare the types they name, where the file's
+namespace, its enclosing ones and the usings see them, or by the type's qualified name) the record's `structure` holds the reach of a
+change (the mean share of the part's files a change of one file can reach, itself included: the propagation cost of MacCormack,
+Rusnak and Baldwin 2006), the files of the largest tangle (the largest strongly connected component of at least two files) and at most
+ten worst files: the tangle's, then those with the most dependencies, each with its dependencies inside its own tangle.
+
 `suwgate dashboard` (`src/gate/dashboardFile.ts`) reads the same history, the merged pull requests (`gh pr list`), the branches not merged
 into `master`, the timing file and `suwgate doctor`'s checks, and writes one read-only HTML page: `src/gate/dashboard.ts` collects every
 answer from injected inputs, `src/gate/dashboardPage.ts` renders it with the line charts of `src/gate/dashboardChart.ts` (pure, no script,
