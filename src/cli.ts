@@ -19,6 +19,7 @@ import { dashboard, dashboardAsJson, GARDEN_FILE, mergedPulls } from "./gate/das
 import { openInBrowser } from "./gate/openInBrowser.ts";
 import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
+import { formatReviewKinds, REVIEW_KINDS } from "./gate/reviewKinds.ts";
 import { PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
 import { guards, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
@@ -37,7 +38,7 @@ import { LEFT_TO_CI, ship } from "./session/ship.ts";
 import { parseShipReason, shipReason } from "./gate/shipReason.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--reason review] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -92,6 +93,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate dashboard --json
                            the data of the page as one JSON object on stdout (schemaVersion, repository, days, generated, sources,
                            attention, pullTimes, work, rounds, asked, parallel, flaky), no file
+  suwgate review-kinds     the closed list of kinds of mistake a review names, one line of meaning each (the last is other); the
+                           ship skill hands it to the reviewer, the dashboard counts findings by it; --json the same as data
   suwgate garden-ran <kind>=<count> ...
                            records a cleaning run (e.g. suwgate garden-ran docs=3 guards=2) as one line of suwgate-garden.jsonl in the
                            git common directory, which suwgate dashboard shows; a kind is a kebab-case word, a count a whole number
@@ -346,6 +349,10 @@ async function main(argv: readonly string[]): Promise<number> {
         }
         recordGarden(file, { at: new Date().toISOString(), branch: branchOf(root), found: parsed.found });
         console.log(`recorded a cleaning run in ${file}`);
+        return 0;
+    }
+    if (command === "review-kinds" && hook === undefined) {
+        console.log(values.json === true ? JSON.stringify(REVIEW_KINDS) : formatReviewKinds());
         return 0;
     }
     if (command === "stats" && hook === undefined) {
