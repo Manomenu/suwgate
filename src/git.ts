@@ -15,7 +15,7 @@ export function git(root: string, args: readonly string[], timeout?: number): st
     }
 }
 
-export const MAIN_BRANCHES = ["master", "origin/master"];
+export const MAIN_BRANCHES = ["master", "origin/master"] as const;
 
 export function branchPoint(root: string): string | null {
     const mains = MAIN_BRANCHES.filter((branch) => git(root, ["rev-parse", "--verify", "-q", branch]) !== null);

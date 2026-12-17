@@ -7,8 +7,8 @@
 - What a branch changed is counted from its merge base with the newer of `master` and `origin/master`, in one place (`branchPoint`
   of `src/git.ts`, which the guards take through the contract). A worktree whose local `master` is behind `origin/master` no longer
   counts work already merged as the branch's: ship no longer reruns its e2e tests, and the size and kind of the change, the
-  `criterion-tests`, `gate-changes`, `migrations-unchanged` and `one-clock` guards see only the branch. The `contract` step compares
-  with `origin/master` when there is one. The ship skill counts and sizes the branch against `origin/master`.
+  `criterion-tests`, `gate-changes`, `migrations-unchanged` and `one-clock` guards see only the branch. The `api-version` step compares
+  the contract from that same merge base. The ship skill counts and sizes the branch against `origin/master`.
 
 ## 0.40.3
 

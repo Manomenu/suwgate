@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import type { Step, StepContext } from "../gate/contract.ts";
+import { branchPoint, type Step, type StepContext } from "../gate/contract.ts";
 import { DOTNET_TEST, NO_IDLE_BUILD_PROCESSES } from "./dotnet.ts";
 import { PNPM_INSTALL } from "./node.ts";
 import { has, quoted, read, script, settingsOf, tracked } from "./shell.ts";
@@ -149,7 +149,8 @@ export function apiContract(context: StepContext): string | null {
     ]);
 }
 
-function apiVersionScript(contract: string, breaking: VersionSettings["breaking"]): string {
+function apiVersionScript(base: string | null, contract: string, breaking: VersionSettings["breaking"]): string {
+    if (base === null) return script(['echo "no master yet: nothing to compare the contract with"']);
     const versionFile = versionFileOf(contract);
     const breakingAllowed =
         breaking === "never"
@@ -166,8 +167,7 @@ function apiVersionScript(contract: string, breaking: VersionSettings["breaking"
                   "    exit 1",
               ];
     return script([
-        'if ! git rev-parse --verify -q master >/dev/null && ! git rev-parse --verify -q origin/master >/dev/null; then echo "no master yet: nothing to compare the contract with"; exit 0; fi',
-        "if git rev-parse --verify -q origin/master >/dev/null; then base=origin/master; else base=master; fi",
+        `base=${base}`,
         'work="$(mktemp -d)"',
         "trap 'rm -rf \"$work\"' EXIT",
         `if ! git show "$base:./${contract}" >"$work/base.json" 2>/dev/null; then echo "no ${contract} on $base yet; nothing to compare against."; exit 0; fi`,
@@ -236,7 +236,11 @@ export const contractSteps: readonly Step[] = [
         after: [API_CONTRACT],
         run: (context) =>
             has(context, contractOf(context))
-                ? apiVersionScript(contractOf(context), settingsOf<VersionSettings>(context, API_VERSION_STEP).breaking ?? "major")
+                ? apiVersionScript(
+                      branchPoint(context.root),
+                      contractOf(context),
+                      settingsOf<VersionSettings>(context, API_VERSION_STEP).breaking ?? "major",
+                  )
                 : null,
         settingsSchema: VERSION_SETTINGS,
         limitSeconds: 60,
