@@ -40,11 +40,11 @@ Before anything else, compute the size from the diff against the merge-base with
 whether step 3 (simplify) and step 4 (review) run: both run for a normal and a careful change, and neither for a small one.
 The owner does not have to ask for either. The gate does not depend on it: `suwgate ship` and the full gate in CI always run.
 
-| Size    | When                                                                                                                                                                                       | Review                                                                      |
-| :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
-| small   | only documentation or configuration files changed, or at most 50 changed lines of code, and no spec in `docs/visual/spec/` added or edited, and nothing on the always-careful list touched | skipped                                                                     |
-| normal  | a spec added or edited (a new feature or a behaviour change), or more than 50 changed lines of code                                                                                        | runs                                                                        |
-| careful | the change touches the always-careful list: login and permissions, payments, data migrations, code without characterization tests, and what the project's `AGENTS.md` adds under Review    | runs, and the hand-back tells the owner to read the diff of the named files |
+| Size    | When                                                                                                                                                                                       | Review                                                                                                      |
+| :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
+| small   | only documentation or configuration files changed, or at most 50 changed lines of code, and no spec in `docs/visual/spec/` added or edited, and nothing on the always-careful list touched | skipped                                                                                                     |
+| normal  | a spec added or edited (a new feature or a behaviour change), or more than 50 changed lines of code                                                                                        | runs                                                                                                        |
+| careful | the change touches the always-careful list: login and permissions, payments, data migrations, code without characterization tests, and what the project's `AGENTS.md` adds under Review    | runs, and the change is a pull request of its own: a branch that mixes it with other changes is split first |
 
 Careful wins over normal, and normal over small.
 
