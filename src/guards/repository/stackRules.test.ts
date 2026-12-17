@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { agentsShared, READ_SHARED_RULES, SHARED_RULES, sharedRules, sharedRulesFindings, writeSharedRules } from "./stackRules.ts";
 import { findingsOf } from "./testRepository.ts";
@@ -62,9 +62,10 @@ describe("agents-shared", () => {
         ];
         for (const step of steps) expect(rule).toContain(`\`${step}\``);
         expect(rule).toContain("`gh pr view <branch> --json state`");
-        expect(rule).not.toMatch(/`git (pull|checkout|switch|merge|reset|rebase) /);
+        expect(rule).not.toMatch(/`git\b[^`]*\b(pull|checkout|switch|merge|reset|rebase)\b(?!-)/);
 
         const folder = mkdtempSync(path.join(tmpdir(), "branch-cleanup-"));
+        onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
         const git = (cwd: string, ...args: string[]) =>
             execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim();
         const main = path.join(folder, "main");
@@ -94,6 +95,5 @@ describe("agents-shared", () => {
         expect(results).toEqual([0, 0, 1, 0, 0]);
         expect(git(main, "rev-parse", "HEAD")).toBe(before);
         expect(git(main, "branch", "--list", "feature/x")).toBe("");
-        rmSync(folder, { recursive: true, force: true });
     });
 });
