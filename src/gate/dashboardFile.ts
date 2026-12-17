@@ -23,6 +23,7 @@ import { inCommonDir } from "./history.ts";
 import { git, repositoryFiles, repositoryRoot } from "./repository.ts";
 import type { RuleExceptions } from "./ruleExceptions.ts";
 import { partGraphs } from "./structure.ts";
+import { pastStructure } from "./structureHistory.ts";
 import { readTiming, TIMING_FILE } from "./timing.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
@@ -213,6 +214,10 @@ async function collect(request: DashboardRequest, root: string, config: Config):
     const earliest = new Date(Math.min(now.getTime() - request.days * DAY_MS, ...runs.map((run) => Date.parse(run.at))));
     const pulls = await request.pulls(root, earliest);
     const lastGarden = gardens.at(-1)?.at ?? null;
+    const since = now.getTime() - request.days * DAY_MS;
+    const firstMeasured = Math.min(
+        ...runs.filter((run) => run.branch === MAIN_BRANCH && run.structure !== undefined).map((run) => Date.parse(run.at)),
+    );
     const commitsFrom = new Date(Math.min(now.getTime() - request.days * DAY_MS, ...gardens.map((garden) => Date.parse(garden.at))));
     return collectDashboard({
         name: repositoryName(root),
@@ -229,7 +234,8 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         askRules: askRules(root),
         findings: await request.findings(root),
         fresh: (pull, since) => freshFix(root, config, pull, since),
-        code: partGraphs(root, config.profiles, config.directories, repositoryFiles(root)),
+        code: partGraphs((file) => readFileSync(path.join(root, file), "utf8"), config.profiles, config.directories, repositoryFiles(root)),
+        past: pastStructure(root, mainRef(root), config, since, Math.min(now.getTime(), firstMeasured - DAY_MS)),
         commits: masterCommits(root, commitsFrom),
         exceptions: request.exceptions(root, lastGarden, now),
     });

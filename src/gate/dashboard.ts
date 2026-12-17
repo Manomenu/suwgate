@@ -1,5 +1,6 @@
 import type { CiView } from "./ciHistory.ts";
 import type { Commit } from "./coupling.ts";
+import type { PastDay } from "./structureHistory.ts";
 import {
     asked,
     cost,
@@ -71,6 +72,7 @@ export interface DashboardInput {
     findings: FindingsView;
     fresh: (pull: Pull, since: string | null) => boolean;
     code: readonly CodePart[];
+    past: readonly PastDay[];
     commits: readonly Commit[];
     exceptions: RuleExceptions;
 }
@@ -445,7 +447,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         rounds: rounds(pulls, local, frame),
         asked: asked(pulls, events, input.askRules, frame),
         parallel: parallel(local, frame),
-        structure: structure(input.runs, input.code, input.commits, gardenTimes, frame),
+        structure: structure(input.runs, input.code, input.past, input.commits, gardenTimes, frame),
         findings: findings(input.findings.findings, merged, pulls, input.fresh, gardenTimes, frame),
         exceptions: exceptions(input.exceptions, frame),
     };

@@ -86,6 +86,7 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         findings: { state: "read", reason: "", findings: [] },
         fresh: () => false,
         code: [],
+        past: [],
         commits: [],
         exceptions: { workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] },
         ...overrides,
