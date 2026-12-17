@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Step, StepContext } from "../gate/contract.ts";
-import { CRITERIA_FILE, criteriaConfig, criteriaExtras } from "./criteria.ts";
+import { CRITERIA_FILE, specsFolderOf, type Step, type StepContext } from "../gate/contract.ts";
+import { criteriaConfig, criteriaExtras } from "./criteria.ts";
 import { excludedTraits } from "./dotnet.ts";
 import { readRun, REPORT_FILE, type ReportFormat, type TestRun } from "./reports.ts";
 import { quoted, read, settingsOf, tracked, verdictCommand } from "./shell.ts";
@@ -176,19 +176,9 @@ function ranFindings(texts: Texts, runs: ReadonlyMap<string, TestRun | null>, id
     ];
 }
 
-function specsFolder(context: StepContext): string {
-    const text = read({ ...context, cwd: context.root }, CRITERIA_FILE);
-    try {
-        const parsed = text === null ? {} : (JSON.parse(text) as { specs?: unknown });
-        return typeof parsed.specs === "string" ? parsed.specs : "docs/visual/spec";
-    } catch {
-        return "docs/visual/spec";
-    }
-}
-
 export function criteriaRanInput(context: StepContext): Omit<CriteriaRanInput, "run"> | null {
     const root = { ...context, cwd: context.root };
-    const specs = tracked(root, [`${specsFolder(context)}/*.html`]);
+    const specs = tracked(root, [`${specsFolderOf(read(root, CRITERIA_FILE))}/*.html`]);
     if (specs.length === 0) return null;
     const sources = criteriaConfig(context, criteriaExtras(read(root, CRITERIA_FILE))).kinds.flatMap((kind) => {
         const reported = REPORTED[kind.kind];

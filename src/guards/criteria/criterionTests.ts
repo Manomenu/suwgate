@@ -3,12 +3,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Finding, Guard, GuardContext } from "../../gate/contract.ts";
+import { CRITERIA_FILE, specsFolderOf, type Finding, type Guard, type GuardContext } from "../../gate/contract.ts";
 
 export const REWORDED_FILE = "criteria-reworded.json";
 
-const CRITERIA_FILE = "criteria.json";
-const DEFAULT_SPECS = "docs/visual/spec";
 const MAIN_BRANCHES = ["master", "origin/master"];
 const ACCEPTANCE = /<section\b[^>]*data-role="acceptance"[^>]*>([\s\S]*?)<\/section>/g;
 const ITEM = /<li\b[^>]*>([\s\S]*?)<\/li>/g;
@@ -70,16 +68,6 @@ function joined(specs: readonly string[]): Criteria {
 
 function fingerprint(text: string): string {
     return createHash("sha256").update(text).digest("hex");
-}
-
-function specsFolder(read: (file: string) => string | null): string {
-    const text = read(CRITERIA_FILE);
-    try {
-        const specs = text === null ? undefined : (JSON.parse(text) as { specs?: unknown }).specs;
-        return (typeof specs === "string" ? specs : DEFAULT_SPECS).replace(/\/+$/, "");
-    } catch {
-        return DEFAULT_SPECS;
-    }
 }
 
 const isSpec = (folder: string) => (file: string) => file.startsWith(`${folder}/`) && file.endsWith(".html");
@@ -160,7 +148,7 @@ function check(context: GuardContext): Finding[] {
     const present = (file: string): string | null => (context.files.includes(file) ? context.read(file) : null);
     const base = branchPoint(context.root);
     if (base === null) return [];
-    const folder = specsFolder(present);
+    const folder = specsFolderOf(present(CRITERIA_FILE));
     const living = isSpec(folder);
     const was = joined(
         lines(git(context.root, ["ls-tree", "-r", "--name-only", base, "--", folder]))
@@ -200,7 +188,7 @@ export const criterionTests: Guard = {
 
 export function confirmReworded(root: string, id: string): { exitCode: 0 | 2; message: string } {
     const read = (file: string): string | null => (existsSync(path.join(root, file)) ? readFileSync(path.join(root, file), "utf8") : null);
-    const folder = specsFolder(read);
+    const folder = specsFolderOf(read(CRITERIA_FILE));
     const specs = lines(git(root, ["ls-files", "--cached", "--others", "--exclude-standard", "--", folder])).filter(isSpec(folder));
     const text = joined(specs.map((file) => read(file) ?? "")).get(id);
     if (text === undefined)

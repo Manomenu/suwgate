@@ -21,6 +21,17 @@ export function isProductCode(file: string, layout: CodeLayout): boolean {
     });
 }
 
+export const CRITERIA_FILE = "criteria.json";
+
+export function specsFolderOf(criteria: string | null): string {
+    try {
+        const specs = criteria === null ? undefined : (JSON.parse(criteria) as { specs?: unknown }).specs;
+        return (typeof specs === "string" ? specs : "docs/visual/spec").replace(/\/+$/, "");
+    } catch {
+        return "docs/visual/spec";
+    }
+}
+
 export interface Finding {
     target: string;
     message: string;

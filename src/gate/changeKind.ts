@@ -1,13 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { isProductCode, type CodeLayout } from "./contract.ts";
+import { CRITERIA_FILE, isProductCode, specsFolderOf, type CodeLayout } from "./contract.ts";
 import type { ChangeKind, RunRecord } from "./history.ts";
 import { git, MAIN_BRANCHES } from "./repository.ts";
 
 const CRITERION = /<li\b[^>]*>\s*<code>([A-Za-z][\w.]*(?:-[\w.]+)*-\d+)<\/code>([\s\S]*?)<\/li>/g;
-
-const DEFAULT_SPECS = "docs/visual/spec";
 
 export function criteriaOf(spec: string): Map<string, string> {
     return new Map(
@@ -19,15 +17,6 @@ export function criteriaOf(spec: string): Map<string, string> {
                 .trim(),
         ]),
     );
-}
-
-function specsFolder(root: string): string {
-    try {
-        const specs = (JSON.parse(readFileSync(path.join(root, "criteria.json"), "utf8")) as { specs?: unknown }).specs;
-        return typeof specs === "string" ? specs.replace(/\/+$/, "") : DEFAULT_SPECS;
-    } catch {
-        return DEFAULT_SPECS;
-    }
 }
 
 function criteriaChange(root: string, base: string, specs: readonly string[]): "new" | "changed" | null {
@@ -83,7 +72,7 @@ export function changeOf(root: string, layout: CodeLayout, runs: readonly RunRec
             return { file, lines: (Number(added) || 0) + (Number(deleted) || 0) };
         });
     const productLines = changes.filter((change) => isProductCode(change.file, layout)).reduce((sum, change) => sum + change.lines, 0);
-    const folder = `${specsFolder(root)}/`;
+    const folder = `${specsFolderOf(existsSync(path.join(root, CRITERIA_FILE)) ? readFileSync(path.join(root, CRITERIA_FILE), "utf8") : null)}/`;
     const specs = changes
         .map((change) => change.file)
         .filter((file) => file.startsWith(folder) && !file.slice(folder.length).includes("/") && file.endsWith(".html"));

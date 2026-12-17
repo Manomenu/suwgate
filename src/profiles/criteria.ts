@@ -4,11 +4,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs
 import { homedir } from "node:os";
 import path from "node:path";
 
-import type { Profile, Skip, Step, StepContext } from "../gate/contract.ts";
+import { CRITERIA_FILE, type Profile, type Skip, type Step, type StepContext } from "../gate/contract.ts";
 import { CONSUMER, VISUAL_CONFIG } from "./library.ts";
 import { onPath, quoted, read, script, tracked } from "./shell.ts";
-
-export const CRITERIA_FILE = "criteria.json";
 
 interface Kind {
     kind: string;
