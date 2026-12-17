@@ -123,21 +123,22 @@ describe("the suwgate plugin", () => {
         expect(steps[steps.findIndex((step) => step.startsWith("actions/checkout")) + 1]).toContain("Start the record of this run empty");
     });
 
-    it("has a ship skill that writes the guards of every review, fixed or not, in a fixed section of the pull request description", () => {
+    it("has a ship skill that writes the findings of every review, fixed or not, in a fixed section of the pull request description", () => {
         const step =
             skill("ship").split("6. **Push and open the pull request**")[1]?.split("7. **Wait for CI**")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain("pull request description");
-        expect(step).toContain("`## Guard candidates`");
+        expect(step).toContain("`## Review findings`");
         expect(step).toContain("fixed or not");
-        expect(step).toContain("`- <guard> · <finding> (<file:line>)`");
+        expect(step).toContain("`- <kind> · <severity> · <guard> · <finding> (<file:line>)`");
+        expect(skill("ship")).toContain("`suwgate review-kinds`");
         expect(step).toContain("`none`");
     });
 
-    it("has a garden skill that reads the guard candidates from that section of the merged pull requests, never from a page", () => {
+    it("has a garden skill that reads the review findings from that section of the merged pull requests, never from a page", () => {
         const heading =
             /`(## [^`]+)`/.exec(skill("ship").split("6. **Push and open the pull request**")[1] ?? "")?.[1] ?? "no heading in ship";
-        const step = skill("garden").split("3. **Guard candidates")[1]?.split("4. **Mistakes")[0]?.replace(/\s+/g, " ") ?? "";
+        const step = skill("garden").split("3. **Findings of the reviews")[1]?.split("4. **Mistakes")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain(`\`${heading}\``);
         expect(step).toContain("gh pr list --state merged");

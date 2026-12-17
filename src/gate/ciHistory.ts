@@ -174,7 +174,7 @@ function keyOf(record: RunRecord): string {
     return `${record.run ?? ""}|${record.at}`;
 }
 
-function replace(file: string, text: string): void {
+export function replace(file: string, text: string): void {
     const draft = `${file}.${process.pid}.tmp`;
     writeFileSync(draft, text);
     renameSync(draft, file);

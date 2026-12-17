@@ -111,9 +111,10 @@ needs neither goes through without suwagent.
    (the Markdown file named `engineering` in the plugin's `hooks` folder, subfolder `context`, under the `installPath`
    that `claude plugin list --json` gives for `suwagent@...`). Edit only what the diff touches, remove what the change
    made unused, add nothing new. Commit the result as its own commit when you changed something.
-4. **Review**, when the size says so, before anything is pushed: run `/suwagent:agent-review` on the branch. It starts
-   suwagent's own read-only reviewer in a clean context and returns its findings as a short list, each with a severity,
-   file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding: fix it and
+4. **Review**, when the size says so, before anything is pushed: run `/suwagent:agent-review` on the branch, and pass it
+   the output of `suwgate review-kinds` as the list of kinds of mistake. It starts
+   suwagent's own read-only reviewer in a clean context and returns its findings as a short list, each with a kind
+   (one of that list), a severity, file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding: fix it and
    commit. Keep every finding left unfixed, with its guard, for steps 6 and 8 and the hand-back. Reviewing before the
    push lets its fixes ride the first CI run instead of a second one.
 5. **`suwgate ship`.** A package released with changesets carries its new version: when
@@ -123,11 +124,11 @@ needs neither goes through without suwagent.
    push. `suwgate check` is for CI, not for you (the rules for an agent in the `suwgate` skill).
 6. **Push and open the pull request** with the repository's tools (`gh pr create` or what
    `AGENTS.md` names). Every new commit needs `suwgate ship` again before the next push.
-   When step 4 ran, write the guards of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
-   under the heading `## Guard candidates`, for every finding fixed or not: one line `- <guard> · <finding> (<file:line>)`
-   per finding whose guard is not none, or the single line `none` when the review named no guard. `/suwgate:garden`
-   reads this section of the merged pull requests with `gh`, so it stays in the description, in this format, and
-   nowhere else. A change that had no review gets no section.
+   When step 4 ran, write the findings of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
+   under the heading `## Review findings`, for every finding fixed or not: one line
+   `- <kind> · <severity> · <guard> · <finding> (<file:line>)` per finding, or the single line `none` when the review
+   found nothing. `/suwgate:garden` and the dashboard read this section of the merged pull requests with `gh`, so it
+   stays in the description, in this format, and nowhere else. A change that had no review gets no section.
 7. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
    The same failure twice after a real fix: stop and report with the log lines.

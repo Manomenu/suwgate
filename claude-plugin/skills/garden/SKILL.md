@@ -30,14 +30,23 @@ Start from the main branch, up to date and clean; if the tree is dirty, say so a
    is protected by the gate's check. Report: guards with no finding in the period (quiet) and slow
    steps, as candidates for the owner; anything broken in `wall`, as it is. Read the numbers before calling a guard useless: a quiet
    guard in a short period proves nothing, so name the period.
-3. **Guard candidates nobody acted on.** `/suwgate:ship` writes the guards its review named, for findings fixed or
-   not, under the heading `## Guard candidates` of the pull request description: one line
-   `- <guard> · <finding> (<file:line>)` each, or `none`; a pull request without the heading had no review. Read the
-   pull requests merged since the last run (`garden.at` of `suwgate dashboard --json`; the last 30 days when it is
-   `null` or the repository has no suwgate):
+3. **Findings of the reviews nobody acted on.** `/suwgate:ship` writes every finding of its review, fixed or not,
+   under the heading `## Review findings` of the pull request description: one line
+   `- <kind> · <severity> · <guard> · <finding> (<file:line>)` each, or `none`; older pull requests have the heading
+   `## Guard candidates` with lines `- <guard> · <finding> (<file:line>)`; a pull request without either had no
+   review. Read the pull requests merged since the last run (`garden.at` of `suwgate dashboard --json`; the last 30
+   days when it is `null` or the repository has no suwgate):
    `gh pr list --state merged --search "merged:>=<date>" --limit 200 --json number,body`, and take the lines of
-   that section. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
+   those sections. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
    the rest, grouped when several name the same guard.
+
+    **A new kind of mistake.** The kinds are the closed list of `suwgate review-kinds`; a finding of no kind on it counts
+    under `other`. When the row `other` of question 7 in `suwgate dashboard --json` grows faster than its trend,
+    read its findings and look for what several of them share. Bring the owner one new kind: its name, its meaning in
+    one line, the findings it covers and the guard that would catch them. Only after the owner's yes, add it to the
+    list of kinds in suwgate (a change of the suwgate repository, shipped like any other) and move those findings from
+    `other` to it. Never add a kind on your own.
+
 4. **Mistakes that came back.** A mistake is a class once it has happened twice; one occurrence is
    an accident and is not listed. Collect occurrences from what already records them, cheapest first,
    and skip a source that is not there:
