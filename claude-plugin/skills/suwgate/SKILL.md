@@ -1,6 +1,6 @@
 ---
 name: suwgate
-description: Work with suwgate, the one quality gate of a repository (steps of the profiles in suwgate.yml, repository guards, hooks), through its CLI. Use when the user mentions suwgate, the gate, a guard, suwgate.yml, a failed check or step, suwgate ship, or when a repository has a suwgate.yml and you are about to check, finish or hand in a change.
+description: Work with suwgate, the one quality gate of a repository (steps of the profiles in suwgate.yml, repository guards, hooks), through its CLI. Use when the user mentions suwgate, the gate, a guard, suwgate.yml, a failed check or step, suwgate ship, or when a repository has a suwgate.yml and you are about to check, finish or hand in a change, or the user asks how tangled the code is, what review keeps finding, which exceptions exist or whether garden is due.
 when_to_use: A repository has suwgate.yml and you run its gate, read a red step, add an exception, ship a change, or need to know which suwgate command does what; or a suwgate command is missing or fails.
 ---
 
@@ -19,6 +19,10 @@ Use the repository's own binary: `pnpm exec suwgate`, or the line `AGENTS.md` na
 - `suwgate ship` before a push or `gh pr create` (needs a clean tree); `/suwgate:ship` runs it for you.
 - `suwgate stats` and `suwgate dashboard --json` (read through the `insights` skill) before you propose a new guard or call one useless.
 - `suwgate agents-shared` after an upgrade, when the `agents-shared` guard is red. `suwgate dev logs` says why a local server failed.
+
+## What the quality layer answers
+
+Besides the gate, suwgate keeps the history of runs and pull requests and answers from it: how tangled the code is and which files change together without a dependency; which mistakes review found and how much of its output is noise; which exceptions to the rules exist; what waits for garden, and when garden starts by itself (the session start says "Time for garden"). Read `suwgate dashboard --json` through the `insights` skill; never guess these numbers.
 
 ## Rules for an agent
 

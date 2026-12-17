@@ -29,7 +29,7 @@ const HOW_WORK_REACHES_A_PULL_REQUEST = [
 
 const WHERE_TO_LOOK = [
     "Where to look:",
-    "- `suwgate dashboard --json` and the insights skill answer questions about the state; /suwgate:dashboard-open shows the owner the page.",
+    "- `suwgate dashboard --json` and the insights skill answer questions about the state (speed, code structure, review findings, exceptions, garden); /suwgate:dashboard-open shows the owner the page.",
 ];
 
 type GardenLine =
