@@ -91,7 +91,7 @@ describe("the panel", () => {
         ).toEqual([]);
     });
 
-    it("AC-dashboard-59: raises one item for the flaky tests that failed in the same CI runs, as one shared cause, and lists their runs in the data", () => {
+    it("AC-dashboard-59: raises one item for the flaky tests that failed in the same runs, as one shared cause, with the tests behind its list and their runs in the data", () => {
         const ci = (id: string, failed: string[]) =>
             run({
                 at: "2026-12-01T10:00:00.000Z",
@@ -100,7 +100,9 @@ describe("the panel", () => {
                 commit: id,
                 run: id,
                 verdict: "red",
-                steps: [{ id: "e2e", verdict: "fail", seconds: 9, failed, passedOnRerun: failed }],
+                steps: [
+                    { id: "e2e", verdict: "fail", seconds: 9, failed, passedOnRerun: failed, errors: { "opens the list": "timed out" } },
+                ],
             });
         const runs = [
             ci("r1", ["opens the list", "saves a note"]),
@@ -110,12 +112,13 @@ describe("the panel", () => {
 
         const data = collected({ runs });
 
-        expect(data.now.map((item) => [item.kind, item.text])).toEqual([
+        expect(data.now.map((item) => [item.kind, item.text, item.list])).toEqual([
             [
                 "flaky",
-                "2 tests of e2e failed together in the same 2 CI runs: one shared cause (the stack, the network or an external service)",
+                "2 tests of e2e failed together in the same 2 runs: one shared cause (the stack, the network or an external service)",
+                ["opens the list — timed out", "saves a note"],
             ],
-            ["flaky", "1 test of e2e passed on a second try on the same commit"],
+            ["flaky", "1 test of e2e both passed and failed on the same commit and the same machine", ["reads a date"]],
         ]);
         expect(data.flaky.map((test) => [test.test, test.runs])).toEqual([
             ["opens the list", ["r1", "r2"]],
@@ -124,30 +127,141 @@ describe("the panel", () => {
         ]);
     });
 
-    it("AC-dashboard-44: raises one item for the tests that passed when CI reran them and one for the tests that depend on the machine, with the names in the data", () => {
-        const ci = (commit: string, step: RunRecord["steps"][number]) =>
-            run({ at: "2026-12-01T10:00:00.000Z", mode: "full", ci: true, commit, verdict: "red", steps: [step] });
-        const runs = [
-            ci("c1", { id: "e2e", verdict: "fail", seconds: 9, failed: ["opens the list"], passedOnRerun: ["opens the list"] }),
-            ci("c2", { id: "unit-tests", verdict: "pass", seconds: 9 }),
+    describe("AC-dashboard-44: flaky and machine-dependent tests", () => {
+        type Side = "ci" | "laptop";
+        const at = (minute: number) => new Date(Date.parse("2026-12-01T10:00:00.000Z") + minute * 60_000).toISOString();
+        const passing = (side: Side, minute: number, commit = "c1") =>
             run({
-                at: "2026-12-01T09:00:00.000Z",
-                mode: "ship",
+                at: at(minute),
+                mode: "full",
+                ci: side === "ci",
                 clean: true,
-                commit: "c2",
+                commit,
+                steps: [{ id: "unit-tests", verdict: "pass", seconds: 9 }],
+            });
+        const failing = (side: Side, minute: number, error: string, commit = "c1") =>
+            run({
+                at: at(minute),
+                mode: "full",
+                ci: side === "ci",
+                clean: true,
+                commit,
                 verdict: "red",
-                steps: [{ id: "unit-tests", verdict: "fail", seconds: 9, failed: ["reads the clock"] }],
-            }),
-        ];
+                steps: [
+                    { id: "unit-tests", verdict: "fail", seconds: 9, failed: ["reads the clock"], errors: { "reads the clock": error } },
+                ],
+            });
+        const classified = (runs: RunRecord[]) => {
+            const data = collected({ runs });
+            return {
+                now: data.now.map((item) => [item.kind, item.text, item.list]),
+                flaky: data.flaky.map((test) => [test.test, test.commits, test.error]),
+                machine: data.machine.map((test) => [test.test, test.commits, test.error]),
+            };
+        };
 
-        const data = collected({ runs });
+        it("calls a test flaky when it passed and failed on the same commit and machine, whatever it did elsewhere, with its latest error", () => {
+            expect(
+                classified([
+                    failing("ci", 1, "expected 2, got 3"),
+                    passing("ci", 2),
+                    failing("laptop", 3, "index out of range"),
+                    failing("laptop", 4, "index out of range"),
+                ]),
+            ).toEqual({
+                now: [
+                    [
+                        "flaky",
+                        "1 test of unit-tests both passed and failed on the same commit and the same machine",
+                        ["reads the clock — index out of range"],
+                    ],
+                ],
+                flaky: [["reads the clock", 1, "index out of range"]],
+                machine: [],
+            });
+        });
 
-        expect(data.now.map((item) => [item.kind, item.text])).toEqual([
-            ["flaky", "1 test of e2e passed on a second try on the same commit"],
-            ["machine", "1 test of unit-tests pass on one machine and fail on another, on the same commit"],
+        it("calls a test flaky when CI's rerun of it passed", () => {
+            const rerun = run({
+                at: at(1),
+                mode: "full",
+                ci: true,
+                commit: "c1",
+                verdict: "red",
+                steps: [{ id: "e2e", verdict: "fail", seconds: 9, failed: ["opens the list"], passedOnRerun: ["opens the list"] }],
+            });
+
+            expect(classified([rerun]).flaky).toEqual([["opens the list", 1, null]]);
+        });
+
+        it("calls a test machine-dependent only when it failed twice or more on one machine and passed twice or more on another, on the same commit", () => {
+            expect(
+                classified([
+                    failing("laptop", 1, "no such file"),
+                    failing("laptop", 2, "no such file"),
+                    passing("ci", 3),
+                    passing("ci", 4),
+                ]),
+            ).toEqual({
+                now: [
+                    [
+                        "machine",
+                        "1 test of unit-tests failed again and again on one machine and passed again and again on another, on the same commit",
+                        ["reads the clock — no such file"],
+                    ],
+                ],
+                flaky: [],
+                machine: [["reads the clock", 1, "no such file"]],
+            });
+        });
+
+        it("says nothing of a test that failed once on one machine and passed once on another", () => {
+            expect(classified([failing("laptop", 1, "no such file"), passing("ci", 2)])).toEqual({ now: [], flaky: [], machine: [] });
+            expect(classified([failing("laptop", 1, "no such file"), failing("laptop", 2, "no such file"), passing("ci", 3)])).toEqual({
+                now: [],
+                flaky: [],
+                machine: [],
+            });
+            expect(
+                classified([failing("laptop", 1, "x"), failing("laptop", 2, "x"), passing("ci", 3, "c2"), passing("ci", 4, "c2")]),
+            ).toEqual({ now: [], flaky: [], machine: [] });
+        });
+    });
+
+    it("AC-dashboard-67: counts a step where five or more tests failed as one broken run, whose tests are neither flaky nor machine-dependent", () => {
+        const tests = ["a", "b", "c", "d", "e"];
+        const broken = run({
+            at: "2026-12-01T10:00:00.000Z",
+            mode: "full",
+            clean: true,
+            commit: "c1",
+            verdict: "red",
+            steps: [{ id: "dotnet-test", verdict: "fail", seconds: 9, failed: tests, errors: { a: "connection refused" } }],
+        });
+        const green = (minute: number) =>
+            run({
+                at: `2026-12-01T10:0${String(minute)}:00.000Z`,
+                mode: "full",
+                clean: true,
+                commit: "c1",
+                steps: [{ id: "dotnet-test", verdict: "pass", seconds: 9 }],
+            });
+        const nearly = run({ ...broken, steps: [{ id: "dotnet-test", verdict: "fail", seconds: 9, failed: tests.slice(0, 4) }] });
+
+        const data = collected({ runs: [broken, green(1), green(2)] });
+
+        expect([data.now, data.flaky, data.machine]).toEqual([[], [], []]);
+        expect(data.broken).toEqual([
+            {
+                step: "dotnet-test",
+                commit: "c1",
+                environment: "laptop",
+                run: "2026-12-01T10:00:00.000Z",
+                tests: 5,
+                error: "connection refused",
+            },
         ]);
-        expect(data.flaky.map((test) => test.test)).toEqual(["opens the list"]);
-        expect(data.machine.map((test) => test.test)).toEqual(["reads the clock"]);
+        expect(collected({ runs: [nearly, green(1)] }).flaky.map((test) => test.test)).toEqual(["a", "b", "c", "d"]);
     });
 
     it("AC-history-branch-5: raises one item with the count of the pull requests merged since the last garden and since the first one with a record of agent work that have none, their numbers in a list", () => {

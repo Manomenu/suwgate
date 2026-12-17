@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.39.0
+
+### Minor Changes
+
+- The dashboard tells flaky tests from machine-dependent ones. A test is flaky when it both passed and failed on the same commit and the same machine (a pass on CI's rerun counts), wherever else it ran; it is machine-dependent only when it failed twice or more on one machine and passed twice or more on another, on the same commit. A step of one run where 5 or more tests failed is one broken run (in `--json` under `broken`), not that many flaky tests. Every run records the first line of each failed test's error (`errors` on the step, at most 200 characters, connection strings, passwords and tokens hidden); the panel lists each flaky or machine item's tests with that line behind ▸, and `--json` has it as `error`. `dashboard --json` is now `schemaVersion` 5: `flaky` and `machine` gain `error`, panel items may carry `list`, and `broken` is new; a reader of version 4 reads the new fields or ignores them. A catalog's `failedTests` now returns `{ name, message }`.
+
 ## 0.38.0
 
 ### Minor Changes

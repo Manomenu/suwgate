@@ -90,7 +90,7 @@ The exceptions to the rules of question 8 come from `ruleExceptions()` (`src/gat
 and the linter directives it scans for; whether an exception's code changed since garden looked comes from git when it is read, so ship
 records nothing for it.
 
-`suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`hookRows`, `attentionOf`, `flakyTests`) and local data only; the plugin's hook prints it at session start.
+`suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`hookRows`, `attentionOf`, `classifyTests`) and local data only; the plugin's hook prints it at session start.
 
 The runs of CI come through `src/gate/ciHistory.ts`. `gate.yml` uploads the run's `suwgate-runs.jsonl` as the artifact `gate-history-<attempt>`
 (the file is removed before the gate, so a runner that keeps its checkout sends only this run). `syncCi()` lists the artifacts through

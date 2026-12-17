@@ -9,6 +9,7 @@ import type { GuardException } from "./contract.ts";
 import { sameException } from "./guardsStep.ts";
 import {
     branchOf,
+    errorLine,
     headOf,
     inCloud,
     recordRun,
@@ -130,7 +131,7 @@ async function run(
     const began = performance.now();
     const keep = options.runFolder !== undefined;
     const runFolder = options.runFolder ?? mkdtempSync(path.join(tmpdir(), "suwgate-run-"));
-    const failedTests = new Map<string, string[]>();
+    const failedTests = new Map<string, { name: string; message: string }[]>();
     const passedOnRerun = new Map<string, string[]>();
     const stepEnv = { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder };
     const rerunsFailed = (options.env["CI"] ?? "") !== "" && !options.quick && options.target === undefined;
@@ -146,7 +147,7 @@ async function run(
                 const passed = new Set(options.catalog.passedTests?.(runFolder, id) ?? []);
                 passedOnRerun.set(
                     id,
-                    (failedTests.get(id) ?? []).filter((name) => passed.has(name)),
+                    (failedTests.get(id) ?? []).map((test) => test.name).filter((name) => passed.has(name)),
                 );
             }
             return finished;
@@ -195,7 +196,7 @@ function runRecord(input: {
     ship?: ShipFacts;
     root: string;
     results: readonly StepResult[];
-    failedTests: ReadonlyMap<string, string[]>;
+    failedTests: ReadonlyMap<string, readonly { name: string; message: string }[]>;
     passedOnRerun: ReadonlyMap<string, string[]>;
     passed: boolean;
     elapsed: number;
@@ -215,12 +216,19 @@ function runRecord(input: {
         overBudget: input.overBudget,
         steps: input.results.map((result) => {
             const failed = input.failedTests.get(result.step.id) ?? [];
+            const errors = Object.fromEntries(
+                failed.flatMap((test): [string, string][] => {
+                    const line = errorLine(test.message);
+                    return line === "" ? [] : [[test.name, line]];
+                }),
+            );
             const rerun = input.passedOnRerun.get(result.step.id) ?? [];
             return {
                 id: result.step.id,
                 verdict: result.status,
                 seconds: tenths(result.elapsed ?? 0),
-                ...(failed.length === 0 ? {} : { failed }),
+                ...(failed.length === 0 ? {} : { failed: failed.map((test) => test.name) }),
+                ...(Object.keys(errors).length === 0 ? {} : { errors }),
                 ...(rerun.length === 0 ? {} : { passedOnRerun: rerun }),
             };
         }),

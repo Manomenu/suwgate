@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 import type { PartStructure } from "./structure.ts";
 
@@ -19,6 +20,7 @@ interface StepRecord {
     verdict: "pass" | "fail" | "skip";
     seconds: number;
     failed?: string[];
+    errors?: Record<string, string>;
     passedOnRerun?: string[];
 }
 
@@ -45,6 +47,24 @@ export interface RunRecord {
     productLines?: number;
     run?: string;
     structure?: PartStructure[];
+}
+
+const ERROR_LENGTH = 200;
+const HIDDEN = "***";
+const SECRETS: readonly [RegExp, string][] = [
+    [/\b\w+=[^;\s]*(?:;\s*\w+(?: \w+)?=[^;\s]*)+;?/g, HIDDEN],
+    [/\b(bearer|basic)\s+[\w\-.~+/]+=*/gi, `$1 ${HIDDEN}`],
+    [/\b([a-z][\w+.-]*:\/\/)[^\s/@]+@/gi, `$1${HIDDEN}@`],
+    [/\b(password|passwd|pwd|secret|token|api[-_]?key|access[-_]?key|authorization)(["']?\s*[:=]\s*["']?)[^\s"';,]+/gi, `$1$2${HIDDEN}`],
+    [/\b(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{32,}/gi, HIDDEN],
+];
+
+export function errorLine(message: string): string {
+    const line = stripVTControlCharacters(message)
+        .split("\n")
+        .map((one) => one.trim())
+        .find((one) => one !== "");
+    return SECRETS.reduce((text, [pattern, by]) => text.replace(pattern, by), line ?? "").slice(0, ERROR_LENGTH);
 }
 
 export const inCloud = (env: NodeJS.ProcessEnv): boolean => env["CLAUDE_CODE_REMOTE"] === "true";
@@ -145,9 +165,20 @@ function optionalNames(value: unknown): boolean {
 }
 
 function isStep(value: unknown): boolean {
-    const step = value as { id?: unknown; verdict?: unknown; seconds?: unknown; failed?: unknown; passedOnRerun?: unknown } | null;
+    const step = value as {
+        id?: unknown;
+        verdict?: unknown;
+        seconds?: unknown;
+        failed?: unknown;
+        errors?: unknown;
+        passedOnRerun?: unknown;
+    } | null;
     return (
         optionalNames(step?.failed) &&
+        (step?.errors === undefined ||
+            (typeof step.errors === "object" &&
+                step.errors !== null &&
+                Object.values(step.errors).every((line) => typeof line === "string"))) &&
         optionalNames(step?.passedOnRerun) &&
         typeof step?.id === "string" &&
         typeof step.verdict === "string" &&

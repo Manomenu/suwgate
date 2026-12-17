@@ -87,7 +87,7 @@ export interface Catalog {
     dotnetGuards: readonly DotnetGuard[];
     stepsFor(profiles: readonly Profile[]): readonly Step[];
     holdoutStep?(holdout: Holdout): Step;
-    failedTests?(run: string, step: string): string[];
+    failedTests?(run: string, step: string): { name: string; message: string }[];
     rerunArguments?(run: string, step: string): string[];
     clearReports?(run: string, step: string): void;
     passedTests?(run: string, step: string): string[];

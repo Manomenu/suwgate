@@ -26,7 +26,7 @@ import type { WorstFile } from "./coupling.ts";
 import type { FindingsView, ReviewFinding } from "./findings.ts";
 import type { GateChange } from "./mergedGateChanges.ts";
 import { OTHER_KIND } from "./reviewKinds.ts";
-import type { RunRecord, ShipReason } from "./history.ts";
+import { environmentOf, type Environment, type RunRecord, type ShipReason } from "./history.ts";
 import type { RuleException, RuleExceptions } from "./ruleExceptions.ts";
 import type { TimingEvent, WorkKind } from "./timing.ts";
 import { lastWorkedAt } from "./timing.ts";
@@ -36,6 +36,8 @@ export type { MergedPull } from "./dashboardSpeed.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOGETHER = 2;
+const BROKEN = 5;
+const REPEATED = 2;
 
 export interface WallCheck {
     name: string;
@@ -89,10 +91,20 @@ export interface FlakyTest {
     test: string;
     step: string;
     commits: number;
+    error: string | null;
 }
 
 export interface RerunTest extends FlakyTest {
     runs: string[];
+}
+
+export interface BrokenRun {
+    step: string;
+    commit: string;
+    environment: Environment;
+    run: string;
+    tests: number;
+    error: string | null;
 }
 
 interface Breakout {
@@ -134,6 +146,7 @@ export interface DashboardData {
     later: AttentionItem[];
     flaky: RerunTest[];
     machine: FlakyTest[];
+    broken: BrokenRun[];
     garden: GardenDue;
     cost: Cost;
     work: WorkRow[];
@@ -178,21 +191,122 @@ function versionChanges(local: readonly RunRecord[], since: number): { at: strin
     return changes;
 }
 
-export function flakyTests(runs: readonly RunRecord[], since: number): RerunTest[] {
-    const found = new Map<string, FlakyTest & { seen: Set<string>; runs: Set<string> }>();
-    for (const run of runs.filter((one) => one.ci && time(one.at) >= since))
-        for (const step of run.steps)
-            for (const test of step.passedOnRerun ?? []) {
+function evidenceOf(runs: readonly RunRecord[], since: number): RunRecord[] {
+    return runs
+        .filter(
+            (run) =>
+                time(run.at) >= since &&
+                run.commit !== undefined &&
+                (run.mode === "full" || run.mode === "ship") &&
+                (run.ci || run.clean === true),
+        )
+        .toSorted(oldestFirst);
+}
+
+type Step = RunRecord["steps"][number];
+
+const isBroken = (step: Step): boolean => (step.failed?.length ?? 0) >= BROKEN;
+
+interface Side {
+    commit: string;
+    environment: Environment;
+    failed: number;
+    passed: number;
+}
+
+interface Seen {
+    test: string;
+    step: string;
+    error: string | null;
+    failedIn: Set<string>;
+    sides: Map<string, Side>;
+}
+
+function seenTests(evidence: readonly RunRecord[]): Seen[] {
+    const names = new Map<string, Set<string>>();
+    for (const run of evidence)
+        for (const step of run.steps.filter((one) => !isBroken(one)))
+            for (const test of step.failed ?? []) names.set(step.id, (names.get(step.id) ?? new Set()).add(test));
+    const seen = new Map<string, Seen>();
+    for (const run of evidence)
+        for (const step of run.steps) {
+            const failed = step.failed ?? [];
+            if (isBroken(step) || step.verdict === "skip" || (step.verdict === "fail" && failed.length === 0)) continue;
+            for (const test of names.get(step.id) ?? []) {
                 const key = `${step.id}\n${test}`;
-                const own = found.get(key) ?? { test, step: step.id, commits: 0, seen: new Set<string>(), runs: new Set<string>() };
-                own.seen.add(run.commit ?? run.at);
-                own.runs.add(run.run ?? run.at);
-                own.commits = own.seen.size;
-                found.set(key, own);
+                const own = seen.get(key) ?? {
+                    test,
+                    step: step.id,
+                    error: null,
+                    failedIn: new Set<string>(),
+                    sides: new Map<string, Side>(),
+                };
+                seen.set(key, own);
+                const commit = run.commit ?? "";
+                const environment = environmentOf(run);
+                const side = own.sides.get(`${commit}\n${environment}`) ?? { commit, environment, failed: 0, passed: 0 };
+                own.sides.set(`${commit}\n${environment}`, side);
+                if (!failed.includes(test)) {
+                    side.passed += 1;
+                    continue;
+                }
+                side.failed += 1;
+                if ((step.passedOnRerun ?? []).includes(test)) side.passed += 1;
+                own.failedIn.add(run.run ?? run.at);
+                own.error = step.errors?.[test] ?? own.error;
             }
-    return [...found.values()]
-        .map(({ test, step, commits, runs: failedIn }) => ({ test, step, commits, runs: [...failedIn].sort() }))
-        .sort((a, b) => b.commits - a.commits || a.test.localeCompare(b.test));
+        }
+    return [...seen.values()];
+}
+
+const byCommits = (a: FlakyTest, b: FlakyTest): number => b.commits - a.commits || a.test.localeCompare(b.test);
+
+function commitsWhere(own: Seen, holds: (side: Side, sides: readonly Side[]) => boolean): number {
+    const sides = [...own.sides.values()];
+    return new Set(sides.filter((side) => holds(side, sides)).map((side) => side.commit)).size;
+}
+
+const mixed = (side: Side): boolean => side.failed > 0 && side.passed > 0;
+
+const machineBound = (side: Side, sides: readonly Side[]): boolean =>
+    side.failed >= REPEATED &&
+    side.passed === 0 &&
+    sides.some(
+        (other) => other.commit === side.commit && other.environment !== side.environment && other.passed >= REPEATED && other.failed === 0,
+    );
+
+export function classifyTests(
+    runs: readonly RunRecord[],
+    since: number,
+): { flaky: RerunTest[]; machine: FlakyTest[]; broken: BrokenRun[] } {
+    const evidence = evidenceOf(runs, since);
+    const seen = seenTests(evidence);
+    const flaky = seen
+        .filter((own) => [...own.sides.values()].some(mixed))
+        .map((own) => ({
+            test: own.test,
+            step: own.step,
+            commits: commitsWhere(own, mixed),
+            error: own.error,
+            runs: [...own.failedIn].sort(),
+        }))
+        .sort(byCommits);
+    const machine = seen
+        .filter((own) => ![...own.sides.values()].some(mixed))
+        .map((own) => ({ test: own.test, step: own.step, commits: commitsWhere(own, machineBound), error: own.error }))
+        .filter((test) => test.commits > 0)
+        .sort(byCommits);
+    const broken = evidence.flatMap((run) =>
+        run.steps.filter(isBroken).map((step) => ({
+            step: step.id,
+            commit: run.commit ?? "",
+            environment: environmentOf(run),
+            run: run.run ?? run.at,
+            tests: step.failed?.length ?? 0,
+            error: Object.values(step.errors ?? {})[0] ?? null,
+        })),
+    );
+    return { flaky, machine, broken };
 }
 
 function together(flaky: readonly RerunTest[]): RerunTest[][] {
@@ -202,38 +316,6 @@ function together(flaky: readonly RerunTest[]): RerunTest[][] {
         groups.set(key, [...(groups.get(key) ?? []), test]);
     }
     return [...groups.values()].filter((group) => group.length >= TOGETHER);
-}
-
-export function machineTests(runs: readonly RunRecord[], since: number, flaky: readonly FlakyTest[]): FlakyTest[] {
-    const known = new Set(flaky.map((test) => `${test.step}\n${test.test}`));
-    const full = runs.filter(
-        (run) =>
-            time(run.at) >= since &&
-            run.commit !== undefined &&
-            (run.mode === "full" || run.mode === "ship") &&
-            (run.ci || run.clean === true),
-    );
-    const byCommit = new Map<string, RunRecord[]>();
-    for (const run of full) byCommit.set(run.commit ?? "", [...(byCommit.get(run.commit ?? "") ?? []), run]);
-    const found = new Map<string, FlakyTest>();
-    for (const same of byCommit.values()) {
-        for (const run of same) {
-            for (const step of run.steps.filter((record) => record.verdict === "fail")) {
-                const passedElsewhere = same.some(
-                    (other) => other.ci !== run.ci && other.steps.some((record) => record.id === step.id && record.verdict === "pass"),
-                );
-                if (!passedElsewhere) continue;
-                for (const test of step.failed ?? []) {
-                    const key = `${step.id}\n${test}`;
-                    if (known.has(key) || (step.passedOnRerun ?? []).includes(test)) continue;
-                    const own = found.get(key) ?? { test, step: step.id, commits: 0 };
-                    own.commits += 1;
-                    found.set(key, own);
-                }
-            }
-        }
-    }
-    return [...found.values()].sort((a, b) => b.commits - a.commits || a.test.localeCompare(b.test));
 }
 
 function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: Readonly<Record<string, number>>): AttentionItem[] {
@@ -254,14 +336,18 @@ function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: 
     });
 }
 
+const named = (tests: readonly FlakyTest[]): string[] =>
+    tests.map((test) => (test.error === null ? test.test : `${test.test} — ${test.error}`));
+
 function flakyItems(flaky: readonly RerunTest[]): AttentionItem[] {
     const groups = together(flaky);
     const grouped = new Set(groups.flat());
     return [
         ...groups.map((group) => ({
             kind: "flaky" as const,
-            text: `${plural(group.length, "test")} of ${group[0]?.step ?? ""} failed together in the same ${plural(group[0]?.runs.length ?? 0, "CI run")}: one shared cause (the stack, the network or an external service)`,
-            fix: "find the shared cause: suwgate dashboard --json names the tests and the runs",
+            text: `${plural(group.length, "test")} of ${group[0]?.step ?? ""} failed together in the same ${plural(group[0]?.runs.length ?? 0, "run")}: one shared cause (the stack, the network or an external service)`,
+            fix: "find the shared cause",
+            list: named(group),
         })),
         ...testsItem(
             "flaky",
@@ -277,15 +363,17 @@ function testsItem(kind: "flaky" | "machine", tests: readonly FlakyTest[]): Atte
         ? [
               {
                   kind,
-                  text: `${plural(tests.length, "test")} of ${steps} passed on a second try on the same commit`,
-                  fix: "make them deterministic: suwgate dashboard --json names them",
+                  text: `${plural(tests.length, "test")} of ${steps} both passed and failed on the same commit and the same machine`,
+                  fix: "make them deterministic",
+                  list: named(tests),
               },
           ]
         : [
               {
                   kind,
-                  text: `${plural(tests.length, "test")} of ${steps} pass on one machine and fail on another, on the same commit`,
-                  fix: "find what differs between the machines: suwgate dashboard --json names them",
+                  text: `${plural(tests.length, "test")} of ${steps} failed again and again on one machine and passed again and again on another, on the same commit`,
+                  fix: "find what differs between the machines",
+                  list: named(tests),
               },
           ];
 }
@@ -497,8 +585,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
     const frame: Frame = { since, now, garden: last?.at ?? null };
     const withoutRuns =
         merged.filter((pull) => time(pull.mergedAt) >= since).length - pulls.filter((pull) => time(pull.mergedAt) >= since).length;
-    const flaky = flakyTests(input.runs, since);
-    const machine = machineTests(input.runs, since, flaky);
+    const { flaky, machine, broken } = classifyTests(input.runs, since);
     const gardenTimes = gardens.map((garden) => garden.at);
     const base = {
         name: input.name,
@@ -526,6 +613,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         ],
         flaky,
         machine,
+        broken,
         cost: cost(pulls, sizes, withoutRuns, frame),
         work: work(pulls, frame),
         rounds: rounds(pulls, local, frame),

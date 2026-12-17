@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collected, gardenPull, many, withPulls } from "./dashboardTesting.ts";
+import { collected, gardenPull, many, run, withPulls } from "./dashboardTesting.ts";
 import { dashboardJson } from "./dashboardJson.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 
@@ -8,7 +8,7 @@ describe("suwgate dashboard --json", () => {
     it("AC-dashboard-21: is one object with a schema version, the sources, the panel and every question", () => {
         const json = JSON.parse(JSON.stringify(dashboardJson(collected()))) as Record<string, unknown>;
 
-        expect(json["schemaVersion"]).toBe(4);
+        expect(json["schemaVersion"]).toBe(5);
         expect(json["generated"]).toBe("2026-12-02T10:40:00.000Z");
         for (const key of [
             "sources",
@@ -17,6 +17,7 @@ describe("suwgate dashboard --json", () => {
             "garden",
             "flaky",
             "machine",
+            "broken",
             "cost",
             "work",
             "rounds",
@@ -28,6 +29,39 @@ describe("suwgate dashboard --json", () => {
             "breakouts",
         ])
             expect(json).toHaveProperty(key);
+    });
+
+    it("AC-dashboard-44, AC-dashboard-67: has each flaky test with its latest error and each broken run", () => {
+        const failing = (minute: number, failed: string[], errors: Record<string, string>) =>
+            run({
+                at: `2026-12-01T10:0${String(minute)}:00.000Z`,
+                mode: "full",
+                clean: true,
+                commit: "c1",
+                verdict: "red",
+                steps: [{ id: "unit-tests", verdict: "fail", seconds: 9, failed, errors }],
+            });
+        const passing = run({
+            at: "2026-12-01T10:09:00.000Z",
+            mode: "full",
+            clean: true,
+            commit: "c1",
+            steps: [{ id: "unit-tests", verdict: "pass", seconds: 9 }],
+        });
+        const runs = [
+            failing(1, ["reads"], { reads: "first" }),
+            failing(2, ["reads"], { reads: "latest" }),
+            failing(3, ["a", "b", "c", "d", "e"], {}),
+            passing,
+        ];
+
+        const json = JSON.parse(JSON.stringify(dashboardJson(collected({ runs })))) as {
+            flaky: { test: string; error: string | null }[];
+            broken: { step: string; tests: number; error: string | null }[];
+        };
+
+        expect(json.flaky.map((test) => [test.test, test.error])).toEqual([["reads", "latest"]]);
+        expect(json.broken.map((one) => [one.step, one.tests, one.error])).toEqual([["unit-tests", 5, null]]);
     });
 
     it("AC-dashboard-21: never has less than the page: every panel item, every number with its change and line, every break-out with its channel and points", () => {
