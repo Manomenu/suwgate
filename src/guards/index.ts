@@ -7,5 +7,6 @@ import { repositoryGuards } from "./repository/index.ts";
 
 export { readGardenRegistry } from "./repository/gardenRegistry.ts";
 export { SHARED_RULES, writeSharedRules } from "./repository/stackRules.ts";
+export { confirmReworded } from "./criteria/criterionTests.ts";
 
 export const guards: readonly Guard[] = [...repositoryGuards, ...commentGuards, ...criteriaGuards, ...dotnetGuards, ...databaseGuards];

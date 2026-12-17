@@ -72,6 +72,7 @@ const WEB_RULES: readonly WebRule[] = [
     { name: "setTimeout", pattern: /\bsetTimeout\s*\(/, verb: "waits on or limits real time", faked: true },
     { name: "sleep or delay", pattern: /\b(sleep|delay)\(\s*\d/, verb: WAITS, faked: true },
     { name: "waitForTimeout", pattern: /\bwaitForTimeout\b/, verb: WAITS },
+    { name: "timers/promises", pattern: /\btimers\/promises\b/, verb: WAITS },
     { name: "interruptAfterTimeLimit", pattern: /\binterruptAfterTimeLimit\b/, verb: LIMITS },
     {
         name: "timeout:",

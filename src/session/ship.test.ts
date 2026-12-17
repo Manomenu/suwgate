@@ -25,7 +25,7 @@ function record(): string {
     return readFileSync(path.resolve(root, git("rev-parse", "--git-path", "suwgate-ship")), "utf8").trim();
 }
 
-const green = () => Promise.resolve({ exitCode: 0, text: "PASS" });
+const green = () => Promise.resolve({ exitCode: 0, text: "PASS", failed: [] });
 
 beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), "suwgate-ship-"));
@@ -81,7 +81,34 @@ describe("ship", () => {
         });
 
         expect(verdict.exitCode).toBe(0);
-        expect(received).toEqual(["web/e2e/notes.e2e.ts"]);
+        expect(received.filter((arg) => !arg.startsWith("--"))).toEqual(["web/e2e/notes.e2e.ts"]);
+    });
+
+    it("AC-test-bindings-2: ship runs each new or changed e2e test 10 times in a row without retries, and one failure stops it naming the test as flaky before merge", async () => {
+        git("checkout", "-qb", "feature/x");
+        commit("web/e2e/notes.e2e.ts");
+        let received: readonly string[] = [];
+
+        const verdict = await ship(root, {
+            changedFiles: () => changedFiles(root),
+            gate: green,
+            e2e: (args) => {
+                received = args;
+                return Promise.resolve({
+                    exitCode: 1,
+                    text: "1 failed",
+                    failed: [`notes › ${["AC", "notes", "1"].join("-")}: saves a note`],
+                });
+            },
+        });
+
+        expect(received).toEqual(
+            expect.arrayContaining(["web/e2e/notes.e2e.ts", "--repeat-each=10", "--retries=0", "--workers=1", "--max-failures=1"]),
+        );
+        expect(verdict.exitCode).toBe(1);
+        expect(verdict.message).toContain("saves a note failed within 10 runs in a row");
+        expect(verdict.message).toContain("flaky before it is even merged");
+        expect(() => record()).toThrow();
     });
 
     it("does not run e2e when no e2e test changed, and writes nothing when they fail", async () => {
@@ -94,7 +121,7 @@ describe("ship", () => {
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
             gate: green,
-            e2e: () => Promise.resolve({ exitCode: 1, text: "FAIL e2e" }),
+            e2e: () => Promise.resolve({ exitCode: 1, text: "FAIL e2e", failed: [] }),
         });
 
         expect(runs).toBe(0);

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -24,7 +25,7 @@ import { formatStats, summarize } from "./gate/stats.ts";
 import { formatReviewKinds, REVIEW_KINDS } from "./gate/reviewKinds.ts";
 import { GARDEN_FILE, PROFILES } from "./gate/contract.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
-import { guards, readGardenRegistry, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
+import { confirmReworded, guards, readGardenRegistry, SHARED_RULES, writeSharedRules } from "./guards/index.ts";
 import {
     clearReports,
     discoverApiIn,
@@ -51,7 +52,7 @@ import { changeOf } from "./gate/changeKind.ts";
 import { shipReason } from "./gate/shipReason.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate reworded <criterion id> | suwgate garden-ran <kind>=<count>... | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -77,7 +78,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
                            prompt; never blocks and never fails
   suwgate ship             needs a clean working tree: runs every step of the gate except the e2e tests whose files did
-                           not change on the branch (CI runs those), then records the tree (the pre-push and guard-pr hooks let a
+                           not change on the branch (CI runs those); the new or changed ones run 10 times in a row without
+                           retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
                            push of it through); the run records why this round runs (first, main, ship, review, proof, ci,
                            flaky or change) and the kind of the change with its lines of product code, both worked out from the
                            branch
@@ -114,6 +116,9 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            from the server, and a report of the slowest tests; suwgate dev --help
   suwgate agents-shared    writes AGENTS.shared.md, the rules every repository shares, as this suwgate ships it, into the
                            repository root (the agents-shared guard fails until the copy is current)
+  suwgate reworded <criterion id>
+                           confirms that only the wording of a criterion changed on the branch: writes the SHA-256 of its
+                           current text into criteria-reworded.json, which the criterion-tests guard reads; commit that file
   suwgate verdict <tests|holdout|guards|tsconfig|eslint> ...
                            what the steps call after their tool: did tests run, did the .NET guards run (evidence),
                            are the strict compiler options and the eslint rules in effect, which holdout scenarios failed
@@ -391,6 +396,11 @@ async function main(argv: readonly string[]): Promise<number> {
         (result.exitCode === 0 ? console.log : console.error)(result.text);
         return result.exitCode;
     }
+    if (command === "reworded" && hook !== undefined && rest.length === 0) {
+        const result = confirmReworded(repositoryRoot(process.cwd()) ?? process.cwd(), hook);
+        (result.exitCode === 0 ? console.log : console.error)(result.message);
+        return result.exitCode;
+    }
     if (command === "agents-shared" && hook === undefined) {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
         const result = writeSharedRules(root);
@@ -419,8 +429,25 @@ async function main(argv: readonly string[]): Promise<number> {
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
             gate: () => runCheck(root, false, false, { mode: "ship", ship: facts, without: LEFT_TO_CI }),
-            e2e: (files) =>
-                step({ cwd: root, id: "e2e", only: false, args: files, verbose: false, recordedAs: "ship", env: process.env, catalog }),
+            e2e: async (args) => {
+                const runFolder = mkdtempSync(path.join(tmpdir(), "suwgate-ship-e2e-"));
+                try {
+                    const result = await step({
+                        cwd: root,
+                        id: "e2e",
+                        only: false,
+                        args,
+                        verbose: false,
+                        recordedAs: "ship",
+                        runFolder,
+                        env: process.env,
+                        catalog,
+                    });
+                    return { ...result, failed: failedTests(runFolder, "e2e") };
+                } finally {
+                    rmSync(runFolder, { recursive: true, force: true });
+                }
+            },
         });
         (verdict.exitCode === 0 ? console.log : console.error)(verdict.message);
         return verdict.exitCode;

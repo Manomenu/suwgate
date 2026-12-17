@@ -159,6 +159,12 @@ adds the repository's own (`{ "kinds": [{ "kind", "paths", "how" }] }`, optional
 the reports of xUnit, Vitest and Playwright. A criterion named only by tests of a skipped step is not checked; one named only by
 tests that `excludeTraits` of `dotnet-test` keeps out of the gate fails with the fix: a gate test with a stand-in.
 
+`criterion-tests`, a guard of the quick gate and of ship: when the branch (against its merge base with `master`) changes the text of a
+criterion of a living spec and no test that names its id changed, it fails with the id, the old and the new text. Either the test checks
+the new text, or `suwgate reworded <id>` confirms that only the wording changed: it writes the SHA-256 of the criterion's current text
+into `criteria-reworded.json`, which the pull request shows, so a later change of that text needs a new confirmation. A test counts as
+changed when a changed line lies between the paragraph that names the id and the next line that names a criterion.
+
 `boundaryOnly` (opt-in, `steps.configure.criteria-ran.settings.boundaryOnly: true`, default `false`): an id may be named only by a
 test at the public boundary, never by a unit test. The kinds marked unit are `web test (vitest)` and `unit test (vitest)`; a kind of
 `criteria.json` joins them with `"unit": true`. `xunit` is not marked, since it cannot tell a unit test from a CLI, SDK or API test.
@@ -379,6 +385,7 @@ source. Every guard of this table is listed, with its set:
 | `config-contents`                    | core  | the config files say what the gate relies on (below)                                                                                              |
 | `docs-paths`                         | core  | every file and folder the Markdown docs name, in backticks or as a link, exists                                                                   |
 | `criteria-kinds`                     | core  | a repository's own kinds of guardrail are explained                                                                                               |
+| `criterion-tests`                    | core  | a criterion whose text changed on the branch has a changed test that names its id, or a confirmation of `suwgate reworded <id>`                   |
 | `migrations-unchanged`               | core  | a migration on master is never changed                                                                                                            |
 | `test-timing`                        | core  | no test measures, sleeps on, waits for or limits real time: tests drive a fake clock, so the quick gate keeps its budget                          |
 | `garden-registry`                    | core  | `suwgate-garden.yml` follows its schema and every workaround it names is still in its file (below)                                                |
@@ -506,8 +513,8 @@ exec node_modules/.bin/suwgate hook pre-push
   ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)). The quick gate is skipped when the files are the
   ones it last passed on: the Stop hook and pre-commit share one mark of the working tree's content (tracked and untracked files,
   not the commit), so committing what a turn already checked costs nothing. gitleaks always runs.
-- `suwgate ship` (on a clean tree) runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran), then records the
-  tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
+- `suwgate ship` (on a clean tree) runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran); a new or changed e2e test runs 10 times in a row without retries, and one failure stops
+  ship as flaky before merge. Then it records the tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
 - `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no
   ship record, and always refuses `--no-verify` on `git push` or `git commit`. It judges the repository the command runs in, and
