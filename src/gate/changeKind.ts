@@ -1,32 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { Profile } from "./contract.ts";
+import { isProductCode, type CodeLayout } from "./contract.ts";
 import type { ChangeKind, RunRecord } from "./history.ts";
 import { git, MAIN_BRANCHES } from "./repository.ts";
-
-export interface CodeLayout {
-    profiles: readonly Profile[];
-    directories: Readonly<Partial<Record<Profile, string>>>;
-}
-
-const SCRIPT = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
-
-const CODE: Readonly<Record<Profile, RegExp>> = { web: SCRIPT, library: SCRIPT, dotnet: /\.cs$/, database: /\.sql$/ };
-
-const NOT_PRODUCT = /(?:^|\/)(?:[^/]*\.Tests?|tests?|__tests__|e2e)\/|\.(?:test|spec|e2e|stories|config)\.[^/]+$|(?:^|\/)\.[^/]*$/;
 
 const CRITERION = /<li\b[^>]*>\s*<code>([A-Za-z][\w.]*(?:-[\w.]+)*-\d+)<\/code>([\s\S]*?)<\/li>/g;
 
 const DEFAULT_SPECS = "docs/visual/spec";
-
-export function isProductCode(file: string, layout: CodeLayout): boolean {
-    if (NOT_PRODUCT.test(file)) return false;
-    return layout.profiles.some((profile) => {
-        const directory = layout.directories[profile]?.replace(/\/+$/, "");
-        return CODE[profile].test(file) && (directory === undefined || directory === "." || file.startsWith(`${directory}/`));
-    });
-}
 
 export function criteriaOf(spec: string): Map<string, string> {
     return new Map(

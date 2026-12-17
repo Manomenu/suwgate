@@ -89,7 +89,7 @@ describe("suwgate started anywhere", () => {
 
         expect(hook("guard-pr", { cwd: root, tool_name: "Bash", tool_input: { command: "cd Myapp.Web && pnpm install" } })).toBe(0);
         expect(hook("guard-pr", { cwd: root, tool_name: "Bash", tool_input: { command: "gh pr create --fill" } })).toBe(2);
-        expect(hook("guard-edit", { tool_name: "Edit", tool_input: { file_path: path.join(root, "suwgate.yml") } })).toBe(2);
+        expect(hook("guard-edit", { tool_name: "Edit", tool_input: { file_path: path.join(root, "Myapp.Web/pnpm-lock.yaml") } })).toBe(2);
         expect(start(root, "hook", "stop").status).toBe(2);
     });
 

@@ -1,0 +1,114 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { Gh } from "./ciHistory.ts";
+import { gateChangeReason, readGateChanges } from "./mergedGateChanges.ts";
+
+let parent = "";
+let counter = 0;
+
+function repository(): string {
+    counter += 1;
+    const root = path.join(parent, `repo-${counter}`);
+    execFileSync("git", ["init", "-q", "-b", "master", root]);
+    return root;
+}
+
+interface Listed {
+    number: number;
+    mergedAt: string;
+    body: string;
+    files: { path: string }[];
+}
+
+function github(pulls: readonly Listed[], ok = true) {
+    const calls: string[][] = [];
+    const run: Gh = (_root, args) => {
+        calls.push([...args]);
+        return Promise.resolve({ ok, stdout: ok ? JSON.stringify(pulls) : "", stderr: ok ? "" : "gh: not logged in" });
+    };
+    return { run, calls };
+}
+
+const isGate = (file: string) => file === "suwgate.yml" || file.startsWith(".github/workflows/");
+
+const PULLS: Listed[] = [
+    {
+        number: 11,
+        mergedAt: "2026-12-10T10:00:00Z",
+        body: "Skip a guard\n\n## Gate changes\n\n- suwgate.yml: the guard reads a file this repository does not have\n\n## Review findings\n\nnone",
+        files: [{ path: "suwgate.yml" }],
+    },
+    { number: 12, mergedAt: "2026-12-11T10:00:00Z", body: "A feature", files: [{ path: "src/notes.ts" }] },
+    {
+        number: 13,
+        mergedAt: "2026-12-12T10:00:00Z",
+        body: "CI on Node 24",
+        files: [{ path: ".github/workflows/ci.yml" }, { path: "README.md" }],
+    },
+    { number: 9, mergedAt: "2026-12-01T10:00:00Z", body: "## Gate changes\nold", files: [{ path: "suwgate.yml" }] },
+];
+
+beforeAll(() => {
+    parent = mkdtempSync(path.join(tmpdir(), "suwgate-gate-changes-"));
+});
+
+afterAll(() => {
+    rmSync(parent, { recursive: true, force: true });
+});
+
+describe("the gate changes merged into master", () => {
+    it("AC-gate-changes-3: lists every pull request merged since a date that changed gate files, with its gate files and the reason from its description", async () => {
+        const root = repository();
+        const { run, calls } = github(PULLS);
+
+        const view = await readGateChanges(root, new Date("2026-12-05T00:00:00Z"), isGate, run);
+
+        expect(view.state).toBe("read");
+        expect(view.changes).toEqual([
+            {
+                pull: 11,
+                mergedAt: "2026-12-10T10:00:00Z",
+                files: ["suwgate.yml"],
+                reason: "- suwgate.yml: the guard reads a file this repository does not have",
+            },
+            { pull: 13, mergedAt: "2026-12-12T10:00:00Z", files: [".github/workflows/ci.yml"], reason: null },
+        ]);
+        expect(calls[0]).toContain("merged:>=2026-12-05");
+        expect(calls[0]).toContain("number,mergedAt,body,files");
+    });
+
+    it("reads from the cache what it read before and asks GitHub only from the last merge on", async () => {
+        const root = repository();
+        await readGateChanges(root, new Date("2026-12-05T00:00:00Z"), isGate, github(PULLS).run);
+        const { run, calls } = github([]);
+
+        const view = await readGateChanges(root, new Date("2026-12-05T00:00:00Z"), isGate, run);
+
+        expect(view.changes.map((change) => change.pull)).toEqual([11, 13]);
+        expect(calls[0]).toContain("merged:>=2026-12-11");
+        const earlier = github([]);
+        await readGateChanges(root, new Date("2026-11-01T00:00:00Z"), isGate, earlier.run);
+        expect(earlier.calls[0]).toContain("merged:>=2026-11-01");
+    });
+
+    it("answers from the cache, with gh's reason, when GitHub cannot be asked", async () => {
+        const root = repository();
+        await readGateChanges(root, new Date("2026-12-05T00:00:00Z"), isGate, github(PULLS).run);
+
+        const view = await readGateChanges(root, new Date("2026-12-05T00:00:00Z"), isGate, github([], false).run);
+
+        expect(view).toMatchObject({ state: "unavailable", reason: "gh: not logged in" });
+        expect(view.changes.map((change) => change.pull)).toEqual([11, 13]);
+    });
+
+    it("takes the reason from its section only, and none from an empty one", () => {
+        expect(gateChangeReason("## Gate changes\n\n## Review findings\nnone")).toBeNull();
+        expect(gateChangeReason("no section")).toBeNull();
+        expect(gateChangeReason("## Gate changes\r\nwhy\r\n")).toBe("why");
+    });
+});

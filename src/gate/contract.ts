@@ -2,6 +2,25 @@ export const PROFILES = ["web", "library", "dotnet", "database"] as const;
 
 export type Profile = (typeof PROFILES)[number];
 
+export interface CodeLayout {
+    profiles: readonly Profile[];
+    directories: Readonly<Partial<Record<Profile, string>>>;
+}
+
+const SCRIPT = /\.(?:[cm]?[jt]sx?|vue|svelte)$/;
+
+const CODE: Readonly<Record<Profile, RegExp>> = { web: SCRIPT, library: SCRIPT, dotnet: /\.cs$/, database: /\.sql$/ };
+
+const NOT_PRODUCT = /(?:^|\/)(?:[^/]*\.Tests?|tests?|__tests__|e2e)\/|\.(?:test|spec|e2e|stories|config)\.[^/]+$|(?:^|\/)\.[^/]*$/;
+
+export function isProductCode(file: string, layout: CodeLayout): boolean {
+    if (NOT_PRODUCT.test(file)) return false;
+    return layout.profiles.some((profile) => {
+        const directory = layout.directories[profile]?.replace(/\/+$/, "");
+        return CODE[profile].test(file) && (directory === undefined || directory === "." || file.startsWith(`${directory}/`));
+    });
+}
+
 export interface Finding {
     target: string;
     message: string;
