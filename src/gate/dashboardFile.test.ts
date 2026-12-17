@@ -289,6 +289,7 @@ describe("suwgate dashboard", () => {
         });
         commit({ "src/core.ts": "export const a = 2;\n", "src/lone.ts": "export const c = 2;\n" });
         commit({ "src/core.ts": "export const a = 3;\n", "src/lone.ts": "export const c = 3;\n" });
+        for (let count = 0; count < 10; count++) commit({ "src/busy.ts": `export const d = ${count};\n` });
 
         const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as {
             structure: {
@@ -301,10 +302,57 @@ describe("suwgate dashboard", () => {
         const [part] = json.structure;
         expect(part?.pairs).toEqual([{ files: ["src/core.ts", "src/lone.ts"], commits: 3 }]);
         expect(part?.worst.map((file) => [file.file, file.changes, file.reach, file.coupledWith])).toEqual([
+            ["src/busy.ts", 10, 1, []],
             ["src/core.ts", 3, 2, ["src/lone.ts"]],
             ["src/lone.ts", 3, 1, ["src/core.ts"]],
             ["src/user.ts", 1, 1, []],
         ]);
+    });
+
+    it("AC-dashboard-48: measures the days before the first full gate on master from master's history, once per commit", async () => {
+        const root = repository("past");
+        const now = Date.parse("2026-12-10T12:00:00.000Z");
+        const commit = (files: Record<string, string>, date: string) => {
+            for (const [file, content] of Object.entries(files)) {
+                mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+                writeFileSync(path.join(root, file), content);
+            }
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], {
+                cwd: root,
+                env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+            });
+        };
+        commit({ "src/core.ts": "export const a = 1;\n", "src/user.ts": 'import { a } from "./core.ts";\n' }, "2026-12-06T10:00:00Z");
+        commit({ "src/lone.ts": "export const c = 1;\n" }, "2026-12-08T10:00:00Z");
+        writeFileSync(
+            path.join(root, ".git", "suwgate-runs.jsonl"),
+            `${JSON.stringify(
+                run({
+                    at: "2026-12-09T10:00:00.000Z",
+                    mode: "full",
+                    branch: "master",
+                    structure: [{ profile: "library", files: 3, reach: 0.3, tangle: [], worst: [] }],
+                }),
+            )}\n`,
+        );
+        const reachPoints = async () => {
+            const json = JSON.parse((await dashboardAsJson({ ...request(root, now, []), days: 7 })).text) as {
+                structure: { reach: { trend: { points: { at: string; value: number }[] } } }[];
+            };
+            return json.structure[0]?.reach.trend.points.map((point) => [point.at.slice(0, 10), Number(point.value.toFixed(2))]);
+        };
+
+        const first = await reachPoints();
+
+        expect(first).toEqual([
+            ["2026-12-06", 75],
+            ["2026-12-07", 75],
+            ["2026-12-08", 44.44],
+            ["2026-12-09", 30],
+        ]);
+        expect(existsSync(path.join(root, ".git", "suwgate-structure-history.json"))).toBe(true);
+        expect(await reachPoints()).toEqual(first);
     });
 
     it("AC-dashboard-55: counts a bug fix as fresh when it changes lines written since the garden before it", () => {

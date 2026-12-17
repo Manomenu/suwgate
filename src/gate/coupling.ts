@@ -1,6 +1,6 @@
 import type { Graph } from "./structure.ts";
 
-const TOGETHER = 2;
+const CHANCE = 0.01;
 const WORST_FILES = 10;
 
 export interface Commit {
@@ -44,11 +44,34 @@ function inWindow(commits: readonly Commit[], from: string | null, to: string): 
     return commits.filter((commit) => (from === null || commit.at > from) && commit.at <= to);
 }
 
+function logFactorials(count: number): number[] {
+    const table = [0];
+    for (let value = 1; value <= count; value++) table.push((table[value - 1] ?? 0) + Math.log(value));
+    return table;
+}
+
+export function chanceOfTogether(commits: number, changesOfA: number, changesOfB: number, together: number): number {
+    const log = logFactorials(commits);
+    const choose = (all: number, some: number): number => (log[all] ?? 0) - (log[some] ?? 0) - (log[all - some] ?? 0);
+    const total = choose(commits, changesOfB);
+    let chance = 0;
+    for (let shared = together; shared <= Math.min(changesOfA, changesOfB); shared++) {
+        if (changesOfB - shared > commits - changesOfA) continue;
+        chance += Math.exp(choose(changesOfA, shared) + choose(commits - changesOfA, changesOfB - shared) - total);
+    }
+    return chance;
+}
+
 export function hiddenCoupling(commits: readonly Commit[], graph: Graph, from: string | null, to: string): CoupledPair[] {
     const together = new Map<string, number>();
+    const changes = new Map<string, number>();
+    let window = 0;
     for (const commit of inWindow(commits, from, to)) {
         const files = [...new Set(commit.files.filter((file) => graph.has(file)))].sort();
+        if (files.length === 0) continue;
+        window++;
         files.forEach((a, i) => {
+            changes.set(a, (changes.get(a) ?? 0) + 1);
             for (const b of files.slice(i + 1)) together.set(`${a}\n${b}`, (together.get(`${a}\n${b}`) ?? 0) + 1);
         });
     }
@@ -59,9 +82,9 @@ export function hiddenCoupling(commits: readonly Commit[], graph: Graph, from: s
         return known;
     };
     return [...together]
-        .filter(([, count]) => count >= TOGETHER)
         .flatMap(([key, commitsTogether]): CoupledPair[] => {
             const [a = "", b = ""] = key.split("\n");
+            if (chanceOfTogether(window, changes.get(a) ?? 0, changes.get(b) ?? 0, commitsTogether) >= CHANCE) return [];
             return reachOf(a).has(b) || reachOf(b).has(a) ? [] : [{ files: [a, b], commits: commitsTogether }];
         })
         .sort((x, y) => y.commits - x.commits || x.files[0].localeCompare(y.files[0]) || x.files[1].localeCompare(y.files[1]));

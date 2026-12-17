@@ -5,6 +5,7 @@ import type { RunRecord } from "./history.ts";
 import { OTHER_KIND, REVIEW_KINDS } from "./reviewKinds.ts";
 import type { RuleException, RuleExceptions } from "./ruleExceptions.ts";
 import { tangledWith, type Graph, type MeasuredProfile } from "./structure.ts";
+import type { PastDay } from "./structureHistory.ts";
 import { days, figure, rolling, trendOf, type Figure, type TrendPoint, type Unit } from "./trend.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -46,23 +47,29 @@ export interface StructurePart {
     worst: WorstFile[];
 }
 
-function measuredByDay(runs: readonly RunRecord[], profile: MeasuredProfile, frame: Frame) {
+function measuredByDay(runs: readonly RunRecord[], past: readonly PastDay[], profile: MeasuredProfile, frame: Frame) {
     const onMain = runs
         .filter((run) => run.branch === MAIN_BRANCH && run.structure !== undefined && time(run.at) >= frame.since)
         .toSorted((a, b) => time(a.at) - time(b.at));
     const byDay = new Map<number, { reach: number; tangle: number; files: number; tangleFiles: string[] }>();
+    for (const day of past) {
+        const part = day.parts.find((one) => one.profile === profile);
+        if (part === undefined) continue;
+        byDay.set(time(day.at), { reach: part.reach * PERCENT, tangle: part.tangle.length, files: part.files, tangleFiles: part.tangle });
+    }
     for (const run of onMain) {
         const part = run.structure?.find((one) => one.profile === profile);
         if (part === undefined) continue;
         const day = time(run.at) - (time(run.at) % DAY_MS);
         byDay.set(day, { reach: part.reach * PERCENT, tangle: part.tangle.length, files: part.files, tangleFiles: part.tangle });
     }
-    return [...byDay].map(([day, value]) => ({ at: dayIso(day), ...value }));
+    return [...byDay].sort(([a], [b]) => a - b).map(([day, value]) => ({ at: dayIso(day), ...value }));
 }
 
 export function structure(
     runs: readonly RunRecord[],
     code: readonly CodePart[],
+    past: readonly PastDay[],
     commits: readonly Commit[],
     gardens: readonly string[],
     frame: Frame,
@@ -72,16 +79,23 @@ export function structure(
         ...new Set([
             ...code.filter((part) => part.graph.size > 0).map((part) => part.profile),
             ...runs.flatMap((run) => run.structure?.map((part) => part.profile) ?? []),
+            ...past.flatMap((day) => day.parts.map((part) => part.profile)),
         ]),
     ];
     return profiles.map((profile) => {
         const graph = code.find((part) => part.profile === profile)?.graph ?? new Map<string, string[]>();
-        const measured = measuredByDay(runs, profile, frame);
+        const measured = measuredByDay(runs, past, profile, frame);
+        const pastGraphs = new Map(past.map((day) => [time(day.at), day.parts.find((part) => part.profile === profile)?.graph ?? graph]));
         const reachPoints = measured.map((point) => ({ at: point.at, value: point.reach }));
         const tanglePoints = measured.map((point) => ({ at: point.at, value: point.tangle }));
         const couplingPoints = days(frame.since, frame.now).map((day) => ({
             at: dayIso(day),
-            value: hiddenCoupling(commits, graph, gardenBefore(gardens, endOf(day)) ?? dayIso(frame.since), endOf(day)).length,
+            value: hiddenCoupling(
+                commits,
+                pastGraphs.get(day) ?? graph,
+                gardenBefore(gardens, endOf(day)) ?? dayIso(frame.since),
+                endOf(day),
+            ).length,
         }));
         const from = frame.garden ?? dayIso(frame.since);
         const pairs = hiddenCoupling(commits, graph, from, now);

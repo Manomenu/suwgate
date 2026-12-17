@@ -24,7 +24,7 @@ export interface PartStructure {
 }
 
 export type Graph = ReadonlyMap<string, readonly string[]>;
-type Read = (file: string) => string;
+export type Read = (file: string) => string;
 
 const TYPESCRIPT = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const TS_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
@@ -42,12 +42,11 @@ export interface PartGraph {
 }
 
 export function partGraphs(
-    root: string,
+    read: Read,
     profiles: readonly Profile[],
     directories: Readonly<Partial<Record<Profile, string>>>,
     files: readonly string[],
 ): PartGraph[] {
-    const read: Read = (file) => readFileSync(path.join(root, file), "utf8");
     return MEASURED.filter((profile) => profiles.includes(profile)).map((profile) => {
         const directory = directories[profile] ?? "";
         const inside = files.filter((file) => isProductCode(file, { profiles: [profile], directories }));
@@ -60,7 +59,7 @@ export function partGraphs(
                 : typescriptGraph(
                       inside.filter((file) => TYPESCRIPT.test(file)),
                       read,
-                      pathsOf(root, directory),
+                      pathsOf(read, directory),
                   );
         return { profile, graph };
     });
@@ -72,7 +71,8 @@ export function measureStructure(
     directories: Readonly<Partial<Record<Profile, string>>>,
     files: readonly string[],
 ): PartStructure[] {
-    return partGraphs(root, profiles, directories, files).map(({ profile, graph }) => ({ profile, ...structureOf(graph) }));
+    const read: Read = (file) => readFileSync(path.join(root, file), "utf8");
+    return partGraphs(read, profiles, directories, files).map(({ profile, graph }) => ({ profile, ...structureOf(graph) }));
 }
 
 interface PathMapping {
@@ -80,9 +80,9 @@ interface PathMapping {
     paths: Readonly<Record<string, readonly string[]>>;
 }
 
-function pathsOf(root: string, directory: string): PathMapping {
+function pathsOf(read: Read, directory: string): PathMapping {
     try {
-        const config = JSON.parse(readFileSync(path.join(root, directory, "tsconfig.json"), "utf8")) as {
+        const config = JSON.parse(read(path.posix.join(directory, "tsconfig.json"))) as {
             compilerOptions?: { baseUrl?: string; paths?: Record<string, string[]> };
         };
         return {
