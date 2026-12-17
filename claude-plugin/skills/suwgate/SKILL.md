@@ -8,7 +8,7 @@ when_to_use: A repository has suwgate.yml and you run its gate, read a red step,
 
 suwgate is the one quality gate of a repository: `suwgate.yml` names the profiles, `suwgate check` runs their steps plus the repository guards. Hooks run the quick gate when a turn leaves uncommitted changes and before every commit, and refuse a push or a pull request without a ship record.
 
-Describes suwgate 0.38.0.
+Describes suwgate 0.39.0.
 
 Use the repository's own binary: `pnpm exec suwgate`, or the line `AGENTS.md` names (in the suwgate repository, `node src/cli.ts`). `suwgate --help` describes every command and flag; this skill lists only what an agent uses.
 
