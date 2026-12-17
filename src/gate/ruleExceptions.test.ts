@@ -86,6 +86,42 @@ afterEach(() => {
 });
 
 describe("the exceptions to the rules", () => {
+    it("reads the reason of an attribute or a skip spread over several lines", () => {
+        const { root, commit } = repository();
+        commit("2026-12-05T12:00:00", {
+            "A.cs": [
+                "[SuppressMessage(",
+                '    "Security",',
+                '    "CA2100",',
+                '    Justification = "first " + "second"',
+                ")]",
+                "[SuppressMessage(",
+                '    "Security", "CA2100",',
+                '    Justification = @"verbatim ""quoted"""',
+                ")]",
+                '[SuppressMessage("Design", "CA1812", Justification = "one line")]',
+                '[SuppressMessage("Design", "CA1812")]',
+                "[Fact(",
+                '    Skip = "sandbox down")]',
+                "",
+            ].join("\n"),
+            "b.test.ts": `test.${SKIP}(\n    isMobile,\n    "no touch screen",\n);\n`,
+        });
+
+        const found = ruleExceptions({ root, registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
+
+        expect(
+            found.disabledGuards.map(({ place, reason }) => ({ place, reason })).toSorted((a, b) => (a.place < b.place ? -1 : 1)),
+        ).toEqual([
+            { place: "A.cs:1", reason: "first " },
+            { place: "A.cs:10", reason: "one line" },
+            { place: "A.cs:11", reason: null },
+            { place: "A.cs:13", reason: "sandbox down" },
+            { place: "A.cs:6", reason: "verbatim " },
+            { place: "b.test.ts:1", reason: "no touch screen" },
+        ]);
+    });
+
     it("AC-dashboard-56: lists every switched-off guard with its place, reason, since and whether its code changed after garden", () => {
         const { root, commit } = repository();
         commit("2026-12-05T12:00:00", FILES);

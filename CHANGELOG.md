@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.39.1
+
+### Patch Changes
+
+- The exceptions register reads the reason of a C# suppression attribute or a skip whose arguments span several lines, so it is no longer reported as having no reason.
+
 ## 0.39.0
 
 ### Minor Changes
