@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Profile } from "./contract.ts";
 
 const MEASURED = ["web", "library", "dotnet"] as const;
-type MeasuredProfile = (typeof MEASURED)[number];
+export type MeasuredProfile = (typeof MEASURED)[number];
 
 const WORST_FILES = 10;
 
@@ -36,12 +36,17 @@ const JS_TO_TS: Readonly<Record<string, readonly string[]>> = {
 };
 const SPECIFIER = /\b(?:from|import|require)\s*\(?\s*["']([^"'\n]+)["']/g;
 
-export function measureStructure(
+export interface PartGraph {
+    profile: MeasuredProfile;
+    graph: Graph;
+}
+
+export function partGraphs(
     root: string,
     profiles: readonly Profile[],
     directories: Readonly<Partial<Record<Profile, string>>>,
     files: readonly string[],
-): PartStructure[] {
+): PartGraph[] {
     const read: Read = (file) => readFileSync(path.join(root, file), "utf8");
     return MEASURED.filter((profile) => profiles.includes(profile)).map((profile) => {
         const directory = directories[profile] ?? "";
@@ -57,8 +62,17 @@ export function measureStructure(
                       read,
                       pathsOf(root, directory),
                   );
-        return { profile, ...structureOf(graph) };
+        return { profile, graph };
     });
+}
+
+export function measureStructure(
+    root: string,
+    profiles: readonly Profile[],
+    directories: Readonly<Partial<Record<Profile, string>>>,
+    files: readonly string[],
+): PartStructure[] {
+    return partGraphs(root, profiles, directories, files).map(({ profile, graph }) => ({ profile, ...structureOf(graph) }));
 }
 
 interface PathMapping {
@@ -258,7 +272,11 @@ function reachOf(count: number, dependencies: readonly (readonly number[])[], fo
     return Math.round((pairs / (count * count)) * 10000) / 10000;
 }
 
-export function structureOf(graph: Graph): Omit<PartStructure, "profile"> {
+export function tangledWith(graph: Graph): Map<string, string[]> {
+    return new Map(structureOf(graph, Number.POSITIVE_INFINITY).worst.map((file) => [file.file, file.tangledWith]));
+}
+
+export function structureOf(graph: Graph, listed = WORST_FILES): Omit<PartStructure, "profile"> {
     const files = [...graph.keys()].sort();
     const position = new Map(files.map((file, index) => [file, index]));
     const dependencies = files.map((file) => (graph.get(file) ?? []).flatMap((to) => position.get(to) ?? []));
@@ -288,6 +306,6 @@ export function structureOf(graph: Graph): Omit<PartStructure, "profile"> {
         ...described
             .filter(({ file, dependencies: count }) => !inTangle.has(file) && count > 0)
             .sort((a, b) => b.dependencies - a.dependencies || a.file.localeCompare(b.file)),
-    ].slice(0, WORST_FILES);
+    ].slice(0, listed);
     return { files: files.length, reach: reachOf(files.length, dependencies, found), tangle, worst };
 }

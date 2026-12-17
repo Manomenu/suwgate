@@ -1,19 +1,35 @@
-import { runsInPeriod, stoppers } from "./breakdown.ts";
 import type { CiView } from "./ciHistory.ts";
+import type { Commit } from "./coupling.ts";
+import {
+    asked,
+    cost,
+    parallel,
+    pullOf,
+    rounds,
+    sized,
+    sizesOf,
+    work,
+    type Asked,
+    type Cost,
+    type Frame,
+    type MergedPull,
+    type Parallel,
+    type Pull,
+    type Rounds,
+    type WorkRow,
+} from "./dashboardSpeed.ts";
+import { gardenSum } from "./dashboardGarden.ts";
+import { exceptions, findings, structure, type CodePart, type Exceptions, type Findings, type StructurePart } from "./dashboardQuality.ts";
+import type { FindingsView } from "./findings.ts";
 import type { RunRecord, ShipReason } from "./history.ts";
-import { GUARDS_STEP } from "./plan.ts";
-import { median } from "./stats.ts";
-import type { TimingSummary } from "./timing.ts";
+import type { RuleExceptions } from "./ruleExceptions.ts";
+import type { TimingEvent, WorkKind } from "./timing.ts";
+import { lastWorkedAt } from "./timing.ts";
+import type { Figure } from "./trend.ts";
 
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
-const SMALLEST_SAMPLE = 5;
-const RECENT_DAYS = 7;
-const NOTORIOUS_BRANCHES = 3;
-const OVER_BUDGET_TIMES = 3;
-const CLEANING_DUE_CHANGES = 50;
-const PARALLEL_LEVELS = [1, 2, 3, 4] as const;
-const E2E_ONLY = new Set(["e2e", "pnpm-install", "dotnet-build", "database-up"]);
+export type { MergedPull } from "./dashboardSpeed.ts";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface WallCheck {
     name: string;
@@ -25,13 +41,6 @@ export interface GardenView {
     at: string;
     branch: string;
     found: Record<string, number>;
-}
-
-export interface MergedPull {
-    number: number;
-    branch: string;
-    createdAt: string;
-    mergedAt: string;
 }
 
 export interface PullsView {
@@ -56,12 +65,17 @@ export interface DashboardInput {
     liveBranches: ReadonlySet<string>;
     wall: readonly WallCheck[];
     hooks: readonly HookRow[];
-    garden: GardenView | null;
-    mainChanges: number;
-    timing: TimingSummary;
+    gardens: readonly GardenView[];
+    events: readonly TimingEvent[];
+    askRules: readonly string[];
+    findings: FindingsView;
+    fresh: (pull: Pull, since: string | null) => boolean;
+    code: readonly CodePart[];
+    commits: readonly Commit[];
+    exceptions: RuleExceptions;
 }
 
-export type AttentionKind = "wall" | "hook" | "stuck" | "notorious" | "slow" | "flaky" | "cleaning";
+type AttentionKind = "wall" | "hook" | "stuck" | "flaky" | "machine" | "unread" | "garden";
 
 export interface AttentionItem {
     kind: AttentionKind;
@@ -69,68 +83,31 @@ export interface AttentionItem {
     fix: string;
 }
 
-export interface Point {
-    at: string;
-    medianSeconds: number | null;
-    count: number;
-}
-
-export interface Compared extends Point {
-    lowSeconds: number | null;
-    highSeconds: number | null;
-}
-
-interface PullTime {
-    number: number;
-    branch: string;
-    createdAt: string;
-    mergedAt: string;
-    totalSeconds: number;
-    buildSeconds: number | null;
-    shipSeconds: number | null;
-    reviewSeconds: number;
-    toPullSeconds: number | null;
-    rounds: number;
-}
-
-interface VersionChange {
-    at: string;
-    version: string;
-}
-
-interface PullTimes {
-    pulls: PullTime[];
-    withoutRuns: number;
-    medianSeconds: number | null;
-    stages: { build: number | null; ship: number | null; review: number | null };
-    today: Point[];
-    byDay: Point[];
-    changes: VersionChange[];
-    beforeAfter: { version: string; at: string; before: Compared; after: Compared } | null;
-}
-
-export interface Rounds {
-    medianPerPull: number | null;
-    pullsCounted: number;
-    since: string | null;
-    leftOut: number;
-    reasons: { reason: ShipReason | "not recorded"; rounds: number }[];
-}
-
-interface Parallel {
-    step: string | null;
-    lines: { level: string; overall: Point; points: Point[] }[];
-}
-
-interface FlakyTest {
+export interface FlakyTest {
     test: string;
     step: string;
     commits: number;
 }
 
-export interface Flaky {
-    tests: FlakyTest[];
-    pairs: number;
+interface Breakout {
+    question: number;
+    section: SectionId;
+    row: string;
+    column: string;
+    figure: Figure;
+}
+
+export type SectionId = "cost" | "work" | "rounds" | "asked" | "parallel" | "structure" | "findings" | "exceptions";
+
+interface GardenDue {
+    due: boolean;
+    excessPulls: number;
+    costPulls: number;
+    countedPulls: number[];
+    gardenPulls: number[];
+    since: string | null;
+    breakouts: number;
+    questions: number[];
 }
 
 export interface DashboardData {
@@ -139,13 +116,23 @@ export interface DashboardData {
     generated: Date;
     ci: CiView;
     pulls: Omit<PullsView, "pulls">;
-    attention: AttentionItem[];
-    pullTimes: PullTimes;
-    work: Pick<TimingSummary, "kinds" | "workMs" | "permission">;
+    findingsSource: Omit<FindingsView, "findings">;
+    gardens: GardenView[];
+    versions: { at: string; version: string }[];
+    now: AttentionItem[];
+    later: AttentionItem[];
+    flaky: FlakyTest[];
+    machine: FlakyTest[];
+    garden: GardenDue;
+    cost: Cost;
+    work: WorkRow[];
     rounds: Rounds;
-    asked: TimingSummary["asked"];
+    asked: Asked;
     parallel: Parallel;
-    flaky: Flaky;
+    structure: StructurePart[];
+    findings: Findings;
+    exceptions: Exceptions;
+    breakouts: Breakout[];
 }
 
 const HOOKS = [
@@ -166,57 +153,11 @@ export function hookRows(read: (file: string) => string | null, hooksPath: strin
 }
 
 const time = (iso: string): number => Date.parse(iso);
-const startOf = (run: RunRecord): number => time(run.at) - run.seconds * 1000;
-const oldestFirst = (a: RunRecord, b: RunRecord): number => time(a.at) - time(b.at);
+const oldestFirst = (a: { at: string }, b: { at: string }): number => time(a.at) - time(b.at);
 const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
-interface Sample {
-    at: number;
-    value: number;
-}
-
-function point(at: number, values: readonly number[]): Point {
-    return {
-        at: new Date(at).toISOString(),
-        medianSeconds: values.length < SMALLEST_SAMPLE ? null : median(values),
-        count: values.length,
-    };
-}
-
-function compared(at: number, values: readonly number[]): Compared {
-    const own = point(at, values);
-    return {
-        ...own,
-        lowSeconds: own.medianSeconds === null ? null : Math.min(...values),
-        highSeconds: own.medianSeconds === null ? null : Math.max(...values),
-    };
-}
-
-function buckets(from: number, size: number, count: number, samples: readonly Sample[]): Point[] {
-    return Array.from({ length: count }, (_, index) => {
-        const start = from + index * size;
-        return point(
-            start,
-            samples.filter((sample) => sample.at >= start && sample.at < start + size).map((sample) => sample.value),
-        );
-    });
-}
-
-function dayStart(at: number): number {
-    return at - (at % DAY_MS);
-}
-
-function byDay(days: number, now: Date, samples: readonly Sample[]): Point[] {
-    const today = dayStart(now.getTime());
-    return buckets(today - (days - 1) * DAY_MS, DAY_MS, days, samples);
-}
-
-function isShipGate(run: RunRecord): boolean {
-    return run.mode === "ship" && !run.ci && run.steps.some((step) => step.id === GUARDS_STEP || !E2E_ONLY.has(step.id));
-}
-
-function versionChanges(local: readonly RunRecord[], since: number): VersionChange[] {
-    const changes: VersionChange[] = [];
+function versionChanges(local: readonly RunRecord[], since: number): { at: string; version: string }[] {
+    const changes: { at: string; version: string }[] = [];
     const seen = new Set<string>();
     for (const run of local) {
         if (run.version === undefined || run.version === "" || seen.has(run.version)) continue;
@@ -226,165 +167,52 @@ function versionChanges(local: readonly RunRecord[], since: number): VersionChan
     return changes;
 }
 
-function stage(values: readonly (number | null)[]): number | null {
-    const known = values.filter((value): value is number => value !== null);
-    return known.length < SMALLEST_SAMPLE ? null : median(known);
-}
-
-function timeOf(pull: MergedPull, all: readonly MergedPull[], local: readonly RunRecord[]): PullTime | null {
-    const earlier = all
-        .filter((other) => other.branch === pull.branch && time(other.mergedAt) < time(pull.mergedAt))
-        .map((other) => time(other.mergedAt));
-    const from = Math.max(Number.NEGATIVE_INFINITY, ...earlier);
-    const runs = local.filter((run) => run.branch === pull.branch && time(run.at) > from && time(run.at) <= time(pull.mergedAt));
-    const first = runs[0];
-    if (first === undefined) return null;
-    const ships = runs.filter(isShipGate);
-    const firstShip = ships[0];
-    const opened = time(pull.createdAt);
-    return {
-        number: pull.number,
-        branch: pull.branch,
-        createdAt: pull.createdAt,
-        mergedAt: pull.mergedAt,
-        totalSeconds: (time(pull.mergedAt) - startOf(first)) / 1000,
-        buildSeconds: firstShip === undefined ? null : (startOf(firstShip) - startOf(first)) / 1000,
-        shipSeconds: firstShip === undefined || startOf(firstShip) > opened ? null : (opened - startOf(firstShip)) / 1000,
-        reviewSeconds: (time(pull.mergedAt) - opened) / 1000,
-        toPullSeconds: opened < startOf(first) ? null : (opened - startOf(first)) / 1000,
-        rounds: ships.filter((run) => run.reason !== undefined).length,
-    };
-}
-
-function pullTimes(input: DashboardInput, local: readonly RunRecord[]): PullTimes {
-    const since = input.now.getTime() - input.days * DAY_MS;
-    const all = input.pulls.pulls;
-    const merged = all.filter((pull) => time(pull.mergedAt) >= since).toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
-    const timed = merged.flatMap((pull) => timeOf(pull, all, local) ?? []);
-    const samples = timed.map((pull) => ({ at: time(pull.mergedAt), value: pull.totalSeconds }));
-    const changes = versionChanges(local, since);
-    const last = changes.at(-1);
-    return {
-        pulls: timed,
-        withoutRuns: merged.length - timed.length,
-        medianSeconds: point(
-            since,
-            samples.map((sample) => sample.value),
-        ).medianSeconds,
-        stages: {
-            build: stage(timed.map((pull) => pull.buildSeconds)),
-            ship: stage(timed.map((pull) => pull.shipSeconds)),
-            review: stage(timed.map((pull) => pull.reviewSeconds)),
-        },
-        today: buckets(dayStart(input.now.getTime()), HOUR_MS, 24, samples),
-        byDay: byDay(input.days, input.now, samples),
-        changes,
-        beforeAfter: last === undefined ? null : beforeAfter(last, since, timed),
-    };
-}
-
-function beforeAfter(last: VersionChange, since: number, timed: readonly PullTime[]): PullTimes["beforeAfter"] {
-    const toPull = timed.flatMap((pull) => (pull.toPullSeconds === null ? [] : [{ at: time(pull.createdAt), value: pull.toPullSeconds }]));
-    const changed = time(last.at);
-    return {
-        version: last.version,
-        at: last.at,
-        before: compared(
-            since,
-            toPull.filter((sample) => sample.at < changed).map((sample) => sample.value),
-        ),
-        after: compared(
-            changed,
-            toPull.filter((sample) => sample.at >= changed).map((sample) => sample.value),
-        ),
-    };
-}
-
-function rounds(local: readonly RunRecord[], times: PullTimes, days: number, now: Date): Rounds {
-    const gates = runsInPeriod(local, days, now).filter(isShipGate);
-    const firstReason = gates.filter((run) => run.reason !== undefined).toSorted((a, b) => time(a.at) - time(b.at))[0];
-    const recorded = firstReason === undefined ? [] : gates.filter((run) => time(run.at) >= time(firstReason.at));
-    const counted = times.pulls.filter((pull) => pull.rounds > 0);
-    const reasons = new Map<ShipReason | "not recorded", number>();
-    for (const run of recorded) reasons.set(run.reason ?? "not recorded", (reasons.get(run.reason ?? "not recorded") ?? 0) + 1);
-    return {
-        medianPerPull: counted.length < SMALLEST_SAMPLE ? null : median(counted.map((pull) => pull.rounds)),
-        pullsCounted: counted.length,
-        since: firstReason?.at ?? null,
-        leftOut: gates.length - recorded.length,
-        reasons: [...reasons.entries()]
-            .map(([reason, count]) => ({ reason, rounds: count }))
-            .sort((a, b) => b.rounds - a.rounds || a.reason.localeCompare(b.reason)),
-    };
-}
-
-function slowestStep(runs: readonly RunRecord[], smallest = SMALLEST_SAMPLE): string | null {
-    const durations = new Map<string, number[]>();
-    for (const run of runs)
+export function flakyTests(runs: readonly RunRecord[], since: number): FlakyTest[] {
+    const found = new Map<string, FlakyTest & { seen: Set<string> }>();
+    for (const run of runs.filter((one) => one.ci && time(one.at) >= since))
         for (const step of run.steps)
-            if (step.verdict === "pass") durations.set(step.id, [...(durations.get(step.id) ?? []), step.seconds]);
-    const ranked = [...durations.entries()]
-        .filter(([, values]) => values.length >= smallest)
-        .map(([id, values]) => ({ id, median: median(values) }))
-        .sort((a, b) => b.median - a.median || a.id.localeCompare(b.id));
-    return ranked[0]?.id ?? null;
+            for (const test of step.passedOnRerun ?? []) {
+                const key = `${step.id}\n${test}`;
+                const own = found.get(key) ?? { test, step: step.id, commits: 0, seen: new Set<string>() };
+                own.seen.add(run.commit ?? run.at);
+                own.commits = own.seen.size;
+                found.set(key, own);
+            }
+    return [...found.values()]
+        .map(({ test, step, commits }) => ({ test, step, commits }))
+        .sort((a, b) => b.commits - a.commits || a.test.localeCompare(b.test));
 }
 
-function parallel(local: readonly RunRecord[], days: number, now: Date): Parallel {
-    const inPeriod = runsInPeriod(local, days, now);
-    const step = slowestStep(inPeriod);
-    if (step === null) return { step: null, lines: [] };
-    const samples = inPeriod.flatMap((run) => {
-        const own = run.steps.find((record) => record.id === step && record.verdict === "pass");
-        if (own === undefined) return [];
-        const others = local.filter((other) => other !== run && startOf(other) < time(run.at) && time(other.at) > startOf(run)).length;
-        return [{ at: time(run.at), value: own.seconds, level: Math.min(1 + others, PARALLEL_LEVELS.length) }];
-    });
-    return {
-        step,
-        lines: PARALLEL_LEVELS.map((level) => {
-            const own = samples.filter((sample) => sample.level === level);
-            return {
-                level: level === PARALLEL_LEVELS.length ? `${level} or more` : String(level),
-                overall: point(
-                    now.getTime() - days * DAY_MS,
-                    own.map((sample) => sample.value),
-                ),
-                points: byDay(days, now, own),
-            };
-        }),
-    };
-}
-
-export function flakyTests(runs: readonly RunRecord[], days: number, now: Date): Flaky {
-    const full = runsInPeriod(runs, days, now).filter(
-        (run) => run.mode === "full" && run.commit !== undefined && (run.ci || run.clean === true),
+export function machineTests(runs: readonly RunRecord[], since: number, flaky: readonly FlakyTest[]): FlakyTest[] {
+    const known = new Set(flaky.map((test) => `${test.step}\n${test.test}`));
+    const full = runs.filter(
+        (run) =>
+            time(run.at) >= since &&
+            run.commit !== undefined &&
+            (run.mode === "full" || run.mode === "ship") &&
+            (run.ci || run.clean === true),
     );
     const byCommit = new Map<string, RunRecord[]>();
     for (const run of full) byCommit.set(run.commit ?? "", [...(byCommit.get(run.commit ?? "") ?? []), run]);
     const found = new Map<string, FlakyTest>();
-    let pairs = 0;
     for (const same of byCommit.values()) {
-        if (same.length < 2) continue;
-        pairs += 1;
-        const flakyHere = new Set<string>();
         for (const run of same) {
             for (const step of run.steps.filter((record) => record.verdict === "fail")) {
-                const passedElsewhere = same.some((other) =>
-                    other.steps.some((record) => record.id === step.id && record.verdict === "pass"),
+                const passedElsewhere = same.some(
+                    (other) => other.ci !== run.ci && other.steps.some((record) => record.id === step.id && record.verdict === "pass"),
                 );
                 if (!passedElsewhere) continue;
-                for (const test of step.failed ?? []) flakyHere.add(`${step.id}\u0000${test}`);
+                for (const test of step.failed ?? []) {
+                    const key = `${step.id}\n${test}`;
+                    if (known.has(key) || (step.passedOnRerun ?? []).includes(test)) continue;
+                    const own = found.get(key) ?? { test, step: step.id, commits: 0 };
+                    own.commits += 1;
+                    found.set(key, own);
+                }
             }
         }
-        for (const key of flakyHere) {
-            const [step = "", test = ""] = key.split("\u0000");
-            const own = found.get(key) ?? { test, step, commits: 0 };
-            own.commits += 1;
-            found.set(key, own);
-        }
     }
-    return { tests: [...found.values()].sort((a, b) => b.commits - a.commits || a.test.localeCompare(b.test)), pairs };
+    return [...found.values()].sort((a, b) => b.commits - a.commits || a.test.localeCompare(b.test));
 }
 
 function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: Readonly<Record<string, number>>): AttentionItem[] {
@@ -405,52 +233,38 @@ function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: 
     });
 }
 
-function notorious(runs: readonly RunRecord[], now: Date): AttentionItem[] {
-    const finished = runs.filter((run) => run.mode === "ship" || run.mode === "full");
-    const breaking = stoppers(finished, RECENT_DAYS, now)
-        .filter((stopper) => stopper.branches.length >= NOTORIOUS_BRANCHES)
-        .sort((a, b) => b.branches.length - a.branches.length || a.id.localeCompare(b.id));
-    if (breaking.length === 0) return [];
-    const each = breaking.map((stopper) => `${stopper.id} on ${plural(stopper.branches.length, "branch", "branches")}`).join(", ");
-    return [
-        {
-            kind: "notorious",
-            text: `${plural(breaking.length, "guard or step", "guards or steps")} stopped ship or the full gate again and again in ${RECENT_DAYS} days: ${each}`,
-            fix: "the same mistake keeps coming back: make it impossible earlier, with a hook, a template or a step that fixes it",
-        },
-    ];
+function testsItem(kind: "flaky" | "machine", tests: readonly FlakyTest[]): AttentionItem[] {
+    if (tests.length === 0) return [];
+    const steps = [...new Set(tests.map((test) => test.step))].join(", ");
+    return kind === "flaky"
+        ? [
+              {
+                  kind,
+                  text: `${plural(tests.length, "test")} of ${steps} passed on a second try on the same commit`,
+                  fix: "make them deterministic: suwgate dashboard --json names them",
+              },
+          ]
+        : [
+              {
+                  kind,
+                  text: `${plural(tests.length, "test")} of ${steps} pass on one machine and fail on another, on the same commit`,
+                  fix: "find what differs between the machines: suwgate dashboard --json names them",
+              },
+          ];
 }
 
-function flakyItem(flaky: readonly FlakyTest[]): AttentionItem[] {
-    if (flaky.length === 0) return [];
-    const steps = [...new Set(flaky.map((test) => test.step))].join(", ");
+function unread(name: string, state: string, reason: string, upTo: string | null): AttentionItem[] {
+    if (state !== "unavailable") return [];
     return [
         {
-            kind: "flaky",
-            text: `${plural(flaky.length, "test")} of ${steps} failed and passed on the same commit`,
-            fix: "make them deterministic: each is named under Flaky tests",
+            kind: "unread",
+            text: `${name} were not read: ${reason}`,
+            fix:
+                upTo === null
+                    ? "log in with gh and run the dashboard again"
+                    : `the data reaches ${upTo.slice(0, 10)}: log in with gh and run the dashboard again`,
         },
     ];
-}
-
-function slow(local: readonly RunRecord[], now: Date): AttentionItem[] {
-    const recent = runsInPeriod(local, RECENT_DAYS, now).filter((run) => run.mode === "quick");
-    const over = recent.filter((run) => run.overBudget).length;
-    if (over < OVER_BUDGET_TIMES) return [];
-    const step = slowestStep(recent, 1);
-    return [
-        {
-            kind: "slow",
-            text: `the quick gate went over its budget ${plural(over, "time")} in ${RECENT_DAYS} days`,
-            fix: `its slowest step is ${step ?? "unknown"}: move it to the full gate or speed it up`,
-        },
-    ];
-}
-
-function cleaning(garden: GardenView | null, changes: number): AttentionItem[] {
-    if (changes < CLEANING_DUE_CHANGES) return [];
-    const since = garden === null ? "and the cleaning has never run here" : "since the last cleaning";
-    return [{ kind: "cleaning", text: `${plural(changes, "pull request")} merged into master ${since}`, fix: "run /suwgate:garden" }];
 }
 
 export interface AttentionInput {
@@ -458,10 +272,8 @@ export interface AttentionInput {
     liveBranches: ReadonlySet<string>;
     wall: readonly WallCheck[];
     hooks: readonly HookRow[];
-    garden: GardenView | null;
-    mainChanges: number;
     flaky: readonly FlakyTest[];
-    now: Date;
+    machine: readonly FlakyTest[];
     workedAt: Readonly<Record<string, number>>;
 }
 
@@ -477,13 +289,8 @@ export function attentionOf(input: AttentionInput): AttentionItem[] {
             .filter((hook) => !hook.wired)
             .map((hook): AttentionItem => ({ kind: "hook", text: `the ${hook.id} hook is not wired`, fix: `wire it in ${hook.where}` })),
         ...stuck(live, input.liveBranches, input.workedAt),
-        ...notorious(input.runs, input.now),
-        ...slow(
-            input.runs.filter((run) => !run.ci),
-            input.now,
-        ),
-        ...flakyItem(input.flaky),
-        ...cleaning(input.garden, input.mainChanges),
+        ...testsItem("flaky", input.flaky),
+        ...testsItem("machine", input.machine),
     ];
 }
 
@@ -498,32 +305,173 @@ function stillLive(input: DashboardInput): Set<string> {
     );
 }
 
+const QUESTION: Readonly<Record<SectionId, number>> = {
+    cost: 1,
+    work: 2,
+    rounds: 3,
+    asked: 4,
+    parallel: 5,
+    structure: 6,
+    findings: 7,
+    exceptions: 8,
+};
+
+export const WORK_LABEL: Record<WorkKind, string> = {
+    gate: "the gate",
+    ci: "waiting for CI",
+    review: "the review",
+    "pull request and proof": "the pull request and its proof",
+    "commit and push": "commit and push",
+    "own work": "the agent's own work",
+};
+
+export const REASON_LABEL: Record<ShipReason, string> = {
+    first: "first round of the branch",
+    main: "after merging the main branch",
+    ship: "after a red ship",
+    review: "after the review",
+    proof: "after your look at the proof",
+    ci: "after a red CI",
+    flaky: "after a red CI, flaky",
+    change: "other change",
+};
+
+export const SIZE_LABEL = (kind: string, size: string | null): string => (size === null ? kind : `${kind} · ${size}`);
+
+export const EXCEPTION_LABEL = {
+    workarounds: "workarounds in the code",
+    disabledGuards: "guards switched off",
+    unbackedNumbers: "numbers without a reason",
+    unguardedPromises: "promises without a guard",
+} as const;
+
+export const PART_LABEL: Readonly<Record<string, string>> = { dotnet: ".NET", web: "web", library: "library" };
+
+function breakoutsOf(data: Omit<DashboardData, "breakouts" | "garden" | "later">): Breakout[] {
+    const all: Omit<Breakout, "question">[] = [
+        ...data.cost.rows.flatMap((row) => [
+            { section: "cost" as const, row: SIZE_LABEL(row.kind, row.size), column: "agent work", figure: row.work },
+            { section: "cost" as const, row: SIZE_LABEL(row.kind, row.size), column: "rounds", figure: row.rounds },
+        ]),
+        ...data.work.map((row) => ({
+            section: "work" as const,
+            row: WORK_LABEL[row.kind],
+            column: "per pull request",
+            figure: row.minutes,
+        })),
+        ...data.rounds.rows.map((row) => ({
+            section: "rounds" as const,
+            row: REASON_LABEL[row.reason],
+            column: "rounds per pull request",
+            figure: row.rounds,
+        })),
+        ...data.asked.rows.map((row) => ({ section: "asked" as const, row: row.asked, column: "per pull request", figure: row.stops })),
+        ...data.structure.flatMap((part) => [
+            {
+                section: "structure" as const,
+                row: PART_LABEL[part.profile] ?? part.profile,
+                column: "reach of a change",
+                figure: part.reach,
+            },
+            { section: "structure" as const, row: PART_LABEL[part.profile] ?? part.profile, column: "largest tangle", figure: part.tangle },
+            {
+                section: "structure" as const,
+                row: PART_LABEL[part.profile] ?? part.profile,
+                column: "hidden coupling",
+                figure: part.coupling,
+            },
+        ]),
+        ...data.findings.caught.map((row) => ({
+            section: "findings" as const,
+            row: row.kind,
+            column: "since the last garden",
+            figure: row.count,
+        })),
+        { section: "findings", row: "fixes of fresh code", column: "since the last garden", figure: data.findings.fresh },
+        ...data.exceptions.groups.map((group) => ({
+            section: "exceptions" as const,
+            row: EXCEPTION_LABEL[group.group],
+            column: "items",
+            figure: group.count,
+        })),
+    ];
+    return all.filter((one) => one.figure.trend.off === "worse").map((one) => ({ ...one, question: QUESTION[one.section] }));
+}
+
 export function collectDashboard(input: DashboardInput): DashboardData {
+    const now = input.now.getTime();
+    const since = now - input.days * DAY_MS;
+    const gardens = input.gardens.filter((garden) => time(garden.at) <= now).toSorted(oldestFirst);
+    const last = gardens.at(-1) ?? null;
+    const frame: Frame = { since, now, garden: last?.at ?? null };
     const local = input.runs.filter((run) => !run.ci).toSorted(oldestFirst);
-    const times = pullTimes(input, local);
-    const found = flakyTests(input.runs, input.days, input.now);
-    return {
+    const events = input.events.toSorted(oldestFirst);
+    const merged = input.pulls.pulls.toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
+    const raw = merged.flatMap((pull) => pullOf(pull, merged, local, events) ?? []);
+    const sizes = sizesOf(raw, gardens[0]?.at ?? null);
+    const pulls = raw.map((pull) => sized(pull, sizes));
+    const withoutRuns =
+        merged.filter((pull) => time(pull.mergedAt) >= since).length - pulls.filter((pull) => time(pull.mergedAt) >= since).length;
+    const flaky = flakyTests(input.runs, since);
+    const machine = machineTests(input.runs, since, flaky);
+    const gardenTimes = gardens.map((garden) => garden.at);
+    const base = {
         name: input.name,
         days: input.days,
         generated: input.now,
         ci: input.ci,
         pulls: { state: input.pulls.state, reason: input.pulls.reason },
-        attention: attentionOf({
-            runs: input.runs,
-            liveBranches: stillLive(input),
-            wall: input.wall,
-            hooks: input.hooks,
-            garden: input.garden,
-            mainChanges: input.mainChanges,
-            flaky: found.tests,
-            now: input.now,
-            workedAt: input.timing.workedAt ?? {},
-        }),
-        pullTimes: times,
-        work: { kinds: input.timing.kinds, workMs: input.timing.workMs, permission: input.timing.permission },
-        rounds: rounds(local, times, input.days, input.now),
-        asked: input.timing.asked,
-        parallel: parallel(local, input.days, input.now),
-        flaky: found,
+        findingsSource: { state: input.findings.state, reason: input.findings.reason },
+        gardens,
+        versions: versionChanges(local, since),
+        now: [
+            ...attentionOf({
+                runs: input.runs,
+                liveBranches: stillLive(input),
+                wall: input.wall,
+                hooks: input.hooks,
+                flaky,
+                machine,
+                workedAt: lastWorkedAt(events),
+            }),
+            ...unread("CI runs", input.ci.state, input.ci.reason, input.ci.syncedTo),
+            ...unread("pull requests", input.pulls.state, input.pulls.reason, null),
+            ...unread("review findings", input.findings.state, input.findings.reason, input.findings.findings.at(-1)?.mergedAt ?? null),
+        ],
+        flaky,
+        machine,
+        cost: cost(pulls, sizes, withoutRuns, frame),
+        work: work(pulls, frame),
+        rounds: rounds(pulls, local, frame),
+        asked: asked(pulls, events, input.askRules, frame),
+        parallel: parallel(local, frame),
+        structure: structure(input.runs, input.code, input.commits, gardenTimes, frame),
+        findings: findings(input.findings.findings, merged, pulls, input.fresh, gardenTimes, frame),
+        exceptions: exceptions(input.exceptions, frame),
+    };
+    const breakouts = breakoutsOf(base);
+    const sum = gardenSum(pulls, frame.garden, gardens.at(-2)?.at ?? null);
+    const questions = [...new Set(breakouts.map((one) => one.question))].sort((a, b) => a - b);
+    const due = sum.countedPulls.length > 0 && sum.excessPulls >= sum.costPulls;
+    const garden: GardenDue = { due, ...sum, since: frame.garden, breakouts: breakouts.length, questions };
+    return { ...base, breakouts, garden, later: due ? [gardenItem(garden, last)] : [] };
+}
+
+function list(numbers: readonly number[]): string {
+    return numbers.length < 2 ? numbers.join("") : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
+}
+
+function gardenItem(garden: GardenDue, last: GardenView | null): AttentionItem {
+    const pulls = (value: number) => `${Number(value.toFixed(1))} ${Number(value.toFixed(1)) === 1 ? "PR" : "PRs"}`;
+    const reference = last === null ? "than at the first measurements" : `than right after the garden of ${last.at.slice(0, 10)}`;
+    const price = last === null ? "a garden costs" : "that garden cost";
+    const grows =
+        garden.breakouts === 0
+            ? ""
+            : ` · ${plural(garden.breakouts, "number grows", "numbers grow")} faster than ${garden.breakouts === 1 ? "its" : "their"} trend, in ${garden.questions.length === 1 ? "question" : "questions"} ${list(garden.questions)}`;
+    return {
+        kind: "garden",
+        text: `time for garden: pull requests cost ${pulls(garden.excessPulls)} more ${reference}, and ${price} ${pulls(garden.costPulls)}${grows}`,
+        fix: "run /suwgate:garden",
     };
 }

@@ -4,7 +4,7 @@ import { firstLine, gh, replace, type Gh } from "./ciHistory.ts";
 import { inCommonDir } from "./history.ts";
 import { kindOf, OTHER_KIND } from "./reviewKinds.ts";
 
-export const FINDINGS_FILE = "suwgate-review-findings.json";
+const FINDINGS_FILE = "suwgate-review-findings.json";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PULL_LIMIT = "100000";
@@ -23,7 +23,7 @@ export interface ReviewFinding {
 }
 
 export interface FindingsView {
-    state: "read" | "unavailable";
+    state: "read" | "unavailable" | "off";
     reason: string;
     findings: ReviewFinding[];
 }
@@ -119,6 +119,10 @@ function pullOf(value: unknown): MergedPull | null {
     const item = value as { number?: unknown; mergedAt?: unknown; body?: unknown };
     if (typeof item.number !== "number" || typeof item.mergedAt !== "string" || Number.isNaN(Date.parse(item.mergedAt))) return null;
     return { number: item.number, mergedAt: item.mergedAt, body: typeof item.body === "string" ? item.body : "" };
+}
+
+export function cachedFindings(root: string): FindingsView {
+    return { state: "off", reason: "", findings: within(readCache(root)) };
 }
 
 export async function readReviewFindings(root: string, run: Gh = gh): Promise<FindingsView> {

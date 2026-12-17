@@ -1,34 +1,41 @@
 import { describe, expect, it } from "vitest";
 
-import { hookRows, type MergedPull } from "./dashboard.ts";
-import { collected, history, many, noTiming, run, shipped, withPulls } from "./dashboardTesting.ts";
+import { hookRows, type GardenView, type MergedPull } from "./dashboard.ts";
+import { collected, history, many, run, shipped, START, withPulls } from "./dashboardTesting.ts";
+import type { ReviewFinding } from "./findings.ts";
 import type { RunRecord } from "./history.ts";
 
-describe("the attention panel", () => {
-    it("AC-dashboard-12: lists nothing when nothing needs the owner", () => {
-        expect(collected().attention).toEqual([]);
+const DAY = 24 * 3_600_000;
+const day = (offset: number): string => new Date(START + offset * DAY).toISOString();
+const garden = (offset: number, branch = "garden/1"): GardenView => ({ at: day(offset), branch, found: {} });
+
+describe("the panel", () => {
+    it("AC-dashboard-12: has nothing now and nothing to keep in mind when nothing needs the owner", () => {
+        const data = collected();
+
+        expect([data.now, data.later]).toEqual([[], []]);
     });
 
     it("AC-dashboard-7: raises each wall check that does not hold with its fix, never one that holds, and says once that the wall was not checked", () => {
-        const wall = collected({
+        const { now } = collected({
             wall: [
                 { name: "pull request required before merging", state: "holds", detail: "" },
                 { name: "force pushes blocked", state: "broken", detail: 'enable "Block force pushes"' },
                 { name: "status checks required", state: "unchecked", detail: "gh cannot answer: no network" },
                 { name: "linear history", state: "unchecked", detail: "gh cannot answer: no network" },
             ],
-        }).attention;
+        });
 
-        expect(wall).toEqual([
+        expect(now).toEqual([
             { kind: "wall", text: "force pushes blocked is not in place", fix: 'enable "Block force pushes"' },
             { kind: "wall", text: "the wall was not checked", fix: "gh cannot answer: no network" },
         ]);
     });
 
     it("AC-dashboard-32: raises every hook that is not wired, with the place it belongs in", () => {
-        const items = collected({ hooks: hookRows(() => null, "") }).attention;
+        const { now } = collected({ hooks: hookRows(() => null, "") });
 
-        expect(items.map((item) => [item.text, item.fix])).toEqual([
+        expect(now.map((item) => [item.text, item.fix])).toEqual([
             ["the guard-edit hook is not wired", "wire it in .claude/settings.json"],
             ["the guard-pr hook is not wired", "wire it in .claude/settings.json"],
             ["the stop hook is not wired", "wire it in .claude/settings.json"],
@@ -50,18 +57,14 @@ describe("the attention panel", () => {
             run({ at: "2026-11-29T08:00:00.000Z", branch: "feature/fixed", verdict: "red" }),
             run({ at: "2026-11-30T08:00:00.000Z", branch: "feature/fixed" }),
         ];
+        const events = [
+            { at: "2026-12-02T09:30:00.000Z", event: "Stop", session: "a", branch: "feature/fresh" },
+            { at: "2026-11-30T07:00:00.000Z", event: "Stop", session: "b", branch: "feature/stuck" },
+        ];
 
-        const workedAt = {
-            "feature/fresh": Date.parse("2026-12-02T09:30:00.000Z"),
-            "feature/stuck": Date.parse("2026-11-30T07:00:00.000Z"),
-        };
-        const items = collected({
-            runs,
-            liveBranches: new Set(["feature/stuck", "feature/fresh", "feature/fixed"]),
-            timing: { ...noTiming, workedAt },
-        }).attention;
+        const { now } = collected({ runs, events, liveBranches: new Set(["feature/stuck", "feature/fresh", "feature/fixed"]) });
 
-        expect(items).toEqual([
+        expect(now).toEqual([
             {
                 kind: "stuck",
                 text: "feature/stuck is red and no agent has worked on it since",
@@ -72,276 +75,462 @@ describe("the attention panel", () => {
 
     it("AC-dashboard-36: raises nothing for a red branch that was deleted or merged", () => {
         const red = run({ at: "2026-11-30T08:00:00.000Z", branch: "feature/gone", verdict: "red" });
-        const merged = { number: 9, branch: "feature/gone", createdAt: "2026-11-30T09:00:00.000Z", mergedAt: "2026-11-30T10:00:00.000Z" };
+        const merged: MergedPull = {
+            number: 9,
+            branch: "feature/gone",
+            createdAt: "2026-11-30T09:00:00.000Z",
+            mergedAt: "2026-11-30T10:00:00.000Z",
+        };
 
-        expect(collected({ runs: [red], liveBranches: new Set() }).attention).toEqual([]);
+        expect(collected({ runs: [red], liveBranches: new Set() }).now).toEqual([]);
         expect(
-            collected({ runs: [red], liveBranches: new Set(["feature/gone"]), pulls: { state: "read", reason: "", pulls: [merged] } })
-                .attention,
+            collected({ runs: [red], liveBranches: new Set(["feature/gone"]), pulls: { state: "read", reason: "", pulls: [merged] } }).now,
         ).toEqual([]);
     });
 
-    it("AC-dashboard-34: raises a stopper of ship or the full gate on 3 branches in 7 days, merged ones too, and not one on 2", () => {
-        const red = (branch: string, mode: RunRecord["mode"], guard: string) =>
-            run({ at: "2026-11-30T08:00:00.000Z", branch, mode, verdict: "red", guards: { [guard]: 1 } });
+    it("AC-dashboard-44: raises one item for the tests that passed when CI reran them and one for the tests that depend on the machine, with the names in the data", () => {
+        const ci = (commit: string, step: RunRecord["steps"][number]) =>
+            run({ at: "2026-12-01T10:00:00.000Z", mode: "full", ci: true, commit, verdict: "red", steps: [step] });
         const runs = [
-            red("feature/a", "ship", "no-comments"),
-            red("feature/b", "full", "no-comments"),
-            red("feature/merged", "ship", "no-comments"),
-            red("feature/a", "ship", "unit-tests"),
-            red("feature/b", "ship", "unit-tests"),
-            red("feature/c", "full", "unit-tests"),
-            red("feature/a", "ship", "changeset"),
-            red("feature/b", "ship", "changeset"),
-            red("feature/c", "quick", "changeset"),
-            run({ at: "2026-11-20T08:00:00.000Z", branch: "feature/old", mode: "ship", verdict: "red", guards: { changeset: 1 } }),
+            ci("c1", { id: "e2e", verdict: "fail", seconds: 9, failed: ["opens the list"], passedOnRerun: ["opens the list"] }),
+            ci("c2", { id: "unit-tests", verdict: "pass", seconds: 9 }),
+            run({
+                at: "2026-12-01T09:00:00.000Z",
+                mode: "ship",
+                clean: true,
+                commit: "c2",
+                verdict: "red",
+                steps: [{ id: "unit-tests", verdict: "fail", seconds: 9, failed: ["reads the clock"] }],
+            }),
         ];
 
-        expect(collected({ runs }).attention).toEqual([
-            {
-                kind: "notorious",
-                text: "2 guards or steps stopped ship or the full gate again and again in 7 days: no-comments on 3 branches, unit-tests on 3 branches",
-                fix: "the same mistake keeps coming back: make it impossible earlier, with a hook, a template or a step that fixes it",
-            },
+        const data = collected({ runs });
+
+        expect(data.now.map((item) => [item.kind, item.text])).toEqual([
+            ["flaky", "1 test of e2e passed on a second try on the same commit"],
+            ["machine", "1 test of unit-tests pass on one machine and fail on another, on the same commit"],
         ]);
+        expect(data.flaky.map((test) => test.test)).toEqual(["opens the list"]);
+        expect(data.machine.map((test) => test.test)).toEqual(["reads the clock"]);
     });
 
-    it("AC-dashboard-35: says when the quick gate went over its budget 3 times in 7 days, with its slowest step", () => {
-        const over = (at: string) =>
-            run({
-                at,
-                overBudget: true,
-                steps: [
-                    { id: "lint", verdict: "pass", seconds: 30 },
-                    { id: "typecheck", verdict: "pass", seconds: 10 },
-                ],
-            });
-        const twice = [over("2026-12-01T08:00:00.000Z"), over("2026-12-01T09:00:00.000Z")];
-
-        expect(collected({ runs: twice }).attention).toEqual([]);
-        expect(collected({ runs: [...twice, over("2026-12-01T10:00:00.000Z")] }).attention).toEqual([
-            {
-                kind: "slow",
-                text: "the quick gate went over its budget 3 times in 7 days",
-                fix: "its slowest step is lint: move it to the full gate or speed it up",
-            },
-        ]);
-    });
-
-    it("AC-dashboard-9: says the cleaning is due once 50 pull requests merged into master since the last one, or since the start, and gives no date", () => {
-        const lastCleaning = { at: "2026-10-01T10:00:00.000Z", branch: "master", found: {} };
-
-        expect(collected({ garden: null, mainChanges: 50 }).attention).toEqual([
-            {
-                kind: "cleaning",
-                text: "50 pull requests merged into master and the cleaning has never run here",
-                fix: "run /suwgate:garden",
-            },
-        ]);
-        expect(collected({ garden: lastCleaning, mainChanges: 72 }).attention).toEqual([
-            { kind: "cleaning", text: "72 pull requests merged into master since the last cleaning", fix: "run /suwgate:garden" },
-        ]);
-        expect(collected({ garden: lastCleaning, mainChanges: 49 }).attention).toEqual([]);
-        expect(collected({ garden: null, mainChanges: 3 }).attention).toEqual([]);
-    });
-});
-
-describe("the time of a pull request", () => {
-    it("AC-dashboard-37: counts from the first run on its branch to the merge, split into building, shipping and review, with the median", () => {
-        const times = collected(withPulls(many(5, 0))).pullTimes;
-
-        expect(times.pulls).toHaveLength(5);
-        expect(times.medianSeconds).toBe(3 * 3600);
-        expect(times.stages).toEqual({ build: 3600, ship: 1800, review: 5400 });
-    });
-
-    it("AC-dashboard-37: counts a branch merged twice from the run after its first merge, and leaves out a pull request with no run here", () => {
-        const first = shipped(0, "feature/again", 1);
-        const second = shipped(5, "feature/again", 2);
-        const foreign: MergedPull = {
-            number: 3,
-            branch: "feature/elsewhere",
-            createdAt: "2026-11-20T09:00:00.000Z",
-            mergedAt: "2026-11-20T10:00:00.000Z",
-        };
-        const data = collected({
-            runs: [...first.runs, ...second.runs],
-            pulls: { state: "read", reason: "", pulls: [first.pull, second.pull, foreign] },
+    it("AC-dashboard-25: says in the panel that CI and the pull requests were not read, why and how far the data reaches", () => {
+        const { now } = collected({
+            ci: { state: "unavailable", syncedTo: "2026-11-28T10:00:00.000Z", reason: "gh is not logged in" },
+            pulls: { state: "unavailable", reason: "gh is not logged in", pulls: [] },
         });
 
-        expect(data.pullTimes.pulls.map((pull) => [pull.number, pull.totalSeconds])).toEqual([
-            [1, 3 * 3600],
-            [2, 3 * 3600],
+        expect(now.map((item) => [item.text, item.fix])).toEqual([
+            ["CI runs were not read: gh is not logged in", "the data reaches 2026-11-28: log in with gh and run the dashboard again"],
+            ["pull requests were not read: gh is not logged in", "log in with gh and run the dashboard again"],
         ]);
-        expect(data.pullTimes.withoutRuns).toBe(1);
+        expect(collected({ ci: { state: "off", syncedTo: null, reason: "" } }).now).toEqual([]);
     });
 
-    it("AC-dashboard-37: gives no median below five pull requests", () => {
-        expect(collected(withPulls(many(4, 0))).pullTimes.medianSeconds).toBeNull();
-    });
+    it("AC-dashboard-9: says it is time for garden once the PRs since the last garden, each against the first five of its kind and size after it, cost as much more as the garden's own PRs cost", () => {
+        const before = many(10, 0, { kind: "feature", lines: 50, workMinutes: 20 });
+        const cleaning = [16, 17].map((offset) =>
+            shipped(offset, `chore/garden-${offset}`, offset, { kind: "refactor", lines: 50, workMinutes: 20 }),
+        );
+        const usual = many(5, 20, { kind: "feature", lines: 50, workMinutes: 20 });
+        const dear = (count: number) => many(count, 30, { kind: "feature", lines: 50, workMinutes: 40 });
+        const input = (count: number) => ({ ...withPulls([...before, ...cleaning, ...usual, ...dear(count)]), gardens: [garden(15)] });
 
-    it("AC-dashboard-38: has a point per hour of today and per day of the period, each with its count, and none below five", () => {
-        const sameDay = Array.from({ length: 5 }, (_, index) => shipped(10, `feature/d${index}`, index));
-        const times = collected(withPulls([...sameDay, shipped(12, "feature/lone", 9)])).pullTimes;
+        const due = collected(input(2));
+        const notYet = collected(input(1));
 
-        expect(times.today).toHaveLength(24);
-        expect(times.byDay).toHaveLength(30);
-        expect(
-            times.byDay.filter((point) => point.count > 0).map((point) => [point.at.slice(0, 10), point.count, point.medianSeconds]),
-        ).toEqual([
-            ["2026-11-20", 5, 3 * 3600],
-            ["2026-11-22", 1, null],
+        expect([due.garden.excessPulls, due.garden.costPulls, due.garden.due, due.garden.gardenPulls]).toEqual([2, 2, true, [16, 17]]);
+        expect(due.later.map((item) => [item.kind, item.text, item.fix])).toEqual([
+            [
+                "garden",
+                `time for garden: pull requests cost 2 PRs more than right after the garden of ${day(15).slice(0, 10)}, and that garden cost 2 PRs`,
+                "run /suwgate:garden",
+            ],
         ]);
+        expect([notYet.garden.excessPulls, notYet.garden.due, notYet.later]).toEqual([1, false, []]);
     });
 
-    it("AC-dashboard-39: marks every change of the suwgate version and gives the median before and after the last one, or none below five", () => {
-        const before = many(5, 0, "0.1.0");
-        const times = collected(withPulls([...before, ...many(5, 6, "0.2.0")])).pullTimes;
+    it("AC-dashboard-9: before the first garden compares with the first measurements and prices the garden at one PR", () => {
+        const first = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
+        const later = (minutes: number[]) =>
+            minutes.map((work, index) =>
+                shipped(10 + index, `feature/l${index}`, 10 + index, { kind: "feature", lines: 50, workMinutes: work }),
+            );
 
-        expect(times.changes).toEqual([{ at: "2026-11-16T09:00:00.000Z", version: "0.2.0" }]);
-        expect(times.beforeAfter).toMatchObject({
-            version: "0.2.0",
-            before: { count: 5, medianSeconds: 1.5 * 3600 },
-            after: { count: 5, medianSeconds: 1.5 * 3600 },
-        });
-        expect(collected(withPulls([...before, ...many(2, 6, "0.2.0")])).pullTimes.beforeAfter?.after).toMatchObject({
-            count: 2,
-            medianSeconds: null,
-        });
-    });
-    it("AC-dashboard-39: places a pull request before or after a version by when it was opened, not when it was merged", () => {
-        const openedBefore = shipped(5, "feature/late", 50, { version: "0.1.0", mergedDays: 2 });
-        const times = collected(withPulls([...many(5, 0, "0.1.0"), openedBefore, ...many(5, 6, "0.2.0")])).pullTimes;
+        const below = collected(withPulls([...first, ...later([30])]));
+        const above = collected(withPulls([...first, ...later([30, 50])]));
 
-        expect(times.beforeAfter).toMatchObject({ before: { count: 6 }, after: { count: 5 } });
+        expect([below.garden.excessPulls, below.garden.costPulls, below.garden.due]).toEqual([0.5, 1, false]);
+        expect([above.garden.excessPulls, above.garden.due]).toEqual([2, true]);
+        expect(above.later[0]?.text).toBe(
+            "time for garden: pull requests cost 2 PRs more than at the first measurements, and a garden costs 1 PR",
+        );
     });
 
-    it("AC-dashboard-39: marks a version once, when it first runs, while worktrees on two versions take turns", () => {
-        const turns = [0, 1, 2, 3, 4].map((day) => shipped(day, `feature/t${day}`, day, { version: day % 2 === 0 ? "0.1.0" : "0.2.0" }));
-
-        expect(collected(withPulls(turns)).pullTimes.changes).toEqual([{ at: "2026-11-11T09:00:00.000Z", version: "0.2.0" }]);
-    });
-});
-
-describe("the rounds of ship", () => {
-    it("AC-dashboard-41: gives the median of rounds per merged pull request and the rounds of each reason, an unrecorded one as not recorded", () => {
-        const items = Array.from({ length: 5 }, (_, index) =>
-            shipped(index, `feature/r${index}`, index, { reasons: index === 0 ? ["first", "review", undefined] : ["first", "ci"] }),
+    it("AC-dashboard-51: sizes by the thirds of the first measured PRs", () => {
+        const sizes = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150];
+        const refactors = sizes.map((lines, index) =>
+            shipped(index, `feature/r${index}`, index, { kind: "refactor", lines, workMinutes: 10 }),
         );
 
-        const rounds = collected(withPulls(items)).rounds;
+        expect(collected(withPulls(refactors)).cost.sizes).toEqual({ small: 60, medium: 110, measured: 15 });
+    });
+});
 
-        expect(rounds.medianPerPull).toBe(2);
-        expect(rounds.reasons).toEqual([
-            { reason: "first", rounds: 5 },
-            { reason: "ci", rounds: 4 },
-            { reason: "not recorded", rounds: 1 },
-            { reason: "review", rounds: 1 },
+describe("question 1, the cost of a change", () => {
+    it("AC-dashboard-37: gives the median agent work and rounds of each kind and size with five pull requests, and only names the smaller ones", () => {
+        const features = many(5, 0, { kind: "feature", lines: 40, workMinutes: 30, reasons: ["first", "review", "main"] });
+        const fixes = many(4, 10, { kind: "bug fix", lines: 40, workMinutes: 10 });
+
+        const { cost } = collected(withPulls([...features, ...fixes]));
+
+        expect(cost.rows.map((row) => [row.kind, row.size, row.pulls, row.work.value, row.rounds.value])).toEqual([
+            ["feature", "small", 5, 30, 3],
+        ]);
+        expect(cost.fewer).toEqual([{ kind: "bug fix", size: "small", pulls: 4 }]);
+    });
+
+    it("AC-dashboard-37: counts agent work without the waits for your yes and without the time between a turn and your next message", () => {
+        const pull = shipped(0, "feature/w", 1, { kind: "feature", workMinutes: 30, stops: [{ command: "git push" }] });
+
+        const { cost } = collected(withPulls([pull]));
+
+        expect(cost.pulls[0]?.workMs).toBe(60_000);
+    });
+
+    it("AC-dashboard-51: sizes a pull request by the thirds of the first pull requests up to the first garden, frozen after it", () => {
+        const first = [10, 20, 30, 40, 50, 60].map((lines, index) =>
+            shipped(index, `feature/a${index}`, index, { kind: "feature", lines }),
+        );
+        const later = [500, 900, 1000].map((lines, index) =>
+            shipped(20 + index, `feature/b${index}`, 20 + index, { kind: "feature", lines }),
+        );
+        const docs = shipped(30, "feature/docs", 30, { kind: "no code", lines: 0 });
+
+        const data = collected({ ...withPulls([...first, ...later, docs]), gardens: [garden(10)] });
+
+        expect(data.cost.sizes).toEqual({ small: 30, medium: 50, measured: 6 });
+        expect(data.cost.pulls.map((pull) => [pull.lines, pull.size])).toEqual([
+            [10, "small"],
+            [20, "small"],
+            [30, "small"],
+            [40, "medium"],
+            [50, "medium"],
+            [60, "large"],
+            [500, "large"],
+            [900, "large"],
+            [1000, "large"],
+            [0, null],
         ]);
     });
 
-    it("AC-dashboard-41: counts rounds from the first ship that recorded a reason and says how many earlier ones it left out", () => {
-        const items = [
-            shipped(0, "feature/old", 0, { reasons: [undefined, undefined] }),
-            ...Array.from({ length: 2 }, (_, index) =>
-                shipped(index + 1, `feature/r${index}`, index + 1, { reasons: ["first", undefined] }),
-            ),
+    it("AC-dashboard-38: has a point a day from the fifth pull request on, each the median of the last five up to that day, with no gap", () => {
+        const pulls = [10, 20, 30, 40, 50, 60].map((minutes, index) =>
+            shipped(index * 2, `feature/m${index}`, index, { kind: "feature", workMinutes: minutes }),
+        );
+
+        const [row] = collected(withPulls(pulls)).cost.rows;
+        const points = row?.work.trend.points ?? [];
+
+        expect(points[0]).toEqual({ at: day(8).slice(0, 10) + "T00:00:00.000Z", value: 30 });
+        expect(points[1]?.value).toBe(30);
+        expect(points[2]?.value).toBe(40);
+        expect(points.every((point, index) => index === 0 || Date.parse(point.at) - Date.parse(points[index - 1]?.at ?? "") === DAY)).toBe(
+            true,
+        );
+    });
+});
+
+describe("question 2, where the agent's time goes", () => {
+    it("AC-dashboard-40: gives the median minutes of each kind of work per merged pull request, from the most", () => {
+        const pulls = many(5, 0, {
+            kind: "feature",
+            workMinutes: 60,
+            kinds: [
+                { step: "gate: suwgate ship", minutes: 20 },
+                { step: "ci: wait", minutes: 10 },
+            ],
+        });
+
+        const { work } = collected(withPulls(pulls));
+
+        expect(work.map((row) => [row.kind, row.minutes.value])).toEqual([
+            ["own work", 30],
+            ["gate", 20],
+            ["ci", 10],
+            ["review", 0],
+            ["pull request and proof", 0],
+            ["commit and push", 0],
+        ]);
+    });
+});
+
+describe("question 3, why ship runs again", () => {
+    it("AC-dashboard-41: gives the mean rounds of each reason per merged pull request, every reason but the first", () => {
+        const pulls = [...many(3, 0, { reasons: ["first", "main", "main", "review"] }), ...many(2, 5, { reasons: ["first"] })];
+
+        const { rounds } = collected(withPulls(pulls));
+
+        expect(rounds.rows.map((row) => [row.reason, row.rounds.value])).toEqual([
+            ["main", 1.2],
+            ["ship", 0],
+            ["review", 0.6],
+            ["proof", 0],
+            ["ci", 0],
+            ["flaky", 0],
+            ["change", 0],
+        ]);
+    });
+
+    it("AC-dashboard-41: counts from the first ship that recorded a reason, says how many it left out and how many later ones have none", () => {
+        const old = shipped(0, "feature/old", 1, { reasons: [undefined, undefined] });
+        const late = shipped(5, "feature/late", 2, { reasons: ["first", undefined] });
+        const counted = shipped(6, "feature/ok", 3, { reasons: ["first"] });
+
+        const { rounds } = collected(withPulls([old, late, counted]));
+
+        expect([rounds.since, rounds.leftOut, rounds.withoutReason]).toEqual([late.runs[1]?.at, 2, 1]);
+    });
+
+    it("AC-dashboard-41: gives each step that made ship red with its rounds per pull request and its fix", () => {
+        const pulls = many(5, 0, { reasons: ["first", "ship", "ship"], red: ["format", "unit-tests"] });
+
+        const { rounds } = collected(withPulls(pulls));
+
+        expect(rounds.redSteps.map((step) => [step.step, step.rounds.value, step.fix])).toEqual([
+            ["format", 1, "hook fixes before commit"],
+            ["unit-tests", 1, "garden: impossible earlier"],
+        ]);
+    });
+});
+
+describe("question 4, waiting for you", () => {
+    it("AC-dashboard-42: gives the stops of each kind per merged pull request and one fix from the record and the ask rules", () => {
+        const stops = [
+            { command: "git push" },
+            { command: "gh pr merge", ruleOffered: true },
+            { command: "cd + git log" },
+            { command: "rm" },
+            { tool: "WebFetch", ruleOffered: true },
+        ];
+        const pulls = many(5, 0, { workMinutes: 30, stops });
+
+        const { asked } = collected({ ...withPulls(pulls), askRules: ["Bash(git push:*)", "WebFetch"] });
+
+        expect(asked.rows.map((row) => [row.asked, row.stops.value, row.fix])).toEqual([
+            ["cd + git log", 1, "split"],
+            ["gh pr merge", 1, "allow rule"],
+            ["git push", 1, "your yes"],
+            ["rm", 1, "your yes"],
+            ["WebFetch", 1, "your yes"],
+        ]);
+    });
+
+    it("AC-dashboard-42: leaves out a stop without the whole record or off the branch of a merged pull request, and counts it", () => {
+        const pulls = many(5, 0, { workMinutes: 30, stops: [{ command: "git push" }] });
+        const stray = [
+            { at: day(1), event: "PermissionRequest", session: "x", tool: "Bash" },
+            { at: day(1), event: "PermissionRequest", session: "x", tool: "Bash", command: "ls", branch: "feature/open" },
         ];
 
-        const rounds = collected(withPulls(items)).rounds;
+        const { asked } = collected({ ...withPulls(pulls), events: [...(withPulls(pulls).events ?? []), ...stray] });
 
-        expect(rounds).toMatchObject({ since: "2026-11-11T10:00:00.000Z", leftOut: 2 });
-        expect(rounds.reasons).toEqual([
-            { reason: "first", rounds: 2 },
-            { reason: "not recorded", rounds: 2 },
-        ]);
+        expect([asked.rows.map((row) => row.asked), asked.leftOut]).toEqual([["git push"], 2]);
     });
 });
 
-describe("runs at once", () => {
-    it("AC-dashboard-43: follows the slowest step by day with one line per number of runs at once, and no point below five runs", () => {
-        const e2e = (at: string, seconds: number) =>
-            run({
-                at,
-                seconds: 120,
-                mode: "ship",
-                steps: [
-                    { id: "e2e", verdict: "pass", seconds },
-                    { id: "lint", verdict: "pass", seconds: 3 },
-                ],
-            });
-        const alone = Array.from({ length: 5 }, (_, index) => e2e(`2026-12-01T0${index}:00:00.000Z`, 40));
-        const paired = Array.from({ length: 5 }, (_, index) => [
-            e2e(`2026-12-01T1${index}:00:00.000Z`, 60),
-            e2e(`2026-12-01T1${index}:00:30.000Z`, 70),
+describe("question 5, runs at once", () => {
+    it("AC-dashboard-43: gives the median of the slowest step at 1, 2, 3 and 4 or more runs at once and the work they do together", () => {
+        const at = (dayOffset: number, minute: number) => new Date(START + dayOffset * DAY + minute * 60_000).toISOString();
+        const alone = Array.from({ length: 5 }, (_, index) =>
+            run({ at: at(index, 0), seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 53 }] }),
+        );
+        const pairs = Array.from({ length: 5 }, (_, index) => [
+            run({ at: at(20 + index, 0), seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 60 }] }),
+            run({ at: at(20 + index, 0), seconds: 60, branch: "feature/y", steps: [{ id: "e2e", verdict: "pass", seconds: 60 }] }),
         ]).flat();
 
-        const found = collected({ runs: [...alone, ...paired] }).parallel;
+        const { parallel } = collected({ runs: [...alone, ...pairs] });
 
-        expect(found.step).toBe("e2e");
-        expect(found.lines.map((line) => [line.level, line.overall.count, line.overall.medianSeconds])).toEqual([
-            ["1", 5, 40],
-            ["2", 10, 65],
-            ["3", 0, null],
-            ["4 or more", 0, null],
+        expect(parallel.step).toBe("e2e");
+        expect(parallel.rows.map((row) => [row.level, row.medianSeconds, row.work === null ? null : Number(row.work.toFixed(2))])).toEqual([
+            ["1", 53, 1],
+            ["2", 60, 1.77],
+            ["3", null, null],
+            ["4 or more", null, null],
         ]);
-        expect(found.lines[0]?.points.find((point) => point.count > 0)).toMatchObject({
-            at: "2026-12-01T00:00:00.000Z",
-            count: 5,
-            medianSeconds: 40,
-        });
     });
 });
 
-describe("flaky tests", () => {
-    const full = (verdict: "pass" | "fail", commit = "abc") =>
-        run({
-            mode: "full",
-            ci: true,
-            commit,
-            verdict: verdict === "pass" ? "green" : "red",
-            steps: [
-                { id: "unit-tests", verdict, seconds: 9, ...(verdict === "fail" ? { failed: ["adds two numbers", "splits a line"] } : {}) },
-            ],
-        });
+describe("question 6, the structure of the code", () => {
+    it("AC-dashboard-48: gives the reach and the largest tangle of each part, a point a day from the last full gate of the day on master", () => {
+        const measured = (at: string, reach: number, tangle: string[]) =>
+            run({ at, mode: "full", branch: "master", structure: [{ profile: "web", files: 10, reach, tangle, worst: [] }] });
+        const runs = [
+            measured("2026-11-01T08:00:00.000Z", 0.1, []),
+            measured("2026-11-01T18:00:00.000Z", 0.2, ["a.ts", "b.ts"]),
+            measured("2026-11-02T08:00:00.000Z", 0.25, ["a.ts", "b.ts", "c.ts"]),
+            run({
+                at: "2026-11-03T08:00:00.000Z",
+                mode: "full",
+                branch: "feature/x",
+                structure: [{ profile: "web", files: 10, reach: 0.9, tangle: [], worst: [] }],
+            }),
+        ];
 
-    it("AC-dashboard-44: lists each test that failed and passed in full runs of the same commit, and raises them as one item of the panel", () => {
-        const data = collected({ runs: [full("fail"), full("pass")] });
+        const [part] = collected({ runs }).structure;
 
-        expect(data.flaky).toEqual({
-            tests: [
-                { test: "adds two numbers", step: "unit-tests", commits: 1 },
-                { test: "splits a line", step: "unit-tests", commits: 1 },
-            ],
-            pairs: 1,
-        });
-        expect(data.attention).toEqual([
-            {
-                kind: "flaky",
-                text: "2 tests of unit-tests failed and passed on the same commit",
-                fix: "make them deterministic: each is named under Flaky tests",
-            },
+        expect(part?.reach.trend.points).toEqual([
+            { at: "2026-11-01T00:00:00.000Z", value: 20 },
+            { at: "2026-11-02T00:00:00.000Z", value: 25 },
         ]);
+        expect([part?.reach.value, part?.tangle.value, part?.tangle.change]).toEqual([25, 3, 1]);
     });
 
-    it("AC-dashboard-44: counts the pairs it looked at when no test is flaky", () => {
-        expect(collected({ runs: [full("fail"), full("fail"), full("pass", "def"), full("pass", "def")] }).flaky).toEqual({
-            tests: [],
-            pairs: 2,
-        });
-        expect(collected({ runs: [full("fail", "one"), full("pass", "two")] }).flaky).toEqual({ tests: [], pairs: 0 });
+    it("AC-dashboard-58: counts the pairs of a part's files changed together in two commits since the last garden that do not reach each other", () => {
+        const graph = new Map([
+            ["a.ts", ["b.ts"]],
+            ["b.ts", []],
+            ["c.ts", []],
+            ["d.ts", []],
+        ]);
+        const commits = [
+            { at: day(1), files: ["a.ts", "c.ts", "b.ts"] },
+            { at: day(2), files: ["a.ts", "c.ts", "b.ts"] },
+            { at: day(20), files: ["c.ts", "d.ts"] },
+            { at: day(21), files: ["c.ts", "d.ts"] },
+        ];
+
+        const [part] = collected({ code: [{ profile: "web", graph }], commits, gardens: [garden(10)] }).structure;
+
+        expect(part?.pairs).toEqual([{ files: ["c.ts", "d.ts"], commits: 2 }]);
+        expect(part?.coupling.value).toBe(1);
+        expect(part?.coupling.trend.points.find((point) => point.at.startsWith(day(5).slice(0, 10)))?.value).toBe(2);
+    });
+
+    it("AC-dashboard-49: lists the files changed since the last garden by commits times reach, each with its tangle and its hidden coupling", () => {
+        const graph = new Map([
+            ["core.ts", []],
+            ["a.ts", ["core.ts", "b.ts"]],
+            ["b.ts", ["a.ts"]],
+            ["leaf.ts", []],
+        ]);
+        const commits = [
+            { at: day(1), files: ["leaf.ts", "leaf.ts"] },
+            { at: day(20), files: ["core.ts"] },
+            { at: day(21), files: ["leaf.ts", "a.ts"] },
+            { at: day(22), files: ["leaf.ts", "a.ts"] },
+        ];
+
+        const [part] = collected({ code: [{ profile: "web", graph }], commits, gardens: [garden(10)] }).structure;
+
+        expect(part?.worst).toEqual([
+            { file: "a.ts", changes: 2, reach: 2, tangledWith: ["b.ts"], coupledWith: ["leaf.ts"] },
+            { file: "core.ts", changes: 1, reach: 3, tangledWith: [], coupledWith: [] },
+            { file: "leaf.ts", changes: 2, reach: 1, tangledWith: [], coupledWith: ["a.ts"] },
+        ]);
     });
 });
 
-describe("no data", () => {
+describe("question 7, mistakes", () => {
+    const finding = (kind: string, pull: number, offset: number): ReviewFinding => ({
+        kind,
+        severity: "minor",
+        guard: "a test",
+        text: "x",
+        location: null,
+        pull,
+        mergedAt: day(offset),
+    });
+
+    it("AC-dashboard-54: has a row for every kind with a finding since the first record, counted since the last garden, with its change against the cycle before", () => {
+        const found = [finding("weak test", 1, 1), finding("weak test", 2, 12), finding("weak test", 3, 13), finding("loose type", 4, 2)];
+
+        const { findings } = collected({ findings: { state: "read", reason: "", findings: found }, gardens: [garden(10)] });
+
+        expect(findings.caught.map((row) => [row.kind, row.count.value, row.count.change])).toEqual([
+            ["weak test", 2, 1],
+            ["loose type", 0, -1],
+        ]);
+    });
+
+    it("AC-dashboard-57: lists every finding of other with its pull request and guard", () => {
+        const found = [finding("other", 7, 1), finding("weak test", 8, 1)];
+
+        const { findings } = collected({ findings: { state: "read", reason: "", findings: found } });
+
+        expect(findings.caught.find((row) => row.kind === "other")?.findings.map((one) => [one.pull, one.guard])).toEqual([[7, "a test"]]);
+        expect(findings.caught.find((row) => row.kind === "weak test")?.findings).toEqual([]);
+    });
+
+    it("AC-dashboard-55: counts the merged bug fixes of code written since the last garden", () => {
+        const fixes = [
+            shipped(12, "fix/fresh", 1, { kind: "bug fix" }),
+            shipped(13, "fix/old", 2, { kind: "bug fix" }),
+            shipped(14, "feature/f", 3, { kind: "feature" }),
+        ];
+
+        const { findings } = collected({ ...withPulls(fixes), gardens: [garden(10)], fresh: (pull) => pull.branch !== "fix/old" });
+
+        expect([findings.fresh.value, findings.freshFixes]).toEqual([1, [1]]);
+    });
+});
+
+describe("question 8, exceptions to the rules", () => {
+    it("AC-dashboard-56: has the four groups even when empty, each with its count and its items", () => {
+        const item = {
+            what: "retry",
+            place: "a.ts",
+            reason: "the provider refuses",
+            since: "2026-11-01",
+            status: { status: "ask you" as const },
+        };
+
+        const { exceptions } = collected({
+            exceptions: { workarounds: [item], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] },
+        });
+
+        expect(exceptions.groups.map((group) => [group.group, group.count.value, group.items.length])).toEqual([
+            ["workarounds", 1, 1],
+            ["disabledGuards", 0, 0],
+            ["unbackedNumbers", 0, 0],
+            ["unguardedPromises", 0, 0],
+        ]);
+        expect(exceptions.groups[0]?.count.trend.points.find((point) => point.at.startsWith("2026-10-31"))?.value).toBe(0);
+        expect(exceptions.groups[0]?.count.trend.points.find((point) => point.at.startsWith("2026-11-01"))?.value).toBe(1);
+    });
+});
+
+describe("the trend", () => {
+    it("AC-dashboard-53: draws a channel and raises a break-out only with ten pull requests before the last garden and five after", () => {
+        const steady = (count: number, from: number) => many(count, from, { kind: "feature", workMinutes: 20 });
+        const jump = many(5, 40, { kind: "feature", workMinutes: 60 });
+
+        const broke = collected({ ...withPulls([...steady(12, 0), ...jump]), gardens: [garden(30)] });
+        const few = collected({ ...withPulls([...steady(8, 0), ...jump]), gardens: [garden(30)] });
+
+        const row = broke.cost.rows[0];
+        expect(row?.work.trend.channel).not.toBeNull();
+        expect(row?.work.trend.off).toBe("worse");
+        expect(broke.breakouts.map((one) => [one.question, one.row, one.column])).toEqual([
+            [1, "feature", "agent work"],
+            [2, "the agent's own work", "per pull request"],
+        ]);
+        expect([broke.garden.breakouts, broke.garden.questions]).toEqual([2, [1, 2]]);
+        expect(few.cost.rows[0]?.work.trend.channel).toBeNull();
+        expect(few.breakouts).toEqual([]);
+    });
+
     it("AC-dashboard-10: collects with no recorded runs and no pull requests", () => {
-        const data = collected({ runs: [], pulls: { state: "read", reason: "", pulls: [] } });
+        const data = collected({ runs: [] });
 
-        expect([data.pullTimes.pulls, data.rounds.reasons, data.parallel.step, data.flaky]).toEqual([
+        expect([data.cost.rows, data.work, data.asked.rows, data.parallel.step, data.structure, data.findings.caught]).toEqual([
+            [],
             [],
             [],
             null,
-            { tests: [], pairs: 0 },
+            [],
+            [],
         ]);
     });
 });
