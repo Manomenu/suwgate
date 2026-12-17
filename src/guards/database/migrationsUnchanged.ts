@@ -1,5 +1,4 @@
-import type { Finding, Guard } from "../../gate/contract.ts";
-import { branchPoint, git } from "./branchDiff.ts";
+import { branchPoint, git, type Finding, type Guard } from "../../gate/contract.ts";
 
 const DEFAULT_FOLDER = /(^|\/)Database\/Migrations\/up\//;
 

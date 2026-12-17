@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
-
-import { isProductCode, type CodeLayout, type Finding, type Guard, type Profile } from "../../gate/contract.ts";
+import { branchPoint, git, isProductCode, type CodeLayout, type Finding, type Guard, type Profile } from "../../gate/contract.ts";
 import { isRecord, matchesAny, stringList } from "./text.ts";
 
 const NODE_GATE = [
@@ -23,7 +21,6 @@ const GATE_FILES: Readonly<Record<Profile | "every", readonly string[]>> = {
     database: [],
 };
 
-const MAIN_BRANCHES = ["master", "origin/master"];
 const SHOWN = 3;
 
 export interface GateLayout extends CodeLayout {
@@ -39,18 +36,9 @@ export function isGate(file: string, layout: GateLayout): boolean {
     return matchesAny(file, [...GATE_FILES.every, ...layout.profiles.flatMap((profile) => GATE_FILES[profile]), ...layout.files]);
 }
 
-function git(root: string, args: readonly string[]): string | null {
-    try {
-        return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    } catch {
-        return null;
-    }
-}
-
 function branchChanges(root: string): string[] {
-    const mains = MAIN_BRANCHES.filter((branch) => git(root, ["rev-parse", "--verify", "-q", branch]) !== null);
-    const base = mains.length === 0 ? "" : (git(root, ["merge-base", "HEAD", ...mains])?.trim() ?? "");
-    if (base === "") return [];
+    const base = branchPoint(root);
+    if (base === null) return [];
     const changed = [git(root, ["diff", "--name-only", "--no-renames", base]), git(root, ["ls-files", "--others", "--exclude-standard"])];
     return [...new Set(changed.flatMap((output) => (output ?? "").split("\n").filter((line) => line !== "")))].sort();
 }

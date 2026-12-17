@@ -159,7 +159,7 @@ adds the repository's own (`{ "kinds": [{ "kind", "paths", "how" }] }`, optional
 the reports of xUnit, Vitest and Playwright. A criterion named only by tests of a skipped step is not checked; one named only by
 tests that `excludeTraits` of `dotnet-test` keeps out of the gate fails with the fix: a gate test with a stand-in.
 
-`criterion-tests`, a guard of the quick gate and of ship: when the branch (against its merge base with `master`) changes the text of a
+`criterion-tests`, a guard of the quick gate and of ship: when the branch (against its merge base with the newer of `master` and `origin/master`) changes the text of a
 criterion of a living spec and no test that names its id changed, it fails with the id, the old and the new text. Either the test checks
 the new text, or `suwgate reworded <id>` confirms that only the wording changed: it writes the SHA-256 of the criterion's current text
 into `criteria-reworded.json`, which the pull request shows, so a later change of that text needs a new confirmation. A test counts as

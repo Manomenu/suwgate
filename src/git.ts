@@ -14,3 +14,12 @@ export function git(root: string, args: readonly string[], timeout?: number): st
         return null;
     }
 }
+
+export const MAIN_BRANCHES = ["master", "origin/master"];
+
+export function branchPoint(root: string): string | null {
+    const mains = MAIN_BRANCHES.filter((branch) => git(root, ["rev-parse", "--verify", "-q", branch]) !== null);
+    if (mains.length === 0) return null;
+    const base = git(root, ["merge-base", "HEAD", ...mains])?.trim() ?? "";
+    return base === "" ? null : base;
+}

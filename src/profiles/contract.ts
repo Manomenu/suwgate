@@ -167,7 +167,7 @@ function apiVersionScript(contract: string, breaking: VersionSettings["breaking"
               ];
     return script([
         'if ! git rev-parse --verify -q master >/dev/null && ! git rev-parse --verify -q origin/master >/dev/null; then echo "no master yet: nothing to compare the contract with"; exit 0; fi',
-        "if git show-ref --verify --quiet refs/heads/master; then base=master; else base=origin/master; fi",
+        "if git rev-parse --verify -q origin/master >/dev/null; then base=origin/master; else base=master; fi",
         'work="$(mktemp -d)"',
         "trap 'rm -rf \"$work\"' EXIT",
         `if ! git show "$base:./${contract}" >"$work/base.json" 2>/dev/null; then echo "no ${contract} on $base yet; nothing to compare against."; exit 0; fi`,
