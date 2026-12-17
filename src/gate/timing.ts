@@ -1,4 +1,5 @@
-import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import path from "node:path";
 
 import { appendCapped } from "./history.ts";
 import { median } from "./stats.ts";
@@ -30,6 +31,8 @@ export interface TimingEvent {
     skill?: string;
     tool?: string;
     command?: string;
+    branch?: string;
+    ruleOffered?: boolean;
     durationMs?: number;
     background?: true;
 }
@@ -87,6 +90,22 @@ function tail(file: string): string {
     }
 }
 
+function checkoutBranch(cwd: string | undefined): string | undefined {
+    try {
+        for (let dir = cwd; dir !== undefined; dir = path.dirname(dir) === dir ? undefined : path.dirname(dir)) {
+            const dot = path.join(dir, ".git");
+            if (!existsSync(dot)) continue;
+            const gitdir = statSync(dot).isDirectory()
+                ? dot
+                : path.resolve(dir, /^gitdir: (.+)$/m.exec(readFileSync(dot, "utf8"))?.[1]?.trim() ?? "");
+            return /^ref: refs\/heads\/(.+)$/m.exec(readFileSync(path.join(gitdir, "HEAD"), "utf8"))?.[1]?.trim();
+        }
+    } catch {
+        return undefined;
+    }
+    return undefined;
+}
+
 function permissionPending(file: string, session: string, agent: string | undefined): boolean {
     const mine = parseTiming(tail(file)).filter((event) => event.session === session && event.agent === agent);
     return mine.at(-1)?.event === "PermissionRequest";
@@ -103,13 +122,25 @@ export function timingEvent(input: string, now: Date, file: string): TimingEvent
     const session = text(hook["session_id"]);
     if (event === undefined || session === undefined) return null;
     const agent = text(hook["agent_id"]);
-    const base: TimingEvent = { at: now.toISOString(), event, session, ...(agent === undefined ? {} : { agent }) };
+    const branch = checkoutBranch(text(hook["cwd"]));
+    const base: TimingEvent = {
+        at: now.toISOString(),
+        event,
+        session,
+        ...(agent === undefined ? {} : { agent }),
+        ...(branch === undefined ? {} : { branch }),
+    };
     if (event === "SubagentStart" || event === "SubagentStop") return { ...base, agentType: text(hook["agent_type"]) ?? "agent" };
     if (event === "Stop" || event === "UserPromptSubmit") return base;
     const tool = text(hook["tool_name"]) ?? "tool";
     const input_ = (hook["tool_input"] ?? {}) as Record<string, unknown>;
     if (event === "PermissionRequest")
-        return { ...base, tool, ...(tool === "Bash" ? { command: askedOf(tool, text(input_["command"])) } : {}) };
+        return {
+            ...base,
+            tool,
+            ...(tool === "Bash" ? { command: askedOf(tool, text(input_["command"])) } : {}),
+            ruleOffered: Array.isArray(hook["permission_suggestions"]) && hook["permission_suggestions"].length > 0,
+        };
     if (event !== "PostToolUse" && event !== "PostToolUseFailure") return null;
     const durationMs = typeof hook["duration_ms"] === "number" ? hook["duration_ms"] : 0;
     const step = tool === "Bash" ? stepOf(text(input_["command"]) ?? "") : null;
@@ -277,6 +308,7 @@ export interface TimingSummary {
     kinds: KindRow[];
     asked: AskedRow[];
     permission: { times: number; totalMs: number; withoutCommand: number };
+    workedAt?: Record<string, number>;
 }
 
 function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; roots: Span[]; waits: Wait[] } {
@@ -293,6 +325,14 @@ function sessionSpans(events: readonly TimingEvent[]): { spans: Span[]; roots: S
         span.active = Math.max(0, length(span) - waited);
     }
     return { spans, roots: spans.filter((span) => parentOf(span, spans) === null), waits };
+}
+
+export function lastWorkedAt(events: readonly TimingEvent[]): Record<string, number> {
+    const worked: Record<string, number> = {};
+    for (const event of events) {
+        if (event.branch !== undefined) worked[event.branch] = Math.max(worked[event.branch] ?? 0, time(event));
+    }
+    return worked;
 }
 
 export function summarizeTiming(events: readonly TimingEvent[], days: number, now: Date): TimingSummary {
@@ -335,5 +375,6 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
             }))
             .sort((a, b) => b.totalMs - a.totalMs || a.asked.localeCompare(b.asked)),
         permission,
+        workedAt: lastWorkedAt(events),
     };
 }

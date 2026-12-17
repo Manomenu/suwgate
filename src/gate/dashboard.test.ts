@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hookRows, type MergedPull } from "./dashboard.ts";
-import { collected, history, many, run, shipped, withPulls } from "./dashboardTesting.ts";
+import { collected, history, many, noTiming, run, shipped, withPulls } from "./dashboardTesting.ts";
 import type { RunRecord } from "./history.ts";
 
 describe("the attention panel", () => {
@@ -37,7 +37,7 @@ describe("the attention panel", () => {
         ]);
     });
 
-    it("AC-dashboard-33: raises a live branch whose newest run is red and older than 24 hours, with its cause", () => {
+    it("AC-dashboard-33: raises a live branch whose newest run is red and no agent worked on since, with its cause", () => {
         const runs = [
             ...history,
             run({
@@ -51,12 +51,20 @@ describe("the attention panel", () => {
             run({ at: "2026-11-30T08:00:00.000Z", branch: "feature/fixed" }),
         ];
 
-        const items = collected({ runs, liveBranches: new Set(["feature/stuck", "feature/fresh", "feature/fixed"]) }).attention;
+        const workedAt = {
+            "feature/fresh": Date.parse("2026-12-02T09:30:00.000Z"),
+            "feature/stuck": Date.parse("2026-11-30T07:00:00.000Z"),
+        };
+        const items = collected({
+            runs,
+            liveBranches: new Set(["feature/stuck", "feature/fresh", "feature/fixed"]),
+            timing: { ...noTiming, workedAt },
+        }).attention;
 
         expect(items).toEqual([
             {
                 kind: "stuck",
-                text: "feature/stuck has been red for 2 days",
+                text: "feature/stuck is red and no agent has worked on it since",
                 fix: "its last run failed on unit-tests: fix it or delete the branch",
             },
         ]);
