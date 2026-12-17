@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
-import { loadConfig, MAX_ALIASES, type Catalog, type Config } from "./config.ts";
+import { loadConfig, MAX_ALIASES, type Catalog, type Config, type FailedTest } from "./config.ts";
 import type { GuardException } from "./contract.ts";
 import { sameException } from "./guardsStep.ts";
 import {
@@ -131,7 +131,7 @@ async function run(
     const began = performance.now();
     const keep = options.runFolder !== undefined;
     const runFolder = options.runFolder ?? mkdtempSync(path.join(tmpdir(), "suwgate-run-"));
-    const failedTests = new Map<string, { name: string; message: string }[]>();
+    const failedTests = new Map<string, FailedTest[]>();
     const passedOnRerun = new Map<string, string[]>();
     const stepEnv = { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder };
     const rerunsFailed = (options.env["CI"] ?? "") !== "" && !options.quick && options.target === undefined;
@@ -196,7 +196,7 @@ function runRecord(input: {
     ship?: ShipFacts;
     root: string;
     results: readonly StepResult[];
-    failedTests: ReadonlyMap<string, readonly { name: string; message: string }[]>;
+    failedTests: ReadonlyMap<string, readonly FailedTest[]>;
     passedOnRerun: ReadonlyMap<string, string[]>;
     passed: boolean;
     elapsed: number;
