@@ -6,10 +6,11 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { DashboardData } from "./dashboard.ts";
-import { collected, gardenPull, many, shipped, START, withPulls } from "./dashboardTesting.ts";
+import { collected, gardenPull, many, run, shipped, START, withPulls } from "./dashboardTesting.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 
 const PHONE = 375;
+const TABLET = 768;
 const WIDE = 1440;
 const HEIGHT = 900;
 const DAY = 24 * 3_600_000;
@@ -19,6 +20,7 @@ const PLAYWRIGHT_BINARIES = ["chrome-headless-shell-linux64/chrome-headless-shel
 const MEASURE = `
 (() => {
     const SLACK = 0.5;
+    const SHORT_WORD = 12;
     const problems = [];
     const inside = (rect, box) =>
         rect.left >= box.left - SLACK && rect.right <= box.right + SLACK && rect.top >= box.top - SLACK && rect.bottom <= box.bottom + SLACK;
@@ -50,6 +52,12 @@ const MEASURE = `
             const scroller = one.node.parentElement.closest(".tw");
             const limit = scroller === null || !box.contains(scroller) ? own : area(scroller);
             if (!inside(one.rect, limit)) problems.push(where + ": '" + one.text + "' sticks out of its box");
+        }
+        const lines = new Map();
+        for (const one of found) lines.set(one.node, (lines.get(one.node) ?? 0) + 1);
+        for (const [node, count] of lines) {
+            const word = node.textContent.trim();
+            if (count > 1 && word.length <= SHORT_WORD && !/\\s/.test(word)) problems.push(where + ": '" + word + "' is broken inside the word");
         }
         for (let i = 0; i < found.length; i++)
             for (let j = i + 1; j < found.length; j++)
@@ -155,12 +163,19 @@ function crowded(): DashboardData {
         at: new Date(START + offset * DAY).toISOString(),
         version: `0.${30 + offset}.0`,
     }));
-    return { ...data, name: `owner/${long}`, versions };
+    const measured = run({
+        at: new Date(START + 50 * DAY).toISOString(),
+        mode: "full",
+        branch: "master",
+        structure: (["web", "dotnet"] as const).map((profile) => ({ profile, files: 10, reach: 0.3, tangle: ["a.ts", "b.ts"], worst: [] })),
+    });
+    const { structure } = collected({ runs: [measured] });
+    return { ...data, name: `owner/${long}`, versions, structure };
 }
 
 describe("the dashboard page in a browser", () => {
-    it.each([PHONE, WIDE])(
-        "AC-dashboard-63: at %ipx wide, with each ⓘ and each big chart open in turn, no text sticks out of its box or covers another",
+    it.each([PHONE, TABLET, WIDE])(
+        "AC-dashboard-63: at %ipx wide, with each ⓘ and each big chart open in turn, no text sticks out of its box, covers another or breaks inside a short word",
         (width) => {
             expect(problemsAt(renderDashboard(crowded()), width)).toEqual([]);
         },

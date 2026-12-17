@@ -13,12 +13,12 @@ import { dev, realEnvironment } from "./dev/index.ts";
 import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog, type Config } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
-import { allRuns, gh, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
+import { allRuns, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
 import { inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipFacts } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson } from "./gate/dashboardFile.ts";
-import { cachedPulls, openGardenPulls, readMergedPulls } from "./gate/findings.ts";
-import { readGateChanges } from "./gate/mergedGateChanges.ts";
+import { cachedPulls, openGardenPulls, readMergedPulls, type MergedView } from "./gate/findings.ts";
+import { gateChangesOf } from "./gate/mergedGateChanges.ts";
 import { ruleExceptions } from "./gate/ruleExceptions.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
 import { readTiming, recordTiming, TIMING_FILE } from "./gate/timing.ts";
@@ -368,11 +368,9 @@ async function main(argv: readonly string[]): Promise<number> {
                 const registry = existsSync(file) ? readGardenRegistry(readFileSync(file, "utf8")) : null;
                 return ruleExceptions({ root, registry, lastGarden, now });
             },
-            gateChanges: async (root: string, config: Config, since: Date) => {
+            gateChanges: (merged: MergedView, config: Config, since: Date) => {
                 const layout = gateLayout(config);
-                const notAsked = () => Promise.resolve({ ok: false, stdout: "", stderr: "not asked (--no-ci)" });
-                const view = await readGateChanges(root, since, (file) => isGate(file, layout), offline ? notAsked : gh);
-                return view.changes;
+                return gateChangesOf(merged, since, (file) => isGate(file, layout));
             },
             fetchHistory: (root: string) => {
                 if (!offline) fetchHistoryBranch(root);

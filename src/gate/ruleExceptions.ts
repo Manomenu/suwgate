@@ -41,15 +41,38 @@ interface Directive {
     files: RegExp;
     pattern: RegExp;
     reason: RegExp | null;
+    outsideStrings?: true;
 }
 
 const JS_TEST = /\.(test|spec|e2e)\.[cm]?[jt]sx?$|(^|\/)e2e\/.+\.[cm]?[jt]sx?$/;
+const FIXTURE = /(^|\/)(fixtures?|__fixtures__)\//;
+const QUOTES = new Set(["'", '"', "`"]);
+
+function withoutStrings(source: string): string[] {
+    let quote: string | null = null;
+    let code = "";
+    for (let index = 0; index < source.length; index++) {
+        const char = source[index] ?? "";
+        if (quote === null) {
+            if (QUOTES.has(char)) quote = char;
+            code += char;
+        } else if (char === "\\" && index + 1 < source.length && source[index + 1] !== "\n") {
+            code += "  ";
+            index++;
+        } else if (char === quote || (char === "\n" && quote !== "`")) {
+            quote = null;
+            code += char;
+        } else code += char === "\n" ? char : " ";
+    }
+    return code.split("\n");
+}
 
 const DIRECTIVES: readonly Directive[] = [
     {
         files: JS_TEST,
         pattern: /\b(?:it|test|describe)(?:\.(?:describe|concurrent|serial|parallel))*\.(?:skip|skipIf|fixme)\b/,
         reason: /\.(?:skip|fixme)\s*\(\s*[^\s"'`][^,]*,\s*(["'`])(?<reason>(?:(?!\1).)+)\1/,
+        outsideStrings: true,
     },
     { files: /\.cs$/, pattern: /\bSkip\s*=\s*"/, reason: /\bSkip\s*=\s*"(?<reason>(?:[^"\\]|\\.)+)"/ },
     {
@@ -143,11 +166,13 @@ function disabledGuards(root: string, lastGarden: Date | null, now: Date): RuleE
         };
     });
     const scanned = repositoryFiles(root).flatMap((file) => {
-        const directives = DIRECTIVES.filter((directive) => directive.files.test(file));
+        const directives = FIXTURE.test(file) ? [] : DIRECTIVES.filter((directive) => directive.files.test(file));
         if (directives.length === 0) return [];
-        const lines = readFileSync(path.join(root, file), "utf8").split("\n");
+        const source = readFileSync(path.join(root, file), "utf8");
+        const lines = source.split("\n");
+        const code = directives.some((directive) => directive.outsideStrings) ? withoutStrings(source) : lines;
         return lines.flatMap((text, index) => {
-            const directive = directives.find((candidate) => candidate.pattern.test(text));
+            const directive = directives.find((candidate) => candidate.pattern.test(candidate.outsideStrings ? (code[index] ?? "") : text));
             if (directive === undefined) return [];
             const written = lineWritten(root, file, index + 1, now);
             return [

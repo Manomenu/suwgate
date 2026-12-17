@@ -200,9 +200,14 @@ describe("the suwgate-history branch", () => {
                 catalog: fakeCatalog,
                 wall: () => Promise.resolve([]),
                 ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
-                merged: () => Promise.resolve({ state: "read", reason: "", pulls: [{ ...merged, reviewed: false, findings: [] }] }),
+                merged: () =>
+                    Promise.resolve({
+                        state: "read",
+                        reason: "",
+                        pulls: [{ ...merged, reviewed: false, findings: [], files: [], gateSection: false, gateReason: null }],
+                    }),
                 exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
-                gateChanges: () => Promise.resolve([]),
+                gateChanges: () => [],
                 fetchHistory: fetchHistoryBranch,
             });
             const pull = (JSON.parse(result.text) as { cost: { pulls: Record<string, unknown>[] } }).cost.pulls[0] ?? {};

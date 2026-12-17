@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hookRows, type MergedPull } from "./dashboard.ts";
+import { hookRows, type AttentionItem, type MergedPull } from "./dashboard.ts";
 import { collected, gardened, history, many, run, shipped, START, withPulls } from "./dashboardTesting.ts";
 import type { ReviewFinding } from "./findings.ts";
 import type { RunRecord } from "./history.ts";
@@ -150,17 +150,24 @@ describe("the panel", () => {
         expect(data.machine.map((test) => test.test)).toEqual(["reads the clock"]);
     });
 
-    it("AC-history-branch-5: raises one item with the count and the numbers of the pull requests merged since the last garden with no record of agent work", () => {
+    it("AC-history-branch-5: raises one item with the count of the pull requests merged since the last garden and since the first one with a record of agent work that have none, their numbers in a list", () => {
+        const older = shipped(35, "feature/older", 35);
         const worked = shipped(40, "feature/worked", 41, { workMinutes: 30 });
         const blind = [shipped(41, "feature/cloud", 43), shipped(42, "feature/human", 42)];
         const before = shipped(20, "feature/before", 20);
+        const unseenOf = (items: readonly AttentionItem[]) =>
+            items.filter((item) => item.kind === "unseen").map((item) => [item.text, item.list]);
 
-        const { now } = collected(gardened(withPulls([before, worked, ...blind]), 30));
+        const { now } = collected(gardened(withPulls([before, older, worked, ...blind]), 30));
 
-        expect(now.filter((item) => item.kind === "unseen").map((item) => item.text)).toEqual([
-            "2 pull requests merged since the garden of 2026-10-10 have no record of agent work, here or on suwgate-history, so the garden sum does not see them: #42 and #43",
+        expect(unseenOf(now)).toEqual([
+            [
+                "2 pull requests merged since the garden of 2026-10-10 have no record of agent work, here or on suwgate-history, so the garden sum does not see them",
+                ["#42", "#43"],
+            ],
         ]);
-        expect(collected(gardened(withPulls([before, worked]), 30)).now.filter((item) => item.kind === "unseen")).toEqual([]);
+        expect(unseenOf(collected(gardened(withPulls([before, worked]), 30)).now)).toEqual([]);
+        expect(unseenOf(collected(gardened(withPulls([before, older]), 30)).now)).toEqual([]);
     });
 
     it("AC-dashboard-25: says in the panel that CI and the pull requests were not read, why and how far the data reaches", () => {

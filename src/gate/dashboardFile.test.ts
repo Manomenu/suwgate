@@ -38,9 +38,13 @@ function request(root: string, now: number, merged: readonly MergedPull[]): Dash
         wall: () => Promise.resolve([]),
         ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
         merged: () =>
-            Promise.resolve({ state: "read", reason: "", pulls: merged.map((pull) => ({ ...pull, reviewed: false, findings: [] })) }),
+            Promise.resolve({
+                state: "read",
+                reason: "",
+                pulls: merged.map((pull) => ({ ...pull, reviewed: false, findings: [], files: [], gateSection: false, gateReason: null })),
+            }),
         exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
-        gateChanges: () => Promise.resolve([]),
+        gateChanges: () => [],
         fetchHistory: () => undefined,
     };
 }

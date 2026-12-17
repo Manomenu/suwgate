@@ -82,6 +82,7 @@ export interface AttentionItem {
     kind: AttentionKind;
     text: string;
     fix: string;
+    list?: string[];
 }
 
 export interface FlakyTest {
@@ -290,13 +291,11 @@ function testsItem(kind: "flaky" | "machine", tests: readonly FlakyTest[]): Atte
 }
 
 function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], frame: Frame): AttentionItem[] {
-    const from = frame.garden === null ? frame.since : time(frame.garden);
+    const recorded = (pull: MergedPull) => events.some((event) => event.branch === pull.branch && time(event.at) <= time(pull.mergedAt));
+    const firstRecorded = Math.min(...merged.filter(recorded).map((pull) => time(pull.mergedAt)));
+    const from = Math.max(frame.garden === null ? frame.since : time(frame.garden), firstRecorded - 1);
     const numbers = merged
-        .filter(
-            (pull) =>
-                time(pull.mergedAt) > from &&
-                !events.some((event) => event.branch === pull.branch && time(event.at) <= time(pull.mergedAt)),
-        )
+        .filter((pull) => time(pull.mergedAt) > from && !recorded(pull))
         .map((pull) => pull.number)
         .sort((a, b) => a - b);
     if (numbers.length === 0) return [];
@@ -304,8 +303,9 @@ function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], f
     return [
         {
             kind: "unseen",
-            text: `${plural(numbers.length, "pull request")} merged ${period} ${numbers.length === 1 ? "has" : "have"} no record of agent work, here or on suwgate-history, so the garden sum does not see ${numbers.length === 1 ? "it" : "them"}: ${list(numbers.map((number) => `#${number}`))}`,
+            text: `${plural(numbers.length, "pull request")} merged ${period} ${numbers.length === 1 ? "has" : "have"} no record of agent work, here or on suwgate-history, so the garden sum does not see ${numbers.length === 1 ? "it" : "them"}`,
             fix: "run the suwgate plugin's hooks where pull requests are made: a Claude Code cloud session sends its records to suwgate-history",
+            list: numbers.map((number) => `#${number}`),
         },
     ];
 }

@@ -46,7 +46,7 @@ function requestFor(root: string, shipped: readonly Shipped[] = [], open: { numb
     const merged: MergedView = {
         state: "read",
         reason: "",
-        pulls: shipped.map((item) => ({ ...item.pull, reviewed: false, findings: [] })),
+        pulls: shipped.map((item) => ({ ...item.pull, reviewed: false, findings: [], files: [], gateSection: false, gateReason: null })),
     };
     return {
         cwd: root,

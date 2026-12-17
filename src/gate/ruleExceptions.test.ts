@@ -111,6 +111,27 @@ describe("the exceptions to the rules", () => {
         expect(statusOf(found.disabledGuards, "src/a.test.ts:1")).toEqual({ status: "yes, at garden", at: "2026-12-08" });
     });
 
+    it("AC-dashboard-56: takes a switched-off test only from code, never from a string, a template text or a fixture", () => {
+        const { root, commit } = repository();
+        commit("2026-12-05T12:00:00", {
+            "suwgate.yml": "profiles: [library]\n",
+            "src/b.test.ts": [
+                `const example = { what: "test.${SKIP}(x)", other: 'it.${SKIP}("y")' };`,
+                "const page = `",
+                `  test.${SKIP}(inATemplate, "the text of a fixture");`,
+                "`;",
+                `const escaped = "a \\" test.${SKIP}(z)";`,
+                `test.${SKIP}(isMobile, "no touch screen here");`,
+                "",
+            ].join("\n"),
+            "fixtures/c.test.ts": `test.${SKIP}(fixture, "a fixture of a test");\n`,
+        });
+
+        const found = ruleExceptions({ root, registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
+
+        expect(found.disabledGuards.map((item) => item.place)).toEqual(["src/b.test.ts:6"]);
+    });
+
     it("AC-dashboard-56: asks garden to check every switched-off guard when garden never ran or the line is newer than its run", () => {
         const { root, commit } = repository();
         commit("2026-12-05T12:00:00", FILES);

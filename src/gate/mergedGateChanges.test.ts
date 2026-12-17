@@ -6,7 +6,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Gh } from "./ciHistory.ts";
-import { gateChangeReason, readGateChanges } from "./mergedGateChanges.ts";
+import { readMergedPulls } from "./findings.ts";
+import { gateChangeReason, gateChangesOf } from "./mergedGateChanges.ts";
 
 let parent = "";
 let counter = 0;
@@ -27,11 +28,17 @@ interface Listed {
 
 function github(pulls: readonly Listed[], ok = true) {
     const calls: string[][] = [];
+    const listed = pulls.map((pull) => ({ ...pull, headRefName: `feature/${pull.number}`, createdAt: "2026-10-01T00:00:00Z" }));
     const run: Gh = (_root, args) => {
         calls.push([...args]);
-        return Promise.resolve({ ok, stdout: ok ? JSON.stringify(pulls) : "", stderr: ok ? "" : "gh: not logged in" });
+        return Promise.resolve({ ok, stdout: ok ? JSON.stringify(listed) : "", stderr: ok ? "" : "gh: not logged in" });
     };
     return { run, calls };
+}
+
+async function readGateChanges(root: string, since: Date, isGate: (file: string) => boolean, run: Gh) {
+    const view = await readMergedPulls(root, run);
+    return { state: view.state, reason: view.reason, changes: gateChangesOf(view, since, isGate) };
 }
 
 const isGate = (file: string) => file === "suwgate.yml" || file.startsWith(".github/workflows/");
@@ -78,8 +85,8 @@ describe("the gate changes merged into master", () => {
             },
             { pull: 13, mergedAt: "2026-12-12T10:00:00Z", files: [".github/workflows/ci.yml"], reason: null },
         ]);
-        expect(calls[0]).toContain("merged:>=2000-01-01");
-        expect(calls[0]).toContain("number,mergedAt,body,files");
+        expect(calls).toHaveLength(1);
+        expect(calls[0]?.join(" ")).toContain("number,headRefName,createdAt,mergedAt,body,files");
     });
 
     it("reads from the cache what it read before and asks GitHub only from the last merge on", async () => {
