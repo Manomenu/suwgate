@@ -437,7 +437,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h1>Testy trzymają się obietnic</h1>
   <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-17</span></div>
   <ul class="marks">
-    <li class="mark">3 kryteria</li>
+    <li class="mark">4 kryteria</li>
     <li class="mark">z planu „Zdrowe repo agentów”, pod-cel 3</li>
   </ul>
 </header>
@@ -449,6 +449,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <li><b>Kryterium wiąże z testem jego id.</b> Test, który trzyma kryterium, nosi jego id w nazwie.<span class="note">AGENTS.shared.md, „Specs”</span></li>
     <li><b>Agent nie prowadzi żadnych odcisków.</b> Bramka sama porównuje diff gałęzi, a agent tylko reaguje na jej komunikat.<span class="note">Twoja decyzja, 2026-12-16</span></li>
     <li><b>W suwstocks 8 testów nie sprawdzało obietnicy, 5 było niestabilnych dopiero po scaleniu, a 12 znalezisk dotyczyło czasu i kolejności.</b><span class="note">pomiar z planu „Zdrowe repo agentów”</span></li>
+    <li><b>CI testuje PR scalony z bieżącym masterem, a ship testował samą gałąź.</b> Gdy master poszedł dalej, ship był zielony, a CI czerwone; historia bramki zapisała to jako „pada na innej maszynie”, w suwstocks 16 testów.<span class="note">garden suwstocks, 2026-12-17</span></li>
   </ul>
 </section>
 
@@ -462,6 +463,10 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <ul class="checks">
     <li><code>AC-test-bindings-2</code> <b>Nowy test e2e od razu stabilny.</b> Ship uruchamia każdy nowy albo zmieniony w gałęzi test e2e 10 razy pod rząd. Jeden błąd zatrzymuje ship z nazwą testu i zdaniem, że test jest niestabilny jeszcze przed scaleniem.</li>
     <li><code>AC-test-bindings-3</code> <b>Test nie czeka na zegar.</b> Strażnik szybkiej bramki odrzuca stałe czekanie w testach (np. czekanie na upływ milisekund w Playwright, uśpienie wątku, sen przez obietnicę z timerem); pętla, która co chwilę sprawdza warunek, czeka na zdarzenie i przechodzi. Komunikat każe czekać na zdarzenie albo ustawić czas w teście.</li>
+  </ul>
+  <h3>Gdy master poszedł dalej</h3>
+  <ul class="checks">
+    <li><code>AC-test-bindings-4</code> <b>Ship sprawdza ten sam kod co CI.</b> Ship najpierw pobiera master z serwera. Gdy gałąź nie zawiera najnowszego mastera, ship zatrzymuje się przed pierwszym krokiem, nie zapisuje rekordu i każe scalić master do gałęzi (zwykłe scalenie, nigdy rebase) i uruchomić ship jeszcze raz. Gdy mastera nie da się pobrać, ship idzie dalej i mówi jednym zdaniem, że nie sprawdził.</li>
   </ul>
 </section>
 

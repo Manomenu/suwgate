@@ -126,7 +126,9 @@ needs neither goes through without suwagent.
    push lets its fixes ride the first CI run instead of a second one.
 5. **`suwgate ship`.** A package released with changesets carries its new version: when
    `.changeset/` holds a changeset, run `pnpm changeset version` and commit, so the merge
-   publishes with no second pull request. Then run `suwgate ship`. Red: fix it, rerun only the failed step with
+   publishes with no second pull request. Then run `suwgate ship`. A branch behind `master` on `origin`
+   is refused before any step, because CI tests the pull request merged with that `master`: run
+   `git merge origin/master` (a plain merge, never a rebase), then `suwgate ship` again. Red: fix it, rerun only the failed step with
    `suwgate step <id>`, then `suwgate ship` again. Green writes the ship record; only then
    push. `suwgate check` is for CI, not for you (the rules for an agent in the `suwgate` skill).
 6. **Push and open the pull request** with the repository's tools (`gh pr create` or what
