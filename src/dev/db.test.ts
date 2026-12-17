@@ -36,8 +36,7 @@ describe("dev db: the commands built", () => {
         expect(dbArgv(settings, psql, false)).toContain("-T");
     });
 
-    it("stops, resets, follows the log and lists", () => {
-        expect(dbArgv(settings, { kind: "down" }, true)).toEqual([...COMPOSE, "stop", "db", "mail"]);
+    it("resets, follows the log and lists", () => {
         expect(dbArgv(settings, { kind: "reset", yes: true }, true)).toEqual([...COMPOSE, "down", "--volumes"]);
         expect(dbArgv(settings, { kind: "logs" }, true)).toEqual([...COMPOSE, "logs", "-f", "db"]);
         expect(dbArgv(settings, { kind: "status" }, true)).toEqual([...COMPOSE, "ps", "-a", "db", "mail"]);

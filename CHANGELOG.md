@@ -1,5 +1,21 @@
 # @maniumek/suwgate
 
+## 0.39.0
+
+### Minor Changes
+
+- The shared PostgreSQL of a repository's checkouts no longer goes down under their tests.
+  
+  - `suwgate dev db down` stops only `dev.compose.extraServices` and leaves the database running, because the tests of every checkout
+    use it: stopping it with the dev stack failed their gates. It prints the compose command that stops the database anyway.
+  - New guard `compose-postgres` (set `stack`): a PostgreSQL service of a compose file must bound its healthcheck's `pg_isready`
+    with its own `-t` shorter than the healthcheck's `timeout` (under load the container engine killed the check while it held a
+    connection, and PostgreSQL restarted every connection), and must raise `max_connections` to at least 400.
+  
+  What a repository must change: in the database service of `compose.yaml`, write the healthcheck as
+  `pg_isready -t 2 ...` with `timeout: 10s`, and add `command: ["postgres", "-c", "max_connections=400"]`, then recreate the container
+  (`suwgate dev db up`).
+
 ## 0.38.0
 
 ### Minor Changes

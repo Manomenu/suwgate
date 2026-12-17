@@ -3,6 +3,7 @@ import { agentsFile } from "./agentsFile.ts";
 import { agentsShared } from "./stackRules.ts";
 import { bannedNpmPackages } from "./bannedNpmPackages.ts";
 import { composePorts } from "./composePorts.ts";
+import { composePostgres } from "./composePostgres.ts";
 import { configContents } from "./configContents.ts";
 import { dependencyDirection } from "./dependencyDirection.ts";
 import { docsPaths } from "./docsPaths.ts";
@@ -36,6 +37,7 @@ export const repositoryGuards: readonly Guard[] = [
     justModules,
     imagePins,
     composePorts,
+    composePostgres,
     vsCodeSettings,
     bannedNpmPackages,
     noRawColors,

@@ -67,8 +67,9 @@ and suwageval -70.
 - `db` runs `docker compose -f <file> --profile <profile>` on the database service (and `extraServices`). With
   `database.up` and `database.psql`, `up` and `psql` run those commands instead (the output of `up` goes to stderr, the address
   to stdout) and `down`, `reset`, `logs` and `status` refuse, naming them: they are the repository's own. `up` starts it,
-  waits until it is healthy and prints `postgresql://user:password@localhost:<port>/<database>`. `down` stops it, the data stays
-  in the volume. `reset` removes the containers and the volume after asking (`--yes` does not ask). `psql` runs psql as the owner
+  waits until it is healthy and prints `postgresql://user:password@localhost:<port>/<database>`. `down` stops only
+  `extraServices` and leaves the database running, because the tests of every checkout of the repository use it: stopping it
+  with the dev stack failed their gates (it prints the compose command that stops it anyway). `reset` removes the containers and the volume after asking (`--yes` does not ask). `psql` runs psql as the owner
   in the app's database, with a terminal only when there is one, so `suwgate dev db psql -c "select 1"` works in scripts.
 - `logs` answers "why did it fail?": the last 20 warnings and errors of the newest JSON log, one line each (time, level, category,
   trace, message, and the first line of an exception). `--all` shows every level, `--trace <id>` every line of one request (a bare
