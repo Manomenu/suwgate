@@ -185,7 +185,7 @@
       "suwgate.database": {
         "type": "Project",
         "dependencies": {
-          "Suwgate.Architecture": "[0.4.0, )"
+          "Suwgate.Architecture": "[0.4.1, )"
         }
       },
       "Microsoft.CodeAnalysis.CSharp": {
