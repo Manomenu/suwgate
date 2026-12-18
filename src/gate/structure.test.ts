@@ -106,4 +106,16 @@ describe("the dependencies of C# files", () => {
         expect(linked.get("Deep/Child.cs")).toEqual(["Root.cs"]);
         expect(linked.get("Deep/Timer.cs")).toEqual(["Shared/Clock.cs"]);
     });
+
+    it("sees a type named in the hole of an interpolated string, and not one named in its text", () => {
+        const files = ["Prompt.cs", "Tools.cs", "Note.cs"];
+        const texts = {
+            "Prompt.cs": "namespace App;\npublic static class Prompt { }",
+            "Note.cs": "namespace App;\npublic static class Note { }",
+            "Tools.cs":
+                'namespace App;\nsealed class Tools { string a = $"the Note facts {Prompt.Listed(x)} and {{Note}}"; string b = $@"Note {Prompt.Of()}"; }',
+        };
+
+        expect(csharpGraph(files, reader(texts)).get("Tools.cs")).toEqual(["Prompt.cs"]);
+    });
 });

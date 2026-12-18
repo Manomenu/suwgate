@@ -132,7 +132,17 @@ export function typescriptGraph(files: readonly string[], read: Read, mapping: P
     );
 }
 
-const CSHARP_NOISE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"""[\s\S]*?"""|@"(?:[^"]|"")*"|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
+const CSHARP_NOISE =
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|\$*"""[\s\S]*?"""|(?:\$@|@\$|@)"(?:[^"]|"")*"|\$?"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
+const INTERPOLATED_HOLE = /\{([^{}]*)\}/g;
+
+function withoutNoise(text: string): string {
+    return text.replace(CSHARP_NOISE, (noise) =>
+        noise.startsWith("$") || noise.startsWith("@$")
+            ? `"" ${[...noise.replace(/\{\{|\}\}/g, "").matchAll(INTERPOLATED_HOLE)].map(([, hole = ""]) => hole).join(" ")}`
+            : '""',
+    );
+}
 const NAMESPACE = /\bnamespace\s+([\w.]+)/;
 const USING = /^\s*(?:global\s+)?using\s+(?!static\b)([\w.]+)\s*;/gm;
 const GLOBAL_USING = /^\s*global\s+using\s+(?!static\b)([\w.]+)\s*;/gm;
@@ -155,7 +165,7 @@ function enclosing(namespace: string): string[] {
 
 export function csharpGraph(files: readonly string[], read: Read): Graph {
     const parsed = files.map((file) => {
-        const text = read(file).replace(CSHARP_NOISE, '""');
+        const text = withoutNoise(read(file));
         const namespace = NAMESPACE.exec(text)?.[1] ?? "";
         const usings = [...text.matchAll(USING)].map(([, name = ""]) => name);
         return { file, text, namespace, usings };

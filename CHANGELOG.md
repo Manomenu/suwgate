@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- The dashboard's hidden coupling counts all of master's history up to each day, so a garden no longer drops it to 0 by restarting the count: a pair falls only when it gets a dependency, a file goes away or the files change apart. The big charts draw one dashed line per day of gardens and suwgate versions, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or keyboard focus. Its touch band is 44 px on every screen.
+- The dashboard's hidden coupling counts all of master's history up to each day, so a garden no longer drops it to 0 by restarting the count: a pair falls only when it gets a dependency, a file goes away or the files change apart. The big charts draw one dashed line per day of gardens and suwgate versions, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or keyboard focus. Its touch band is 44 px on every screen. The .NET dependency graph sees a type named in the hole of an interpolated string (`$"{Prompt.Listed(x)}"`), which it took for text.
 
 ## 0.41.0
 
