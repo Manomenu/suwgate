@@ -20,6 +20,7 @@ import type { GateChange } from "./mergedGateChanges.ts";
 import type { RuleExceptions } from "./ruleExceptions.ts";
 import { partGraphs } from "./structure.ts";
 import { pastStructure } from "./structureHistory.ts";
+import type { BranchRef, OpenPull, Worktree } from "./dashboardWaiting.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
 const MAIN_BRANCH = "master";
@@ -38,6 +39,7 @@ export interface DashboardRequest {
     exceptions: (root: string, lastGarden: string | null, now: Date) => RuleExceptions;
     gateChanges: (merged: MergedView, config: Config, since: Date) => readonly GateChange[];
     fetchHistory: (root: string) => void;
+    open: (root: string) => Promise<readonly OpenPull[]>;
 }
 
 type Prepared = { root: string; config: Config } | { exitCode: 2; text: string };
@@ -91,6 +93,33 @@ export function liveBranches(root: string): Set<string> {
             )
             .filter((branch) => branch !== "" && branch !== "HEAD" && branch !== MAIN_BRANCH),
     );
+}
+
+function branchRefs(root: string): BranchRef[] {
+    const main = mainRef(root);
+    const listed =
+        git(root, ["for-each-ref", "--format=%(refname)%09%(committerdate:iso-strict)", "refs/heads", "refs/remotes/origin"]) ?? "";
+    return listed.split("\n").flatMap((line): BranchRef[] => {
+        const [ref = "", at = ""] = line.trim().split("\t");
+        const remote = ref.startsWith("refs/remotes/origin/");
+        const name = ref.replace(/^refs\/heads\//, "").replace(/^refs\/remotes\/origin\//, "");
+        if (name === "" || name === "HEAD" || Number.isNaN(Date.parse(at))) return [];
+        const ahead = remote ? 0 : Number(git(root, ["rev-list", "--count", `${main}..${ref}`]) ?? "0") || 0;
+        return [{ name, remote, lastCommit: new Date(at).toISOString(), ahead }];
+    });
+}
+
+function worktrees(root: string): Worktree[] {
+    const listed = git(root, ["worktree", "list", "--porcelain"]) ?? "";
+    return listed
+        .split("\n\n")
+        .filter((block) => block.trim() !== "")
+        .map((block, index) => {
+            const lines = block.split("\n");
+            const path = lines.find((line) => line.startsWith("worktree "))?.slice("worktree ".length) ?? "";
+            const branch = lines.find((line) => line.startsWith("branch "))?.slice("branch refs/heads/".length) ?? null;
+            return { path, branch, main: index === 0 };
+        });
 }
 
 function askRules(root: string, home: string = homedir()): string[] {
@@ -189,6 +218,9 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         commits: masterCommits(root),
         exceptions: request.exceptions(root, lastGarden, now),
         gateChanges: request.gateChanges(merged, config, new Date(lastGarden ?? since)),
+        open: await request.open(root),
+        branches: branchRefs(root),
+        worktrees: worktrees(root),
     });
 }
 

@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Gh } from "./ciHistory.ts";
-import { findingsOf, parseFindings, readMergedPulls } from "./findings.ts";
+import { findingsOf, parseFindings, readMergedPulls, readOpenPulls } from "./findings.ts";
 import { formatReviewKinds, kindOf, REVIEW_KINDS } from "./reviewKinds.ts";
 
 let parent = "";
@@ -214,5 +214,50 @@ describe("readMergedPulls", () => {
         expect(failed).toMatchObject({ state: "unavailable", reason: "not logged in" });
         expect(findingsOf(failed).findings).toHaveLength(1);
         expect(findingsOf(later).findings).toHaveLength(1);
+    });
+});
+
+describe("open pull requests", () => {
+    it("AC-dashboard-74: finds a PR proof link in the description and calls CI green only when every check passed and none still runs, with the time the last one finished", async () => {
+        const listed = [
+            {
+                number: 152,
+                headRefName: "feature/a",
+                body: "Text.\n\n## PR proof\n\nOne scenario before and after: https://claude.ai/artifact/abc",
+                statusCheckRollup: [
+                    { conclusion: "SUCCESS", completedAt: "2026-12-17T23:48:25Z" },
+                    { conclusion: "SKIPPED", completedAt: "2026-12-17T23:38:44Z" },
+                ],
+            },
+            {
+                number: 141,
+                headRefName: "feature/d",
+                body: "## PR proof\n\nhttps://claude.ai/artifact/ghi",
+                statusCheckRollup: [
+                    { conclusion: "SUCCESS", completedAt: "2026-12-17T05:00:00Z" },
+                    { conclusion: "", status: "IN_PROGRESS", completedAt: null },
+                ],
+            },
+            {
+                number: 138,
+                headRefName: "feature/b",
+                body: "**PR proof:** https://claude.ai/artifact/def",
+                statusCheckRollup: [
+                    { conclusion: "SUCCESS", completedAt: "2026-12-17T03:00:00Z" },
+                    { conclusion: "FAILURE", completedAt: "2026-12-17T03:10:00Z" },
+                ],
+            },
+            { number: 140, headRefName: "feature/c", body: "Behaviour unchanged: refactor, CI green.", statusCheckRollup: [] },
+        ];
+        const run: Gh = () => Promise.resolve({ ok: true, stdout: JSON.stringify(listed), stderr: "" });
+        const offline: Gh = () => Promise.resolve({ ok: false, stdout: "", stderr: "no network" });
+
+        expect(await readOpenPulls("/repo", run)).toEqual([
+            { number: 152, branch: "feature/a", proof: true, green: true, checkedAt: "2026-12-17T23:48:25Z" },
+            { number: 141, branch: "feature/d", proof: true, green: false, checkedAt: "2026-12-17T05:00:00Z" },
+            { number: 138, branch: "feature/b", proof: true, green: false, checkedAt: "2026-12-17T03:10:00Z" },
+            { number: 140, branch: "feature/c", proof: false, green: false, checkedAt: null },
+        ]);
+        expect(await readOpenPulls("/repo", offline)).toEqual([]);
     });
 });

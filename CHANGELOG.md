@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
-## 0.46.0
+## 0.47.0
 
 ### Minor Changes
 
 - The dashboard's hidden coupling no longer counts the commit that creates a file as a change of it: files born together in one feature are not a pair by their birth alone, only when they keep changing together after it. The skipped commit counts neither toward the pair nor toward how often the file changes, and a commit that only creates files is not one of the commits the chance is taken over. Nothing to change in a repository; the number and its trend drop for every day at once.
+
+## 0.46.0
+
+### Minor Changes
+
+- The dashboard shows what waited unseen. Now has a red CI run with no test named whose commit went green on a later run (a flaky step, with the CI minutes it cost), the broken runs since the last cleaning (5 or more tests of one step failed at once), and every open pull request with a PR proof and green CI, with how long it has waited for the owner's yes. Keep in mind has the branches and worktrees of merged pull requests that still exist and the local branches with commits and no pull request, each with its age. `dashboard --json` stays `schemaVersion` 7 and only gains fields: `flakyRuns`, `waiting`, `leftovers`, `at` on each `broken` run, and the panel kinds `broken`, `waiting` and `leftover`; a reader of version 7 reads them or ignores them.
 
 ## 0.45.0
 
