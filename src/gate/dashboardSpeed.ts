@@ -71,7 +71,7 @@ const startOf = (run: RunRecord): number => time(run.at) - run.seconds * 1000;
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 const total = (runs: readonly RunRecord[]): number => runs.reduce((sum, run) => sum + run.seconds, 0);
 
-export const atLeast = (version: string | undefined, floor: string): boolean =>
+const atLeast = (version: string | undefined, floor: string): boolean =>
     version !== undefined && version !== "" && version.localeCompare(floor, "en", { numeric: true }) >= 0;
 
 function isShipGate(run: RunRecord): boolean {
