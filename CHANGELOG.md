@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
-## 0.42.0
+## 0.43.0
 
 ### Minor Changes
 
 - The dashboard's hidden coupling counts all of master's history up to each day, so a garden no longer drops it to 0 by restarting the count: a pair falls only when it gets a dependency, a file goes away or the files change apart. The big charts draw one dashed line per day of gardens and suwgate versions, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or keyboard focus. Its touch band is 44 px on every screen. The .NET dependency graph sees a type named in the hole of an interpolated string (`$"{Prompt.Listed(x)}"`), which it took for text.
+
+## 0.42.0
+
+### Minor Changes
+
+- The dashboard's Now shows only what is still a problem. Each flaky test names the day it last failed, and leaves Now once it passed so many runs in a row since then that, at its failure rate from its first to its last failure, the streak has less than 1 chance in 100 to be luck; `--json` keeps it, with `lastFailed`, `passedSince` and `passesNeeded`. The timing hook records the branch of the checkout a call works in (the file it changes, the last `cd` or `git -C`, else its folder), and an event with no file and no command (a skill call, a subagent's start or end, a prompt, a turn's end) takes the branch of the same agent's last event, so a session started in the main checkout whose agent works in a worktree no longer records its work under master. The unseen item names its cause: that time's agent work was recorded under master, or none was. Nothing to change in a repository; records written before stay under the branch they name.
 
 ## 0.41.0
 

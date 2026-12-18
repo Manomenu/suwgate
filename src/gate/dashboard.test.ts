@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { hookRows, type AttentionItem, type MergedPull } from "./dashboard.ts";
+import { hookRows, type AttentionItem, type DashboardInput, type MergedPull } from "./dashboard.ts";
 import { collected, gardened, history, many, run, shipped, START, withPulls } from "./dashboardTesting.ts";
 import type { ReviewFinding } from "./findings.ts";
 import type { RunRecord } from "./history.ts";
+import type { TimingEvent } from "./timing.ts";
 
 const DAY = 24 * 3_600_000;
 const day = (offset: number): string => new Date(START + offset * DAY).toISOString();
@@ -116,9 +117,13 @@ describe("the panel", () => {
             [
                 "flaky",
                 "2 tests of e2e failed together in the same 2 runs: one shared cause (the stack, the network or an external service)",
-                ["opens the list — timed out", "saves a note"],
+                ["opens the list (last failed 2026-12-01) — timed out", "saves a note (last failed 2026-12-01)"],
             ],
-            ["flaky", "1 test of e2e both passed and failed on the same commit and the same machine", ["reads a date"]],
+            [
+                "flaky",
+                "1 test of e2e both passed and failed on the same commit and the same machine",
+                ["reads a date (last failed 2026-12-01)"],
+            ],
         ]);
         expect(data.flaky.map((test) => [test.test, test.runs])).toEqual([
             ["opens the list", ["r1", "r2"]],
@@ -192,7 +197,7 @@ describe("the panel", () => {
                     [
                         "flaky",
                         "1 test of unit-tests both passed and failed on the same commit and the same machine",
-                        ["reads the clock — index out of range"],
+                        ["reads the clock (last failed 2026-12-01) — index out of range"],
                     ],
                 ],
                 flaky: [["reads the clock", 1, "index out of range"]],
@@ -263,6 +268,59 @@ describe("the panel", () => {
         });
     });
 
+    describe("AC-dashboard-70: a fixed flaky test leaves Now", () => {
+        const at = (minute: number) => new Date(Date.parse("2026-12-01T10:00:00.000Z") + minute * 60_000).toISOString();
+        const passing = (minute: number, step = "unit-tests") =>
+            run({
+                at: at(minute),
+                mode: "full",
+                ci: true,
+                commit: `c${String(minute)}`,
+                steps: [
+                    { id: "guards", verdict: "pass", seconds: 1 },
+                    { id: step, verdict: "pass", seconds: 9 },
+                ],
+            });
+        const failing = (minute: number, failed = ["reads the clock"], step = "unit-tests") =>
+            run({
+                at: at(minute),
+                mode: "full",
+                ci: true,
+                commit: "c1",
+                verdict: "red",
+                steps: [{ id: step, verdict: "fail", seconds: 9, failed, passedOnRerun: failed }],
+            });
+        const flakyNow = (runs: RunRecord[]) => collected({ runs }).now.filter((item) => item.kind === "flaky");
+        const passesFrom = (first: number, count: number, step?: string) =>
+            Array.from({ length: count }, (_, index) => passing(first + index, step));
+
+        it("keeps a test that failed 2 of the 3 runs from its first to its last failure until 5 passes in a row, as 4 could be chance at 1 in 100", () => {
+            const flaked = [failing(1), passing(2), failing(3)];
+
+            expect(flakyNow([...flaked, ...passesFrom(4, 4)]).map((item) => item.list)).toEqual([
+                ["reads the clock (last failed 2026-12-01)"],
+            ]);
+            expect(flakyNow([...flaked, ...passesFrom(4, 5)])).toEqual([]);
+        });
+
+        it("lets a test that failed once leave after one pass, and the item of tests that failed together leave with them", () => {
+            expect(flakyNow([failing(1)])).toHaveLength(1);
+            expect(flakyNow([failing(1), passing(2)])).toEqual([]);
+            expect(flakyNow([failing(1, ["a", "b"], "e2e")]).map((item) => item.text)).toEqual([
+                "2 tests of e2e failed together in one run: one shared cause (the stack, the network or an external service)",
+            ]);
+            expect(flakyNow([failing(1, ["a", "b"], "e2e"), passing(2, "e2e")])).toEqual([]);
+        });
+
+        it("keeps the test that left Now in the data, with when it last failed, its passes since and the passes it needs", () => {
+            const data = collected({ runs: [failing(1), passing(2), failing(3), ...passesFrom(4, 5)] });
+
+            expect(data.flaky.map((test) => [test.test, test.lastFailed, test.passedSince, test.passesNeeded])).toEqual([
+                ["reads the clock", at(3), 5, 5],
+            ]);
+        });
+    });
+
     it("AC-dashboard-67: counts a step where five or more tests failed as one broken run, whose tests are neither flaky nor machine-dependent", () => {
         const tests = ["a", "b", "c", "d", "e"];
         const broken = run({
@@ -320,6 +378,26 @@ describe("the panel", () => {
         ]);
         expect(unseenOf(collected(gardened(withPulls([before, worked]), 30)).now)).toEqual([]);
         expect(unseenOf(collected(gardened(withPulls([before, older]), 30)).now)).toEqual([]);
+    });
+
+    it("AC-history-branch-6: says the agent work of that time was recorded under master, and asks for the hooks when none was, also when other branches have work", () => {
+        const worked = shipped(40, "feature/worked", 41, { workMinutes: 30 });
+        const blind = shipped(41, "feature/blind", 43);
+        const onMaster = (event: TimingEvent): TimingEvent => ({ ...event, branch: "master" });
+        const fixOf = (input: Partial<DashboardInput>) => collected(input).now.find((item) => item.kind === "unseen")?.fix;
+        const misplaced = shipped(41, "feature/blind", 43, { workMinutes: 30 });
+
+        expect(fixOf(gardened(withPulls([worked, { ...misplaced, events: misplaced.events.map(onMaster) }]), 30))).toBe(
+            "the agent work of that time was recorded under master, the branch of the folder its session started in, not of the worktree it worked in; the timing hook now records the worktree's branch, so pull requests made from now on are seen, and these stay unseen until the next garden",
+        );
+        const open = shipped(41, "feature/still-open", 43, { workMinutes: 30 });
+        expect(fixOf(gardened(withPulls([worked, blind]), 30))).toBe(
+            "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history",
+        );
+        const plain = withPulls([worked, blind]);
+        expect(fixOf(gardened({ ...plain, events: [...(plain.events ?? []), ...open.events] }, 30))).toBe(
+            "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history",
+        );
     });
 
     it("AC-dashboard-25: says in the panel that CI and the pull requests were not read, why and how far the data reaches", () => {
