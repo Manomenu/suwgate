@@ -223,6 +223,16 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 
 </details>
 
+## The dashboard
+
+`suwgate dashboard` writes one read-only page: what needs you now, then nine questions in two groups, Speed and Quality, each
+number with its trend. Every ⓘ opens its explanation. The page below is this repository's sibling suwstocks on 2026-12-18.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/dashboard-dark.png">
+  <img alt="The suwgate dashboard of a repository. Now: flaky tests that failed together in one run, flaky tests that passed and failed on the same commit and machine, pull requests with no record of agent work, each with its fix. Speed: 1 cost of a change by kind and size, 2 where the agent's time goes, 3 why ship runs again with a sparkline per reason and a warning when one grows faster than its trend, 4 waiting for you, 5 runs at once. Quality: 6 structure of the code (reach of a change, largest tangle, hidden coupling per part), 7 mistakes caught by the review, 8 exceptions to the rules, 9 what waits for garden." src="docs/visual/board/img/readme/dashboard-light.png" width="100%">
+</picture>
+
 ## Claude Code plugin
 
 The `suwgate` plugin teaches Claude Code the CLI and lets an agent read what the gate knows. It is installed from this repository's marketplace, not from npm. One hook at session start prints `suwgate context` (a short map of how work reaches a pull request here and where the gate stands; nothing when the repository has no suwgate), and others record in the background, through `suwgate hook timing`, what the dashboard's part Shipping time shows. The gate's own hooks are wired per repository in `.claude/settings.json` and `core.hooksPath`, and the `hooks` guard and `suwgate doctor` check them. Claude Code reads a repository's `.claude/settings.json` only when the session starts in it, so a session started above several checkouts (a thread of a claude.ai project in the cloud) would run none of them: the plugin runs `hook stop`, `hook guard-edit` and `hook guard-pr` too, each for the repository of the file or the folder the call works in (a leading `cd` or `git -C` of a command included; `hook stop` from a folder above the checkouts runs for each of them), and leaves a hook to the repository when the session runs in it and its settings wire that hook, so none runs twice. Every hook of the plugin goes through `context/hook.ts`, which finds the repository and its own suwgate, and does nothing where there is none.
