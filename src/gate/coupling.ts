@@ -1,6 +1,6 @@
 import type { Graph } from "./structure.ts";
 
-const CHANCE = 0.01;
+export const CHANCE = 0.01;
 const WORST_FILES = 10;
 
 export interface Commit {
@@ -62,11 +62,11 @@ export function chanceOfTogether(commits: number, changesOfA: number, changesOfB
     return chance;
 }
 
-export function hiddenCoupling(commits: readonly Commit[], graph: Graph, from: string | null, to: string): CoupledPair[] {
+export function hiddenCoupling(commits: readonly Commit[], graph: Graph, to: string): CoupledPair[] {
     const together = new Map<string, number>();
     const changes = new Map<string, number>();
     let window = 0;
-    for (const commit of inWindow(commits, from, to)) {
+    for (const commit of inWindow(commits, null, to)) {
         const files = [...new Set(commit.files.filter((file) => graph.has(file)))].sort();
         if (files.length === 0) continue;
         window++;
@@ -112,6 +112,7 @@ export function worstFiles(
                 pair.files[0] === file ? [pair.files[1]] : pair.files[1] === file ? [pair.files[0]] : [],
             ),
         }))
+        .filter((one) => one.changes * one.reach > 1)
         .sort((a, b) => b.changes * b.reach - a.changes * a.reach || a.file.localeCompare(b.file))
         .slice(0, WORST_FILES);
 }

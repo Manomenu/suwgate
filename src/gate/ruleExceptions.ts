@@ -10,6 +10,7 @@ import { repositoryFiles } from "./repository.ts";
 
 type RuleExceptionStatus =
     | { status: "yes, at garden"; at: string }
+    | { status: "not changed since the garden"; at: string }
     | { status: "its code changed: garden checks" }
     | { status: "ask you" }
     | { status: "remove it" }
@@ -25,10 +26,10 @@ export interface RuleException {
 }
 
 export interface RuleExceptions {
-    workarounds: RuleException[];
+    workarounds: RuleException[] | null;
     disabledGuards: RuleException[];
-    unbackedNumbers: RuleException[];
-    unguardedPromises: RuleException[];
+    unbackedNumbers: RuleException[] | null;
+    unguardedPromises: RuleException[] | null;
 }
 
 export interface RuleExceptionsInput {
@@ -128,7 +129,7 @@ function lineWritten(root: string, file: string, line: number, now: Date): Date 
 function sinceGarden(lastGarden: Date | null, written: Date, touched: readonly string[], root: string): RuleExceptionStatus {
     if (lastGarden === null || written > lastGarden) return { status: "its code changed: garden checks" };
     const changed = touched.some((target) => (lastCommitted(root, target) ?? new Date(0)) > lastGarden);
-    return changed ? { status: "its code changed: garden checks" } : { status: "yes, at garden", at: day(lastGarden) };
+    return changed ? { status: "its code changed: garden checks" } : { status: "not changed since the garden", at: day(lastGarden) };
 }
 
 interface ConfigEntry {
@@ -211,8 +212,10 @@ function disabledGuards(root: string, lastGarden: Date | null, now: Date): RuleE
 export function ruleExceptions(input: RuleExceptionsInput): RuleExceptions {
     const { root, registry, now } = input;
     const lastGarden = input.lastGarden === null ? null : new Date(input.lastGarden);
+    if (registry === null)
+        return { workarounds: null, disabledGuards: disabledGuards(root, lastGarden, now), unbackedNumbers: null, unguardedPromises: null };
     return {
-        workarounds: (registry?.workarounds ?? []).map((workaround) => {
+        workarounds: registry.workarounds.map((workaround) => {
             const changed = (lastCommitted(root, workaround.file) ?? new Date(0)) > endOfDay(workaround.checked);
             return {
                 what: workaround.symbol,
@@ -223,14 +226,14 @@ export function ruleExceptions(input: RuleExceptionsInput): RuleExceptions {
             };
         }),
         disabledGuards: disabledGuards(root, lastGarden, now),
-        unbackedNumbers: (registry?.numbers ?? []).map((entry) => ({
+        unbackedNumbers: registry.numbers.map((entry) => ({
             what: entry.number,
             place: entry.file,
             reason: entry.context,
             since: entry.since,
             status: PROPOSALS[entry.proposal],
         })),
-        unguardedPromises: (registry?.promises ?? []).map((entry) => ({
+        unguardedPromises: registry.promises.map((entry) => ({
             what: entry.promise,
             place: entry.file,
             reason: entry.context,

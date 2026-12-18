@@ -21,8 +21,10 @@ export function stoppersOf(run: RunRecord): { kind: Stopper["kind"]; id: string 
     const guards = Object.entries(run.guards)
         .filter(([, findings]) => findings > 0)
         .map(([id]) => ({ kind: "guard" as const, id }));
+    const ran = (step: RunRecord["steps"][number]) =>
+        step.seconds > 0 || !run.steps.some((other) => other !== step && other.verdict === "fail" && other.seconds > 0);
     const steps = run.steps
-        .filter((step) => step.verdict === "fail" && !(step.id === GUARDS_STEP && guards.length > 0))
+        .filter((step) => step.verdict === "fail" && ran(step) && !(step.id === GUARDS_STEP && guards.length > 0))
         .map((step) => ({ kind: "step" as const, id: step.id }));
     return [...guards, ...steps];
 }

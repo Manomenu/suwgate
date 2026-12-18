@@ -143,8 +143,8 @@ describe("the exceptions to the rules", () => {
             { place: "suwgate.yml:7", reason: "it names files of the consuming repositories", since: "2026-12-05" },
         ]);
         expect(statusOf(found.disabledGuards, "suwgate.yml:7")).toEqual({ status: "its code changed: garden checks" });
-        expect(statusOf(found.disabledGuards, "suwgate.yml:4")).toEqual({ status: "yes, at garden", at: "2026-12-08" });
-        expect(statusOf(found.disabledGuards, "src/a.test.ts:1")).toEqual({ status: "yes, at garden", at: "2026-12-08" });
+        expect(statusOf(found.disabledGuards, "suwgate.yml:4")).toEqual({ status: "not changed since the garden", at: "2026-12-08" });
+        expect(statusOf(found.disabledGuards, "src/a.test.ts:1")).toEqual({ status: "not changed since the garden", at: "2026-12-08" });
     });
 
     it("AC-dashboard-56: takes a switched-off test only from code, never from a string, a template text or a fixture", () => {
@@ -212,7 +212,7 @@ describe("the exceptions to the rules", () => {
 
         const found = ruleExceptions({ root, registry: REGISTRY, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
 
-        expect(found.unbackedNumbers.map((item) => [item.what, item.place, item.reason, item.since, item.status])).toEqual([
+        expect(found.unbackedNumbers?.map((item) => [item.what, item.place, item.reason, item.since, item.status])).toEqual([
             ["5 MB", "src/gate/history.ts", "less loses runs, more slows the reading", "2026-12-02", { status: "ask you" }],
             ["90 days", "src/gate/ciHistory.ts", "older runs say little", "2026-12-02", { status: "back it" }],
             ["3 tries", "src/x.ts", "nothing reads it", "2026-12-02", { status: "remove it" }],
@@ -229,15 +229,18 @@ describe("the exceptions to the rules", () => {
         expect(found.disabledGuards).toEqual([]);
     });
 
-    it("AC-dashboard-56: has all four groups, empty, in a repository with no exception", () => {
+    it("AC-dashboard-56: has all four groups, empty, in a repository with no exception, and the three of garden's registry not checked without it", () => {
         const { root, commit } = repository();
         commit("2026-12-05T12:00:00", { "suwgate.yml": "profiles: [library]\n" });
 
+        expect(
+            ruleExceptions({ root, registry: { workarounds: [], numbers: [], promises: [] }, lastGarden: null, now: new Date() }),
+        ).toEqual({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] });
         expect(ruleExceptions({ root, registry: null, lastGarden: null, now: new Date() })).toEqual({
-            workarounds: [],
+            workarounds: null,
             disabledGuards: [],
-            unbackedNumbers: [],
-            unguardedPromises: [],
+            unbackedNumbers: null,
+            unguardedPromises: null,
         });
     });
 });

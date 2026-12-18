@@ -138,17 +138,10 @@ function askRules(root: string, home: string = homedir()): string[] {
     });
 }
 
-function masterCommits(root: string, since: Date): Commit[] {
+function masterCommits(root: string): Commit[] {
     const log =
-        git(root, [
-            "log",
-            "--first-parent",
-            "--diff-merges=first-parent",
-            "--name-only",
-            `--since=${since.toISOString()}`,
-            `--format=${COMMIT_MARK}%cI`,
-            mainRef(root),
-        ]) ?? "";
+        git(root, ["log", "--first-parent", "--diff-merges=first-parent", "--name-only", `--format=${COMMIT_MARK}%cI`, mainRef(root)]) ??
+        "";
     return log
         .split(COMMIT_MARK)
         .slice(1)
@@ -206,7 +199,6 @@ async function collect(request: DashboardRequest, root: string, config: Config):
     const firstMeasured = Math.min(
         ...runs.filter((run) => run.branch === MAIN_BRANCH && run.structure !== undefined).map((run) => Date.parse(run.at)),
     );
-    const commitsFrom = new Date(Math.min(now.getTime() - request.days * DAY_MS, ...gardens.map((garden) => Date.parse(garden.at))));
     return collectDashboard({
         name: repositoryName(root),
         days: request.days,
@@ -223,7 +215,7 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         fresh: (pull, since) => freshFix(root, config, pull, since),
         code: partGraphs((file) => readFileSync(path.join(root, file), "utf8"), config.profiles, config.directories, repositoryFiles(root)),
         past: pastStructure(root, mainRef(root), config, since, Math.min(now.getTime(), firstMeasured - DAY_MS)),
-        commits: masterCommits(root, commitsFrom),
+        commits: masterCommits(root),
         exceptions: request.exceptions(root, lastGarden, now),
         gateChanges: request.gateChanges(merged, config, new Date(lastGarden ?? since)),
         open: await request.open(root),

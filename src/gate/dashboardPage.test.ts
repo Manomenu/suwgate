@@ -25,13 +25,11 @@ function section(html: string, id: string): string {
 }
 
 const busy = (): Partial<DashboardInput> => ({
-    ...withPulls(
-        [
-            ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
-            ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
-        ],
-        [gardenPull(30)],
-    ),
+    ...withPulls([
+        ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, wobble: 2, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+        ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+        shipped(30, gardenPull(30).branch, 930, { kind: "refactor", lines: 50, workMinutes: 20 }),
+    ]),
     exceptions: {
         workarounds: [
             {
@@ -157,7 +155,7 @@ describe("the dashboard page", () => {
             expect(table.startsWith('<tr class="head">')).toBe(true);
             if (id !== "exceptions") expect(new Set(rows).size).toBe(1);
         }
-        expect(section(html, "cost")).toMatch(/<td class="num">20 min<\/td><td class="d"><\/td><td class="sp">/);
+        expect(section(html, "cost")).toMatch(/<td class="num">1<\/td><td class="d"><\/td><td class="sp">/);
     });
 
     it("AC-dashboard-15: uses colour only through the state variables on marks, changes and chart dots, and follows the system theme", () => {
@@ -184,7 +182,30 @@ describe("the dashboard page", () => {
             /<div class="cr cr-cost-d0"><div class="crhead"><span>Agent work per pull request · feature · small<\/span><label class="crclose" for="cost-none" aria-label="close">✕<\/label><\/div><svg class="chart"/,
         );
         expect(html).toContain("#cost:has(#cost-d0:checked) .cr-cost-d0{display:block}");
-        expect(cost).toContain(">garden</text>");
+    });
+
+    it("AC-dashboard-68: draws one event line a day, whose text names everything of that day", () => {
+        const data = collected(busy());
+        const garden = data.gardens[0]?.at ?? "";
+        const later = (hours: number) => new Date(Date.parse(garden) + hours * 3_600_000).toISOString();
+        const html = renderDashboard({
+            ...data,
+            versions: [
+                { at: later(-1), version: "0.36.0" },
+                { at: later(1), version: "0.38.0" },
+                { at: later(2), version: "0.40.6" },
+                { at: later(72), version: "0.41.0" },
+            ],
+        });
+        const chart = section(html, "cost").slice(section(html, "cost").indexOf('<svg class="chart"'));
+        const lines = chart.slice(0, chart.indexOf("</svg>")).match(/<g class="event"[\s\S]*?<\/g>/g) ?? [];
+        const named = (date: string) =>
+            `${new Date(date).getUTCDate()} ${new Date(date).toLocaleString("en", { month: "short", timeZone: "UTC" })}`;
+
+        const label = (line: string) => text(/<text[^>]*>[^<]*<\/text>/.exec(line)?.[0] ?? "").trim();
+
+        expect(lines.map(label)).toEqual([`${named(garden)}: suwgate 0.36.0–0.40.6 · garden`, `${named(later(72))}: suwgate 0.41.0`]);
+        expect(lines.every((line) => line.match(/<line class="marker"/g)?.length === 1)).toBe(true);
     });
 
     it("AC-dashboard-53: writes a ⚠ line under the title for each number that grows faster than its trend, and a dashed line with the count when too few", () => {
@@ -198,7 +219,7 @@ describe("the dashboard page", () => {
     });
 
     it("AC-dashboard-37: shows no number of pull requests beside a row", () => {
-        expect(text(section(page(busy()), "cost"))).not.toMatch(/17|PRs/);
+        expect(text(section(page(busy()), "cost"))).not.toMatch(/\b17\b|PRs/);
     });
 
     it("AC-dashboard-56: shows each group of exceptions with its count and each item with its reason, since and status", () => {
@@ -210,6 +231,55 @@ describe("the dashboard page", () => {
         expect(own).toContain("a test cannot wait for a morning 2 Nov ask you");
         expect(own).toContain("promises without a guard · 0");
         expect(own).not.toContain("b.test.ts");
+    });
+
+    it("AC-dashboard-56: says a group of garden's registry is not checked yet instead of 0, and a guard untouched since the garden is not changed since it", () => {
+        const own = text(
+            section(
+                page({
+                    exceptions: {
+                        workarounds: null,
+                        disabledGuards: [
+                            {
+                                what: "test.skip(x)",
+                                place: "b.test.ts:3",
+                                reason: "a test cannot wait for a morning",
+                                since: "2026-11-02",
+                                status: { status: "not changed since the garden", at: "2026-11-20" },
+                            },
+                        ],
+                        unbackedNumbers: null,
+                        unguardedPromises: null,
+                    },
+                }),
+                "exceptions",
+            ),
+        );
+
+        expect(own).toContain("workarounds in the code · not checked yet");
+        expect(own).toContain("numbers without a reason · not checked yet");
+        expect(own).toContain("promises without a guard · not checked yet");
+        expect(own).toContain("a test cannot wait for a morning 2 Nov not changed since the garden of 20 Nov");
+        expect(own).not.toContain("yes, at garden");
+    });
+
+    it("AC-dashboard-61: says no measured garden cost instead of a threshold, and no reference for a pull request with fewer than five to compare with", () => {
+        const own = section(
+            page(
+                withPulls(
+                    [
+                        ...many(3, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
+                        shipped(20, "feature/late", 20, { kind: "feature", lines: 50, workMinutes: 20 }),
+                    ],
+                    [gardenPull(10)],
+                ),
+            ),
+            "garden",
+        );
+
+        expect(text(own)).toContain("sum toward garden – · no measured garden cost");
+        expect(own).not.toContain('class="threshold"');
+        expect(text(own)).toContain("#20 feature laptop 20 min no reference –");
     });
 
     it("AC-history-branch-5: shows the count of the unseen pull requests in the panel and their numbers only in a list opened by a click", () => {
@@ -246,8 +316,12 @@ describe("the dashboard page", () => {
 
         expect(own).toMatch(/<input class="pickin" type="checkbox" id="now-flaky"><label class="opens open" for="now-flaky">/);
         expect(own).toMatch(/<input class="pickin" type="checkbox" id="now-flaky-2"><label class="opens open" for="now-flaky-2">/);
-        expect(own).toContain('<tr class="gq now-flaky sub"><td class="name">opens the list — Timed out 5000ms</td></tr>');
-        expect(own).toContain('<tr class="gq now-flaky-2 sub last"><td class="name">reads a date — Expected 2 &#60;b&#62;</td></tr>');
+        expect(own).toContain(
+            '<tr class="gq now-flaky sub"><td class="name">opens the list (last failed 2026-12-01) — Timed out 5000ms</td></tr>',
+        );
+        expect(own).toContain(
+            '<tr class="gq now-flaky-2 sub last"><td class="name">reads a date (last failed 2026-12-01) — Expected 2 &#60;b&#62;</td></tr>',
+        );
         expect(html).toContain("#attention:has(#now-flaky-2:checked) tr.now-flaky-2{display:table-row}");
         expect(html).toContain("tr.gq{display:none}");
     });

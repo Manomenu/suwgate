@@ -13,6 +13,7 @@ const PHONE = 375;
 const TABLET = 768;
 const WIDE = 1440;
 const HEIGHT = 900;
+const TOUCH = 44;
 const DAY = 24 * 3_600_000;
 const CHROMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
 const PLAYWRIGHT_BINARIES = ["chrome-headless-shell-linux64/chrome-headless-shell", "chrome-linux64/chrome", "chrome-linux/chrome"];
@@ -89,6 +90,7 @@ const OWN_SIGN = `{ ".info": "ⓘ", ".crclose": "✕" }`;
 
 const CUES = `
 (() => {
+    const TOUCH = ${TOUCH};
     const OWN_SIGN = ${OWN_SIGN};
     const problems = [];
     const pointer = (element) => element !== null && getComputedStyle(element).cursor === "pointer";
@@ -112,33 +114,48 @@ const CUES = `
         target.blur();
         if (!seen) problems.push(name(element) + " shows no keyboard focus: render it with clickable() of dashboardPage.ts");
     };
-    const infos = [...document.querySelectorAll(".info")];
-    const tipOpen = (info) => getComputedStyle(info.querySelector(".tip")).display !== "none";
-    const openTips = () => infos.filter(tipOpen).length;
-    const tapInfo = (info) => {
-        const other = infos.find((one) => one !== info);
-        info.click();
-        if (!tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not open on a tap");
-        info.click();
-        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on a second tap");
-        info.click();
-        document.querySelector("h1").click();
-        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on a tap outside it");
-        info.click();
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on Esc");
-        if (other !== undefined) {
-            info.click();
-            other.click();
-            if (openTips() !== 1) problems.push("ⓘ " + infos.indexOf(info) + " stayed open when another ⓘ opened");
-            other.click();
-        }
-        if (openTips() !== 0) problems.push("ⓘ " + infos.indexOf(info) + " left a tip open");
+    const tapped = (selector, shows, what) => {
+        const all = [...document.querySelectorAll(selector)];
+        const open = (one) => getComputedStyle(one.querySelector(shows)).display !== "none";
+        const opened = () => all.filter(open).length;
+        return (one) => {
+            const label = what + " " + all.indexOf(one);
+            const other = all.find((another) => another !== one);
+            one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            if (!open(one)) problems.push(label + " did not open on a tap");
+            one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            if (open(one)) problems.push(label + " did not close on a second tap");
+            one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            document.querySelector("h1").click();
+            if (open(one)) problems.push(label + " did not close on a tap outside it");
+            one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+            if (open(one)) problems.push(label + " did not close on Esc");
+            if (other !== undefined) {
+                one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+                other.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+                if (opened() !== 1) problems.push(label + " stayed open when another opened");
+                other.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            }
+            if (opened() !== 0) problems.push(label + " left its text open");
+        };
     };
+    const tapInfo = tapped(".info", ".tip", "ⓘ");
+    const tapEvent = tapped(".event", "text", "the event line");
+    const events = { lines: 0, focused: new Set() };
     const met = { opens: 0, jumps: 0 };
     const tried = new Set();
     for (const element of clickables) {
         tried.add(element);
+        if (element.matches(".event")) {
+            if (element.querySelector("line.marker") === null) problems.push(name(element) + " is an event with no line to tap");
+            if (getComputedStyle(element.querySelector("text")).display !== "none") problems.push(name(element) + " shows its text before a tap");
+            const band = getComputedStyle(element.querySelector(".hit"));
+            if (band.vectorEffect !== "non-scaling-stroke" || parseFloat(band.strokeWidth) < TOUCH) problems.push(name(element) + " catches a tap in a band narrower than " + TOUCH + "px");
+            tapEvent(element);
+            events.lines++;
+            continue;
+        }
         const own = Object.entries(OWN_SIGN).find(([selector]) => element.matches(selector));
         if (own !== undefined) {
             if (!element.textContent.includes(own[1])) problems.push(name(element) + " lost its own sign " + own[1]);
@@ -160,7 +177,14 @@ const CUES = `
         if (down(closed)) problems.push(name(element) + " points down before anything is open");
         const before = shown();
         element.click();
-        const opened = [...shown()].some((one) => !before.has(one));
+        const fresh = [...shown()].filter((one) => !before.has(one));
+        const opened = fresh.length > 0;
+        for (const event of fresh.filter((one) => one.matches(".event"))) {
+            event.focus({ focusVisible: true });
+            if (getComputedStyle(event.querySelector("text")).display === "none") problems.push(name(event) + " shows no text on keyboard focus");
+            else events.focused.add(event);
+            event.blur();
+        }
         const open = chevron(element);
         if (!opened) problems.push(name(element) + " shows › but opens nothing");
         else if (open === null || !down(open)) problems.push(name(element) + " opened something but its › did not turn down");
@@ -177,7 +201,7 @@ const CUES = `
         input.blur();
     }
     if (document.querySelector("form, button") !== null) problems.push("a click left a form or a button on the page");
-    parent.document.getElementById("out").textContent = JSON.stringify({ problems, met });
+    parent.document.getElementById("out").textContent = JSON.stringify({ problems, met, events: { lines: events.lines, focused: events.focused.size } });
 })();
 `;
 
@@ -234,7 +258,13 @@ function crowded(): DashboardData {
     const data = collected({
         ...withPulls(
             [
-                ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+                ...many(12, 0, {
+                    kind: "feature",
+                    lines: 50,
+                    workMinutes: 20,
+                    wobble: 2,
+                    kinds: [{ step: "gate: suwgate ship", minutes: 5 }],
+                }),
                 ...[20, 25, 18, 40, 60, 30].map((minutes, index) =>
                     shipped(40 + index, `feature/q${index}`, 40 + index, { kind: "feature", lines: 50, workMinutes: minutes }),
                 ),
@@ -279,11 +309,17 @@ describe("the dashboard page in a browser", () => {
         },
     );
 
-    it("AC-dashboard-64, AC-dashboard-65: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus; a tap opens and closes ⓘ, a tap outside or Esc closes it, one open at a time", () => {
-        const result = measured(renderDashboard(crowded()), PHONE, CUES) as { problems: string[]; met: { opens: number; jumps: number } };
+    it("AC-dashboard-64, AC-dashboard-65: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus; a tap opens and closes ⓘ, a tap outside or Esc closes it, one open at a time; AC-dashboard-68 the same for the text of every event line, hidden before a tap, shown on keyboard focus, caught in a 44px band", () => {
+        const result = measured(renderDashboard(crowded()), PHONE, CUES) as {
+            problems: string[];
+            met: { opens: number; jumps: number };
+            events: { lines: number; focused: number };
+        };
 
         expect(result.problems).toEqual([]);
         expect(result.met.opens).toBeGreaterThan(0);
         expect(result.met.jumps).toBeGreaterThan(0);
+        expect(result.events.lines).toBeGreaterThan(0);
+        expect(result.events.focused).toBe(result.events.lines);
     });
 });

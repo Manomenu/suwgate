@@ -1,5 +1,5 @@
 import type { CiView } from "./ciHistory.ts";
-import type { Commit } from "./coupling.ts";
+import { CHANCE, type Commit } from "./coupling.ts";
 import type { PastDay } from "./structureHistory.ts";
 import {
     asked,
@@ -30,6 +30,7 @@ import { OTHER_KIND } from "./reviewKinds.ts";
 import { environmentOf, type Environment, type RunRecord, type ShipReason } from "./history.ts";
 import type { RuleException, RuleExceptions } from "./ruleExceptions.ts";
 import type { TimingEvent, WorkKind } from "./timing.ts";
+import { MAIN_BRANCHES } from "../git.ts";
 import { lastWorkedAt } from "./timing.ts";
 import type { Figure } from "./trend.ts";
 import {
@@ -115,6 +116,9 @@ export interface FlakyTest {
 
 export interface RerunTest extends FlakyTest {
     runs: string[];
+    lastFailed: string;
+    passedSince: number;
+    passesNeeded: number;
 }
 
 export interface BrokenRun {
@@ -245,6 +249,7 @@ interface Seen {
     error: string | null;
     failedIn: Set<string>;
     sides: Map<string, Side>;
+    outcomes: { at: string; failed: boolean }[];
 }
 
 function seenTests(evidence: readonly RunRecord[]): Seen[] {
@@ -265,6 +270,7 @@ function seenTests(evidence: readonly RunRecord[]): Seen[] {
                     error: null,
                     failedIn: new Set<string>(),
                     sides: new Map<string, Side>(),
+                    outcomes: [],
                 };
                 seen.set(key, own);
                 const commit = run.commit ?? "";
@@ -272,10 +278,14 @@ function seenTests(evidence: readonly RunRecord[]): Seen[] {
                 const side = own.sides.get(`${commit}\n${environment}`) ?? { commit, environment, failed: 0, passed: 0 };
                 own.sides.set(`${commit}\n${environment}`, side);
                 if (!failed.includes(test)) {
-                    if (ranWhole(run)) side.passed += 1;
+                    if (ranWhole(run)) {
+                        side.passed += 1;
+                        own.outcomes.push({ at: run.at, failed: false });
+                    }
                     continue;
                 }
                 side.failed += 1;
+                own.outcomes.push({ at: run.at, failed: true });
                 if ((step.passedOnRerun ?? []).includes(test)) side.passed += 1;
                 own.failedIn.add(run.run ?? run.at);
                 own.error = step.errors?.[test] ?? own.error;
@@ -290,6 +300,20 @@ function commitsWhere(own: Seen, holds: (side: Side, sides: readonly Side[]) => 
     const sides = [...own.sides.values()];
     return new Set(sides.filter((side) => holds(side, sides)).map((side) => side.commit)).size;
 }
+
+function streakOf(own: Seen): Pick<RerunTest, "lastFailed" | "passedSince" | "passesNeeded"> {
+    const first = own.outcomes.findIndex((outcome) => outcome.failed);
+    const last = own.outcomes.findLastIndex((outcome) => outcome.failed);
+    const failing = own.outcomes.slice(first, last + 1);
+    const rate = failing.filter((outcome) => outcome.failed).length / failing.length;
+    return {
+        lastFailed: own.outcomes[last]?.at ?? "",
+        passedSince: own.outcomes.length - last - 1,
+        passesNeeded: rate === 1 ? 1 : Math.ceil(Math.log(CHANCE) / Math.log(1 - rate)),
+    };
+}
+
+const stillFlaky = (test: RerunTest): boolean => test.passedSince < test.passesNeeded;
 
 const mixed = (side: Side): boolean => side.failed > 0 && side.passed > 0;
 
@@ -311,6 +335,7 @@ export function classifyTests(
             commits: commitsWhere(own, mixed),
             error: own.error,
             runs: [...own.failedIn].sort(),
+            ...streakOf(own),
         }))
         .sort(byCommits);
     const machine = seen
@@ -359,63 +384,67 @@ function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: 
     });
 }
 
-const named = (tests: readonly FlakyTest[]): string[] =>
-    tests.map((test) => (test.error === null ? test.test : `${test.test} — ${test.error}`));
+const named = <T extends FlakyTest>(tests: readonly T[], label: (test: T) => string): string[] =>
+    tests.map((test) => (test.error === null ? label(test) : `${label(test)} — ${test.error}`));
 
-function flakyItems(flaky: readonly RerunTest[]): AttentionItem[] {
+const withLastFailed = (test: RerunTest): string => `${test.test} (last failed ${test.lastFailed.slice(0, 10)})`;
+
+const stepsOf = (tests: readonly FlakyTest[]): string => [...new Set(tests.map((test) => test.step))].join(", ");
+
+function flakyItems(all: readonly RerunTest[]): AttentionItem[] {
+    const flaky = all.filter(stillFlaky);
     const groups = together(flaky);
     const grouped = new Set(groups.flat());
+    const alone = flaky.filter((test) => !grouped.has(test));
     return [
         ...groups.map((group) => ({
             kind: "flaky" as const,
             text: `${plural(group.length, "test")} of ${group[0]?.step ?? ""} failed together in ${(group[0]?.runs.length ?? 0) === 1 ? "one run" : `the same ${String(group[0]?.runs.length ?? 0)} runs`}: one shared cause (the stack, the network or an external service)`,
             fix: "find the shared cause",
-            list: named(group),
+            list: named(group, withLastFailed),
         })),
-        ...testsItem(
-            "flaky",
-            flaky.filter((test) => !grouped.has(test)),
-        ),
+        ...(alone.length === 0
+            ? []
+            : [
+                  {
+                      kind: "flaky" as const,
+                      text: `${plural(alone.length, "test")} of ${stepsOf(alone)} both passed and failed on the same commit and the same machine`,
+                      fix: "make them deterministic",
+                      list: named(alone, withLastFailed),
+                  },
+              ]),
     ];
 }
 
-function testsItem(kind: "flaky" | "machine", tests: readonly FlakyTest[]): AttentionItem[] {
+function machineItems(tests: readonly FlakyTest[]): AttentionItem[] {
     if (tests.length === 0) return [];
-    const steps = [...new Set(tests.map((test) => test.step))].join(", ");
-    return kind === "flaky"
-        ? [
-              {
-                  kind,
-                  text: `${plural(tests.length, "test")} of ${steps} both passed and failed on the same commit and the same machine`,
-                  fix: "make them deterministic",
-                  list: named(tests),
-              },
-          ]
-        : [
-              {
-                  kind,
-                  text: `${plural(tests.length, "test")} of ${steps} failed again and again on one machine and passed again and again on another, on the same commit`,
-                  fix: "find what differs between the machines",
-                  list: named(tests),
-              },
-          ];
+    return [
+        {
+            kind: "machine",
+            text: `${plural(tests.length, "test")} of ${stepsOf(tests)} failed again and again on one machine and passed again and again on another, on the same commit`,
+            fix: "find what differs between the machines",
+            list: named(tests, (test) => test.test),
+        },
+    ];
 }
 
 function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], frame: Frame): AttentionItem[] {
     const recorded = (pull: MergedPull) => events.some((event) => event.branch === pull.branch && time(event.at) <= time(pull.mergedAt));
     const firstRecorded = Math.min(...merged.filter(recorded).map((pull) => time(pull.mergedAt)));
     const from = Math.max(frame.garden === null ? frame.since : time(frame.garden), firstRecorded - 1);
-    const numbers = merged
-        .filter((pull) => time(pull.mergedAt) > from && !recorded(pull))
-        .map((pull) => pull.number)
-        .sort((a, b) => a - b);
-    if (numbers.length === 0) return [];
+    const blind = merged.filter((pull) => time(pull.mergedAt) > from && !recorded(pull));
+    if (blind.length === 0) return [];
+    const numbers = blind.map((pull) => pull.number).sort((a, b) => a - b);
+    const to = Math.max(...blind.map((pull) => time(pull.mergedAt)));
+    const onMain = events.some((event) => event.branch === MAIN_BRANCHES[0] && time(event.at) > from && time(event.at) <= to);
     const period = frame.garden === null ? "in the period" : `since the garden of ${frame.garden.slice(0, 10)}`;
     return [
         {
             kind: "unseen",
             text: `${plural(numbers.length, "pull request")} merged ${period} ${numbers.length === 1 ? "has" : "have"} no record of agent work, here or on suwgate-history, so the garden sum does not see ${numbers.length === 1 ? "it" : "them"}`,
-            fix: "run the suwgate plugin's hooks where pull requests are made: a Claude Code cloud session sends its records to suwgate-history",
+            fix: onMain
+                ? `the agent work of that time was recorded under ${MAIN_BRANCHES[0]}, the branch of the folder its session started in, not of the worktree it worked in; the timing hook now records the worktree's branch, so pull requests made from now on are seen, and these stay unseen until the next garden`
+                : "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history",
             list: numbers.map((number) => `#${number}`),
         },
     ];
@@ -458,7 +487,7 @@ export function attentionOf(input: AttentionInput): AttentionItem[] {
             .map((hook): AttentionItem => ({ kind: "hook", text: `the ${hook.id} hook is not wired`, fix: `wire it in ${hook.where}` })),
         ...stuck(live, input.liveBranches, input.workedAt),
         ...flakyItems(input.flaky),
-        ...testsItem("machine", input.machine),
+        ...machineItems(input.machine),
     ];
 }
 
@@ -558,12 +587,11 @@ function breakoutsOf(data: Omit<DashboardData, "breakouts" | "garden" | "later">
         })),
         { section: "findings", row: "review noise", column: "since the last garden", figure: data.findings.noise },
         { section: "findings", row: "fixes of fresh code", column: "since the last garden", figure: data.findings.fresh },
-        ...data.exceptions.groups.map((group) => ({
-            section: "exceptions" as const,
-            row: EXCEPTION_LABEL[group.group],
-            column: "items",
-            figure: group.count,
-        })),
+        ...data.exceptions.groups.flatMap((group) =>
+            group.count === null
+                ? []
+                : [{ section: "exceptions" as const, row: EXCEPTION_LABEL[group.group], column: "items", figure: group.count }],
+        ),
     ];
     return all.filter((one) => one.figure.trend.off === "worse").map((one) => ({ ...one, question: QUESTION[one.section] }));
 }
@@ -583,9 +611,10 @@ export function gardenState(merged: readonly MergedPull[], runs: readonly RunRec
     const sorted = merged.toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
     const gardens = gardensOf(sorted);
     const local = runs.filter((run) => !run.ci).toSorted(oldestFirst);
+    const ci = runs.filter((run) => run.ci);
     const ordered = events.toSorted(oldestFirst);
-    const raw = sorted.flatMap((pull) => pullOf(pull, sorted, local, ordered) ?? []);
-    const sizes = sizesOf(raw, gardens[0]?.from ?? null);
+    const raw = sorted.flatMap((pull) => pullOf(pull, sorted, local, ci, ordered) ?? []);
+    const sizes = sizesOf(raw);
     const pulls = raw.map((pull) => sized(pull, sizes));
     const sum = gardenSum(pulls, gardens);
     return {
@@ -596,7 +625,7 @@ export function gardenState(merged: readonly MergedPull[], runs: readonly RunRec
         pulls,
         sizes,
         sum,
-        due: sum.countedPulls.length > 0 && sum.excessPulls >= sum.costPulls,
+        due: sum.costPulls !== null && sum.countedPulls.some((pull) => pull.adds !== null) && sum.excessPulls >= sum.costPulls,
     };
 }
 
@@ -653,7 +682,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         rounds: rounds(pulls, local, frame),
         asked: asked(pulls, events, input.askRules, frame),
         parallel: parallel(local, frame),
-        structure: structure(input.runs, input.code, input.past, input.commits, gardenTimes, frame),
+        structure: structure(input.runs, input.code, input.past, input.commits, frame),
         findings: findings(input.findings, merged, pulls, input.fresh, gardenTimes, local[0]?.at ?? new Date(since).toISOString(), frame),
         exceptions: exceptions(input.exceptions, frame),
     };
@@ -661,7 +690,12 @@ export function collectDashboard(input: DashboardInput): DashboardData {
     const questions = [...new Set(breakouts.map((one) => one.question))].sort((a, b) => a - b);
     const queue = queueOf(base, input.gateChanges, frame.garden);
     const garden: GardenDue = { due, ...sum, since: frame.garden, breakouts: breakouts.length, questions, queue };
-    return { ...base, breakouts, garden, later: [...(due ? [gardenItem(garden, last)] : []), ...leftoverItems(left, now)] };
+    return {
+        ...base,
+        breakouts,
+        garden,
+        later: [...(due && sum.costPulls !== null ? [gardenItem(garden, sum.costPulls, last)] : []), ...leftoverItems(left, now)],
+    };
 }
 
 function queueOf(
@@ -688,7 +722,7 @@ function list(numbers: readonly (number | string)[]): string {
     return numbers.length < 2 ? numbers.join("") : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
 }
 
-function gardenItem(garden: GardenDue, last: GardenView | null): AttentionItem {
+function gardenItem(garden: GardenDue, cost: number, last: GardenView | null): AttentionItem {
     const pulls = (value: number) => `${Number(value.toFixed(1))} ${Number(value.toFixed(1)) === 1 ? "PR" : "PRs"}`;
     const reference = last === null ? "than at the first measurements" : `than right after the garden of ${last.at.slice(0, 10)}`;
     const price = last === null ? "a garden costs" : "that garden cost";
@@ -698,7 +732,7 @@ function gardenItem(garden: GardenDue, last: GardenView | null): AttentionItem {
             : ` · ${plural(garden.breakouts, "number grows", "numbers grow")} faster than ${garden.breakouts === 1 ? "its" : "their"} trend, in ${garden.questions.length === 1 ? "question" : "questions"} ${list(garden.questions)}`;
     return {
         kind: "garden",
-        text: `time for garden: pull requests cost ${pulls(garden.excessPulls)} more ${reference}, and ${price} ${pulls(garden.costPulls)}${grows}`,
+        text: `time for garden: pull requests cost ${pulls(garden.excessPulls)} more ${reference}, and ${price} ${pulls(cost)}${grows}`,
         fix: "run /suwgate:garden",
     };
 }

@@ -350,6 +350,25 @@ describe("the gate as ship runs it", () => {
         });
     });
 
+    it("AC-dashboard-71: records how many tests a step ran, read from its report before the rerun", async () => {
+        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
+        const events: string[][] = [];
+        const catalog = flaky(events);
+
+        await check({
+            cwd: root,
+            quick: false,
+            verbose: false,
+            env: { PATH: process.env["PATH"], CI: "true" },
+            catalog: { ...catalog, executedTests: (_run, step) => (step !== "full-test" ? null : events.length === 0 ? 150 : 2) },
+            mode: "full",
+        });
+
+        const steps = readRuns(root).at(-1)?.steps ?? [];
+        expect(steps.find((step) => step.id === "full-test")?.tests).toBe(150);
+        expect(steps.filter((step) => step.id !== "full-test").every((step) => step.tests === undefined)).toBe(true);
+    });
+
     it("AC-dashboard-44: does not rerun outside CI", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
         const events: string[][] = [];

@@ -1,10 +1,55 @@
 # @maniumek/suwgate
 
+## 0.46.0
+
+### Minor Changes
+
+- The dashboard shows what waited unseen. Now has a red CI run with no test named whose commit went green on a later run (a flaky step, with the CI minutes it cost), the broken runs since the last cleaning (5 or more tests of one step failed at once), and every open pull request with a PR proof and green CI, with how long it has waited for the owner's yes. Keep in mind has the branches and worktrees of merged pull requests that still exist and the local branches with commits and no pull request, each with its age. `dashboard --json` stays `schemaVersion` 7 and only gains fields: `flakyRuns`, `waiting`, `leftovers`, `at` on each `broken` run, and the panel kinds `broken`, `waiting` and `leftover`; a reader of version 7 reads them or ignores them.
+
+## 0.45.0
+
+### Minor Changes
+
+- The dashboard's quality questions show what was not measured instead of a default. Question 8 says "not checked yet" for workarounds, numbers without a reason and promises without a guard when the repository has no `suwgate-garden.yml`, and a switched-off guard that nothing touched since the last cleaning is "not changed since the garden", not "yes, at garden", which stays only for what garden recorded it tried. Question 9 says "no measured garden cost" when a pull request of the last cleaning has no work record or nothing to compare with, and then nothing is due; a pull request with fewer than 5 to compare with shows "no reference" and adds nothing to the sum, instead of borrowing the mean of a smaller group. The files to untangle leave out a file changed once that reaches no other file. Review findings left unfixed in free text in a pull request description ("Review findings left unfixed: …", a list under it, or a heading with "left unfixed") count as review noise; the merged pull requests are read again once for it. `dashboard --json` is now `schemaVersion` 7: `garden.costPulls`, `countedPulls[].usualMs` and `adds`, and `exceptions.groups[].count` may be `null` (not measured), and an exception's status may be "not changed since the garden"; a reader of version 6 handles these nulls.
+
+## 0.44.1
+
+### Patch Changes
+
+- The .NET dependency graph of the dashboard's structure and hidden coupling sees a type named in the hole of an interpolated string (`$"{Prompt.Listed(x)}"`, also when the hole holds a string of its own, and the `{{x}}` holes of a `$$"""` raw string), which it took for text, so such a file no longer shows a hidden coupling with the type it uses.
+
+## 0.44.0
+
+### Minor Changes
+
+- 72f506e: The dashboard's speed questions show only what was measured. A number with no measurement says so instead of showing 0 or a default.
+  
+  - Question 1: the number in a row is the last point of its line, and its change is against the same measure on the last day before the last garden. Kind and size come only from a ship of 0.40.4 on. Sizes are thirds of every pull request with lines, with no window. A pull request is a bug fix from a `fix/` branch, from a `Behaviour unchanged: bug fix` or `Kind: bug fix` line in its description, or from a test that was red before.
+  - Question 2: the gate and waiting for CI come from the run records of the pull request's branch.
+  - Question 3: each ship reason counts only from the suwgate version that records it. An older round is `null`, not 0. `redSteps` names only a step that failed itself, not one marked failed in 0 s because a step it needs failed.
+  - Question 4: every stop of the period counts by command (`inPeriod`), also off the branch of a merged pull request. `leftOut` is only the stops without the whole record.
+  - Question 5: a step is compared only with the same work alone: the same mode and the same number of tests, which each step record now keeps as `tests`. `rows[].medianSeconds` is replaced by `slower`. With no sound comparison, nothing is advised.
+  - A trend gets no channel when every point before the garden is the same.
+  
+  For a reader of `--json`: `schemaVersion` is 6.
+  - `parallel.rows[].medianSeconds` is now `slower`.
+  - `asked.rows[]` has `inPeriod`.
+  - `rounds.rows[].rounds.value` can be `null`.
+  - `cost.pulls[]`: `kinds` is now `minutes` (minutes per kind of work, only the kinds measured), `reasoned` is now `shipRounds` (`null` when a ship had no reason), `timed` is new, and `rounds` lists every reason its ships' version records, 0 included.
+  - every `trend` has `flat`: no channel because every point before the garden is the same.
+  - `parallel` is `{ step: null, rows: [] }` until two or more runs at once are compared with the same work alone.
+
+## 0.43.0
+
+### Minor Changes
+
+- The dashboard's hidden coupling counts all of master's history up to each day, so a garden no longer drops it to 0 by restarting the count: a pair falls only when it gets a dependency, a file goes away or the files change apart. The big charts draw one dashed line per day of gardens and suwgate versions, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or keyboard focus. Its touch band is 44 px on every screen.
+
 ## 0.42.0
 
 ### Minor Changes
 
-- The dashboard shows what waited unseen. Now has a red CI run with no test named whose commit went green on a later run (a flaky step, with the CI minutes it cost), the broken runs since the last cleaning (5 or more tests of one step failed at once), and every open pull request with a PR proof and green CI, with how long it has waited for the owner's yes. Keep in mind has the branches and worktrees of merged pull requests that still exist and the local branches with commits and no pull request, each with its age. `dashboard --json` stays `schemaVersion` 5 and only gains fields: `flakyRuns`, `waiting`, `leftovers`, `at` on each `broken` run, and the panel kinds `broken`, `waiting` and `leftover`; a reader of version 5 reads them or ignores them.
+- The dashboard's Now shows only what is still a problem. Each flaky test names the day it last failed, and leaves Now once it passed so many runs in a row since then that, at its failure rate from its first to its last failure, the streak has less than 1 chance in 100 to be luck; `--json` keeps it, with `lastFailed`, `passedSince` and `passesNeeded`. The timing hook records the branch of the checkout a call works in (the file it changes, the last `cd` or `git -C`, else its folder), and an event with no file and no command (a skill call, a subagent's start or end, a prompt, a turn's end) takes the branch of the same agent's last event, so a session started in the main checkout whose agent works in a worktree no longer records its work under master. The unseen item names its cause: that time's agent work was recorded under master, or none was. Nothing to change in a repository; records written before stay under the branch they name.
 
 ## 0.41.0
 
