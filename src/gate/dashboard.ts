@@ -588,9 +588,10 @@ export function gardenState(merged: readonly MergedPull[], runs: readonly RunRec
     const sorted = merged.toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
     const gardens = gardensOf(sorted);
     const local = runs.filter((run) => !run.ci).toSorted(oldestFirst);
+    const ci = runs.filter((run) => run.ci);
     const ordered = events.toSorted(oldestFirst);
-    const raw = sorted.flatMap((pull) => pullOf(pull, sorted, local, ordered) ?? []);
-    const sizes = sizesOf(raw, gardens[0]?.from ?? null);
+    const raw = sorted.flatMap((pull) => pullOf(pull, sorted, local, ci, ordered) ?? []);
+    const sizes = sizesOf(raw);
     const pulls = raw.map((pull) => sized(pull, sizes));
     const sum = gardenSum(pulls, gardens);
     return {
@@ -647,7 +648,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         rounds: rounds(pulls, local, frame),
         asked: asked(pulls, events, input.askRules, frame),
         parallel: parallel(local, frame),
-        structure: structure(input.runs, input.code, input.past, input.commits, gardenTimes, frame),
+        structure: structure(input.runs, input.code, input.past, input.commits, frame),
         findings: findings(input.findings, merged, pulls, input.fresh, gardenTimes, local[0]?.at ?? new Date(since).toISOString(), frame),
         exceptions: exceptions(input.exceptions, frame),
     };

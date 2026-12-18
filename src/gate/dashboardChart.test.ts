@@ -27,7 +27,7 @@ describe("the numbers and lines of the dashboard", () => {
     });
 
     it("draws a dashed line with the count when there is no channel, and the band, the carried trend and a coloured dot when there is", () => {
-        const values = [...Array.from({ length: 12 }, () => 20), ...Array.from({ length: 5 }, () => 60)];
+        const values = [...Array.from({ length: 12 }, (_, index) => 20 + (index % 2)), ...Array.from({ length: 5 }, () => 60)];
         const all = points(values);
         const gardenAt = all[12]?.at ?? "";
         const broke = figure("min", 60, 20, 17, trendOf(all, gardenAt, 12, 5));

@@ -19,6 +19,7 @@ const LEFT_IN_TEXT = /\bleft unfixed\b[^:\n]*:[ \t]*(.*)$/i;
 const NONE = /^none\b/i;
 const NOTHING_LEFT = /\bnothing\b[^:\n]*\bleft unfixed\b/i;
 const CACHE_VERSION = 2;
+const BUG_FIX = /^[^\w\n]*(?:behaviour unchanged|kind)[^\w\n]*:[^\w\n]*bug fix\b/im;
 
 export interface ReviewFinding {
     kind: string;
@@ -134,7 +135,8 @@ function readCache(root: string): Cache {
         const parsed = JSON.parse(readFileSync(file, "utf8")) as { version?: unknown; syncedTo?: unknown; pulls?: unknown };
         const pulls = typeof parsed.pulls === "object" && parsed.pulls !== null ? (parsed.pulls as Cache["pulls"]) : {};
         const to = typeof parsed.syncedTo === "string" && !Number.isNaN(Date.parse(parsed.syncedTo)) ? parsed.syncedTo : null;
-        return parsed.version === CACHE_VERSION
+        return parsed.version === CACHE_VERSION &&
+            Object.values(pulls).every((pull) => Array.isArray(pull.files) && typeof pull.bugFix === "boolean")
             ? { version: CACHE_VERSION, syncedTo: to, pulls }
             : { version: CACHE_VERSION, syncedTo: null, pulls: {} };
     } catch {
@@ -175,6 +177,7 @@ function listedPull(value: unknown): (MergedPull & { body: string; files: string
         branch: item.headRefName,
         createdAt: item.createdAt,
         mergedAt: item.mergedAt,
+        bugFix: typeof item.body === "string" && BUG_FIX.test(item.body),
         body: typeof item.body === "string" ? item.body : "",
         files,
     };

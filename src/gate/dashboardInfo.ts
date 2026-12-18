@@ -42,7 +42,7 @@ function noData(text: string): string {
 function sizes(data: DashboardData): string {
     const found = data.cost.sizes;
     if (found === null) return small("sizes come once 5 pull requests have their lines of product code");
-    return `${chips([`small ≤ ${found.small} lines`, `medium ${found.small + 1}–${found.medium}`, `large &gt; ${found.medium}`])}${small(`changed lines of product code · thirds of the first ${found.measured} PRs, frozen`)}`;
+    return `${chips([`small ≤ ${found.small} lines`, `medium ${found.small + 1}–${found.medium}`, `large &gt; ${found.medium}`])}${small(`changed lines of product code · thirds of all ${found.measured} PRs that have them`)}`;
 }
 
 function fewer(data: DashboardData): string {
@@ -63,7 +63,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 map([
                     ["new criterion", "new feature"],
                     ["changed criterion", "behaviour change"],
-                    ["test red before", "bug fix"],
+                    ["fix/ branch, “bug fix” in its description, or a test red before", "bug fix"],
                     ["no product code", "no code"],
                     ["anything else", "refactor"],
                 ]),
@@ -72,6 +72,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                     ["agent work", "question 2: which work grew"],
                     ["rounds", "question 3: why ship ran again"],
                 ]),
+                small("kind and size only from ship of suwgate 0.40.4 on: an older ship counted the diff from a stale master"),
                 noData(`${RECORDED_BY_TIMING}; kind and size by suwgate ship`),
                 ...shared,
             ];
@@ -79,13 +80,16 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
             return [
                 watch("which work to speed up first?"),
                 counts(["minutes of one kind of work on a branch", "median over merged PRs"]),
+                small(
+                    "the gate: seconds of the ship runs on its branch · waiting for CI: seconds of the CI runs of its branch · the rest: the timing hook",
+                ),
                 grows([
                     ["the gate", "speed up its slowest step"],
                     ["waiting for CI", "speed up CI's slowest step"],
                     ["the agent's own work", "question 6: does the code tangle?"],
                 ]),
                 small("waiting for your yes: question 4"),
-                noData(RECORDED_BY_TIMING),
+                noData(`${RECORDED_BY_RUNS}; ${RECORDED_BY_TIMING}`),
                 ...shared,
             ];
         case "rounds": {
@@ -100,6 +104,9 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                               `counted since ${day(since)}, when ship began recording why it runs · ${leftOut} earlier rounds left out · ${withoutReason} later rounds without a reason`,
                           ),
                       ]),
+                small(
+                    "a reason counts from the suwgate version that gave it its meaning, 0.36.0 for all but the main branch: a PR with an older round has no value for it, not 0",
+                ),
                 grows([
                     ["main branch moved", "fewer or shorter branches"],
                     ["red ship", "garden: which step, from --json"],
@@ -116,7 +123,8 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
         case "asked":
             return [
                 watch("how often does an agent stop for your yes? · ideal 0"),
-                counts(["stops of one kind on a PR's branch", "÷ merged PRs"]),
+                counts(["in the period", "every stop of one kind, wherever it was recorded"]),
+                counts(["per pull request", "stops of one kind on a PR's branch", "÷ merged PRs"]),
                 small("fix, from what was recorded at the stop · first match wins"),
                 map([
                     ["in your ask rules", "your yes"],
@@ -124,9 +132,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                     ["2+ commands chained", "split · garden teaches one command at a time"],
                     ["anything else", "your yes"],
                 ]),
-                ...(data.asked.leftOut === 0
-                    ? []
-                    : [small(`${data.asked.leftOut} stops without the whole record or outside a merged PR's branch are left out`)]),
+                ...(data.asked.leftOut === 0 ? [] : [small(`${data.asked.leftOut} stops without the whole record are left out`)]),
                 grows([
                     ["your yes", "ask why the agent needs it so often"],
                     ["allow rule or split", "garden"],
@@ -137,14 +143,19 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
         case "parallel":
             return [
                 watch("how many runs at once pay off?"),
-                counts(["runs at once", "× time alone ÷ time at once"]),
-                small("2 at once, each 60 s instead of 53 s → 2 × 53 ÷ 60 = 1.8× the work of one run"),
-                map([
-                    ["the highest ×", "the best number of agents at once"],
-                    ["below 1×", "at once loses: run fewer"],
-                ]),
-                small("a median needs 5 runs"),
-                noData(RECORDED_BY_RUNS),
+                counts(["time vs alone", "a run's time ÷ the same work alone", "same step, mode and number of tests"]),
+                counts(["work done", "runs at once ÷ time vs alone"]),
+                small("2 at once, each 1.13× as long as alone → 2 ÷ 1.13 = 1.8× the work of one run"),
+                ...(data.parallel.step !== null
+                    ? [
+                          map([
+                              ["the highest ×", "the best number of agents at once"],
+                              ["below 1×", "at once loses: run fewer"],
+                          ]),
+                      ]
+                    : []),
+                small("a median needs 5 runs: of the same work alone, and at each number of runs at once"),
+                noData(`${RECORDED_BY_RUNS}, with the number of tests of each step`),
             ];
         case "structure":
             return [
@@ -153,7 +164,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 counts(["largest tangle", "files that all depend on each other"]),
                 counts([
                     "hidden coupling",
-                    "pairs of files changed together on master since the last garden more often than chance (under 1 in 100)",
+                    "pairs of files changed together in all of master's history up to that day more often than chance (under 1 in 100)",
                     "with no dependency between them",
                 ]),
                 grows([["any of the three", "garden untangles first where files change most × reach, from --json"]]),

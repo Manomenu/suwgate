@@ -106,4 +106,33 @@ describe("the dependencies of C# files", () => {
         expect(linked.get("Deep/Child.cs")).toEqual(["Root.cs"]);
         expect(linked.get("Deep/Timer.cs")).toEqual(["Shared/Clock.cs"]);
     });
+
+    it("sees a type named in the hole of an interpolated string, and not one named in its text", () => {
+        const files = ["Prompt.cs", "Tools.cs", "Note.cs"];
+        const texts = {
+            "Prompt.cs": "namespace App;\npublic static class Prompt { }",
+            "Note.cs": "namespace App;\npublic static class Note { }",
+            "Tools.cs":
+                'namespace App;\nsealed class Tools { string a = $"the Note facts {Prompt.Listed(x)} and {{Note}}"; string b = $@"Note {Prompt.Of()}"; }',
+        };
+
+        expect(csharpGraph(files, reader(texts)).get("Tools.cs")).toEqual(["Prompt.cs"]);
+    });
+
+    it("sees a type in a hole that holds a string of its own, and reads a raw string's holes by its count of $", () => {
+        const files = ["Prompt.cs", "Note.cs", "Case.cs", "Registry.cs", "Raw.cs"];
+        const texts = {
+            "Prompt.cs": "namespace App;\npublic static class Prompt { }",
+            "Note.cs": "namespace App;\npublic static class Note { }",
+            "Case.cs": "namespace App;\npublic static class Case { }",
+            "Registry.cs":
+                'namespace App;\nsealed class Registry { string a = $"unknown: {string.Join(", ", wrong.Select(Case.Of))}. Note"; char b = \'{\'; }',
+            "Raw.cs": 'namespace App;\nsealed class Raw { string a = $$"""x {Note} {{Prompt.Of()}} y"""; }',
+        };
+
+        const linked = csharpGraph(files, reader(texts));
+
+        expect(linked.get("Registry.cs")).toEqual(["Case.cs"]);
+        expect(linked.get("Raw.cs")).toEqual(["Prompt.cs"]);
+    });
 });

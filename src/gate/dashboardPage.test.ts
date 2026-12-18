@@ -26,7 +26,7 @@ function section(html: string, id: string): string {
 
 const busy = (): Partial<DashboardInput> => ({
     ...withPulls([
-        ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+        ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, wobble: 2, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
         ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
         shipped(30, gardenPull(30).branch, 930, { kind: "refactor", lines: 50, workMinutes: 20 }),
     ]),
@@ -155,7 +155,7 @@ describe("the dashboard page", () => {
             expect(table.startsWith('<tr class="head">')).toBe(true);
             if (id !== "exceptions") expect(new Set(rows).size).toBe(1);
         }
-        expect(section(html, "cost")).toMatch(/<td class="num">20 min<\/td><td class="d"><\/td><td class="sp">/);
+        expect(section(html, "cost")).toMatch(/<td class="num">1<\/td><td class="d"><\/td><td class="sp">/);
     });
 
     it("AC-dashboard-15: uses colour only through the state variables on marks, changes and chart dots, and follows the system theme", () => {
@@ -182,7 +182,30 @@ describe("the dashboard page", () => {
             /<div class="cr cr-cost-d0"><div class="crhead"><span>Agent work per pull request · feature · small<\/span><label class="crclose" for="cost-none" aria-label="close">✕<\/label><\/div><svg class="chart"/,
         );
         expect(html).toContain("#cost:has(#cost-d0:checked) .cr-cost-d0{display:block}");
-        expect(cost).toContain(">garden</text>");
+    });
+
+    it("AC-dashboard-68: draws one event line a day, whose text names everything of that day", () => {
+        const data = collected(busy());
+        const garden = data.gardens[0]?.at ?? "";
+        const later = (hours: number) => new Date(Date.parse(garden) + hours * 3_600_000).toISOString();
+        const html = renderDashboard({
+            ...data,
+            versions: [
+                { at: later(-1), version: "0.36.0" },
+                { at: later(1), version: "0.38.0" },
+                { at: later(2), version: "0.40.6" },
+                { at: later(72), version: "0.41.0" },
+            ],
+        });
+        const chart = section(html, "cost").slice(section(html, "cost").indexOf('<svg class="chart"'));
+        const lines = chart.slice(0, chart.indexOf("</svg>")).match(/<g class="event"[\s\S]*?<\/g>/g) ?? [];
+        const named = (date: string) =>
+            `${new Date(date).getUTCDate()} ${new Date(date).toLocaleString("en", { month: "short", timeZone: "UTC" })}`;
+
+        const label = (line: string) => text(/<text[^>]*>[^<]*<\/text>/.exec(line)?.[0] ?? "").trim();
+
+        expect(lines.map(label)).toEqual([`${named(garden)}: suwgate 0.36.0–0.40.6 · garden`, `${named(later(72))}: suwgate 0.41.0`]);
+        expect(lines.every((line) => line.match(/<line class="marker"/g)?.length === 1)).toBe(true);
     });
 
     it("AC-dashboard-53: writes a ⚠ line under the title for each number that grows faster than its trend, and a dashed line with the count when too few", () => {
@@ -196,7 +219,7 @@ describe("the dashboard page", () => {
     });
 
     it("AC-dashboard-37: shows no number of pull requests beside a row", () => {
-        expect(text(section(page(busy()), "cost"))).not.toMatch(/17|PRs/);
+        expect(text(section(page(busy()), "cost"))).not.toMatch(/\b17\b|PRs/);
     });
 
     it("AC-dashboard-56: shows each group of exceptions with its count and each item with its reason, since and status", () => {

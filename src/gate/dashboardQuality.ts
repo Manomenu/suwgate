@@ -71,7 +71,6 @@ export function structure(
     code: readonly CodePart[],
     past: readonly PastDay[],
     commits: readonly Commit[],
-    gardens: readonly string[],
     frame: Frame,
 ): StructurePart[] {
     const now = new Date(frame.now).toISOString();
@@ -90,15 +89,10 @@ export function structure(
         const tanglePoints = measured.map((point) => ({ at: point.at, value: point.tangle }));
         const couplingPoints = days(frame.since, frame.now).map((day) => ({
             at: dayIso(day),
-            value: hiddenCoupling(
-                commits,
-                pastGraphs.get(day) ?? graph,
-                gardenBefore(gardens, endOf(day)) ?? dayIso(frame.since),
-                endOf(day),
-            ).length,
+            value: hiddenCoupling(commits, pastGraphs.get(day) ?? graph, endOf(day)).length,
         }));
         const from = frame.garden ?? dayIso(frame.since);
-        const pairs = hiddenCoupling(commits, graph, from, now);
+        const pairs = hiddenCoupling(commits, graph, now);
         const last = measured.at(-1);
         return {
             profile,

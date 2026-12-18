@@ -11,8 +11,6 @@ const RIGHT = 16;
 const TOP = 16;
 const BOTTOM = 28;
 const LABELS = 6;
-const MARKER_GAP = 8;
-const TICK_CHARACTER = 6.5;
 
 const DAILY: ReadonlySet<Unit> = new Set(["%", "files", "pairs", "items"]);
 
@@ -137,8 +135,12 @@ export function spark(figure: Figure, garden: string | null, gardens: readonly s
         return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="no points yet"></svg>`;
     const pulls = figure.trend.before + figure.trend.after;
     if (figure.trend.channel === null) {
-        const { scale } = scaleOf(points, figure.trend, { ...box, left: FEW_TEXT }, null);
-        return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="too few for a trend"><polyline class="few" points="${pointsOf(scale, points)}"/><text class="few" x="2" y="${SPARK_HEIGHT / 2 + 3}">${pulls} ${DAILY.has(figure.unit) ? "days" : "PRs"}</text></svg>`;
+        const { flat } = figure.trend;
+        const { scale } = scaleOf(points, figure.trend, flat ? box : { ...box, left: FEW_TEXT }, null);
+        const label = flat
+            ? `aria-label="no trend: every point before the garden is the same"><polyline class="few" points="${pointsOf(scale, points)}"/>`
+            : `aria-label="too few for a trend"><polyline class="few" points="${pointsOf(scale, points)}"/><text class="few" x="2" y="${SPARK_HEIGHT / 2 + 3}">${pulls} ${DAILY.has(figure.unit) ? "days" : "PRs"}</text>`;
+        return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" ${label}</svg>`;
     }
     const { scale, start, end } = scaleOf(points, figure.trend, box, null);
     const ticks = gardens
@@ -179,19 +181,12 @@ export function bigChart(figure: Figure, title: string, garden: string | null, m
                 : "",
         )
         .join("");
-    const inside = markers.filter((marker) => marker.at >= first.at && marker.at <= last.at);
-    let freeFrom = Number.NEGATIVE_INFINITY;
-    const marks = inside
+    const marks = markers
+        .filter((marker) => marker.at >= first.at && marker.at <= last.at)
         .map((marker) => {
             const x = scale.x(marker.at);
-            const width = 4 + marker.label.length * TICK_CHARACTER;
-            const nearEnd = x + width > WIDTH - RIGHT;
-            const named = (nearEnd ? x - width : x) >= freeFrom;
-            if (named) freeFrom = Math.max(x, nearEnd ? x : x + width) + MARKER_GAP;
-            const text = named
-                ? `<text class="label" x="${(nearEnd ? x - 4 : x + 4).toFixed(1)}" y="${TOP - 4}" text-anchor="${nearEnd ? "end" : "start"}">${escapeHtml(marker.label)}</text>`
-                : "";
-            return `<line class="marker" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${TOP}" y2="${box.bottom}"/>${text}`;
+            const left = x > (box.left + box.right) / 2;
+            return `<g class="event" tabindex="0" aria-label="${escapeHtml(marker.label)}"><line class="hit" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="0" y2="${box.bottom}"/><line class="marker" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${TOP}" y2="${box.bottom}"/><text class="label" x="${(left ? x - 4 : x + 4).toFixed(1)}" y="${TOP - 4}" text-anchor="${left ? "end" : "start"}">${escapeHtml(marker.label)}</text></g>`;
         })
         .join("");
     const dots = points

@@ -66,6 +66,12 @@ svg .dot.flat{fill:var(--ink)}
 svg .point{fill:var(--ink)}
 svg .grid{stroke:var(--line)}
 svg .marker{stroke:var(--muted);stroke-dasharray:3 3}
+svg .event .hit{stroke:transparent;stroke-width:44px;vector-effect:non-scaling-stroke;pointer-events:stroke}
+svg .event{cursor:pointer;outline:none}
+svg .event text{display:none;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+svg .event.on text,svg .event:focus-visible text{display:block}
+svg .event.on .marker,svg .event:focus-visible .marker{stroke:var(--text)}
+@media (hover:hover){body:not(:has(.event.on)) svg .event:hover text{display:block}body:not(:has(.event.on)) svg .event:hover .marker{stroke:var(--text)}}
 svg .label{fill:var(--muted);font-size:11px}
 svg.chart{width:100%;height:auto;display:block}
 .pickin{position:absolute;opacity:0;pointer-events:none}
@@ -162,16 +168,16 @@ function toggled(scope: string, id: string, shows: string): string {
 }
 
 export const INFO_TOGGLE = `<script>
-const closeAll = (except) => document.querySelectorAll(".info.on").forEach((one) => one !== except && one.classList.remove("on"));
+const closeAll = (except) => document.querySelectorAll(".info.on, .event.on").forEach((one) => one !== except && one.classList.remove("on"));
 document.addEventListener("click", (event) => {
-    const info = event.target.closest(".info");
+    const info = event.target.closest(".info, .event");
     closeAll(info);
     if (info !== null && event.target.closest(".tip") === null) info.classList.toggle("on");
 });
 document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     closeAll(null);
-    if (document.activeElement?.classList.contains("info")) document.activeElement.blur();
+    if (document.activeElement?.matches(".info, .event")) document.activeElement.blur();
 });
 </script>`;
 
@@ -244,6 +250,22 @@ function warnLines(data: DashboardData, id: SectionId): string {
         .join("");
 }
 
+function markersOf(data: DashboardData): Marker[] {
+    const events = [
+        ...data.versions.map((one) => ({ at: one.at, version: one.version })),
+        ...data.gardens.map((garden) => ({ at: garden.at, version: null })),
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    const days = Map.groupBy(events, (event) => event.at.slice(0, 10));
+    return [...days.values()].flatMap((same) => {
+        const [first] = same;
+        if (first === undefined) return [];
+        const versions = same.flatMap((event) => (event.version === null ? [] : [event.version]));
+        const range = versions.length === 0 ? [] : [`suwgate ${[...new Set([versions[0], versions.at(-1)])].join("–")}`];
+        const gardens = same.some((event) => event.version === null) ? ["garden"] : [];
+        return [{ at: first.at, label: `${day(first.at)}: ${[...range, ...gardens].join(" · ")}` }];
+    });
+}
+
 interface Built {
     body: string;
     css: string[];
@@ -254,10 +276,7 @@ function section(data: DashboardData, id: SectionId, build: (charts: Charts) => 
         id,
         data.gardens.at(-1)?.at ?? null,
         data.gardens.map((garden) => garden.at),
-        [
-            ...data.gardens.map((garden) => ({ at: garden.at, label: "garden" })),
-            ...data.versions.map((one) => ({ at: one.at, label: `suwgate ${one.version}` })),
-        ].sort((a, b) => a.at.localeCompare(b.at)),
+        markersOf(data),
     );
     const content = build(charts);
     const body = `<section id="${id}"><h2>${NUMBER[id]}. ${escapeHtml(TITLE[id])}${info(sectionInfo(id, data))}</h2>${warnLines(data, id)}${content}${charts.details()}</section>`;
@@ -277,7 +296,7 @@ function costBody(data: DashboardData, charts: Charts): string {
 }
 
 function workBody(data: DashboardData, charts: Charts): string {
-    if (data.work.length === 0) return empty("No data: no merged pull request has the agent's work recorded on its branch.");
+    if (data.work.length === 0) return empty("No data: no merged pull request has a run or the agent's work recorded on its branch.");
     return table([
         headRow("kind of work", groupHead("per pull request")),
         ...data.work.map(
@@ -300,25 +319,29 @@ function roundsBody(data: DashboardData, charts: Charts): string {
 }
 
 function askedBody(data: DashboardData, charts: Charts): string {
-    if (data.asked.rows.length === 0) return empty("No data: no stop for your yes was recorded on the branch of a merged pull request.");
+    if (data.asked.rows.length === 0) return empty("No data: no stop for your yes was recorded in the period.");
     return table([
-        headRow("what stopped the agent", `${groupHead("per pull request")}<th class="num">fix</th>`),
+        headRow("what stopped the agent", `<th class="num">in the period</th>${groupHead("per pull request")}<th class="num">fix</th>`),
         ...data.asked.rows.map(
             (row) =>
-                `<tr><td class="name">${escapeHtml(row.asked)}</td>${figureCells(row.stops, charts, `Stops per pull request · ${row.asked}`)}<td class="num">${escapeHtml(row.fix)}</td></tr>`,
+                `<tr><td class="name">${escapeHtml(row.asked)}</td><td class="num">${row.inPeriod}</td>${figureCells(row.stops, charts, `Stops per pull request · ${row.asked}`)}<td class="num">${escapeHtml(row.fix)}</td></tr>`,
         ),
     ]);
 }
 
 function parallelBody(data: DashboardData): string {
     const { step, rows } = data.parallel;
-    if (step === null) return empty("No data: no step has five runs yet.");
+    if (step === null) {
+        return empty(
+            "No data: runs at once are compared on the same work, and no test step has five runs of one work alone and five at one number of runs at once.",
+        );
+    }
     const top = Math.max(0, ...rows.map((row) => row.work ?? 0));
     return table([
-        `<tr class="head"><th class="name">runs at once</th><th class="num">${escapeHtml(step)}, median</th><th class="num">work done</th><th class="trackcell"></th></tr>`,
+        `<tr class="head"><th class="name">runs at once</th><th class="num">${escapeHtml(step)}, time vs alone</th><th class="num">work done</th><th class="trackcell"></th></tr>`,
         ...rows.map((row) => {
             const share = row.work === null || top === 0 ? 0 : Math.round((row.work / top) * 100);
-            return `<tr><td class="name">${escapeHtml(row.level)} at once</td><td class="num">${row.medianSeconds === null ? "–" : escapeHtml(duration(row.medianSeconds))}</td><td class="num">${row.work === null ? "–" : `${row.work.toFixed(1)}×`}</td><td class="trackcell">${row.work === null ? "" : `<span class="track"><span class="fill" style="width:${Math.max(1, share)}%"></span></span>`}</td></tr>`;
+            return `<tr><td class="name">${escapeHtml(row.level)} at once</td><td class="num">${row.slower === null ? "–" : `${row.slower.toFixed(2)}×`}</td><td class="num">${row.work === null ? "–" : `${row.work.toFixed(1)}×`}</td><td class="trackcell">${row.work === null ? "" : `<span class="track"><span class="fill" style="width:${Math.max(1, share)}%"></span></span>`}</td></tr>`;
         }),
     ]);
 }
