@@ -340,6 +340,7 @@ describe("suwgate dashboard", () => {
         });
         commit({ "src/core.ts": "export const a = 2;\n", "src/lone.ts": "export const c = 2;\n" });
         commit({ "src/core.ts": "export const a = 3;\n", "src/lone.ts": "export const c = 3;\n" });
+        commit({ "src/core.ts": "export const a = 4;\n", "src/lone.ts": "export const c = 4;\n" });
         for (let count = 0; count < 10; count++) commit({ "src/busy.ts": `export const d = ${count};\n` });
 
         const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as {
@@ -354,8 +355,8 @@ describe("suwgate dashboard", () => {
         expect(part?.pairs).toEqual([{ files: ["src/core.ts", "src/lone.ts"], commits: 3 }]);
         expect(part?.worst.map((file) => [file.file, file.changes, file.reach, file.coupledWith])).toEqual([
             ["src/busy.ts", 10, 1, []],
-            ["src/core.ts", 3, 2, ["src/lone.ts"]],
-            ["src/lone.ts", 3, 1, ["src/core.ts"]],
+            ["src/core.ts", 4, 2, ["src/lone.ts"]],
+            ["src/lone.ts", 4, 1, ["src/core.ts"]],
         ]);
     });
 

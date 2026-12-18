@@ -279,7 +279,8 @@ Then a list of the two parts (at the left on a wide screen, under the panel othe
   fix: your yes, an allow rule or a split command), 5 runs at once (the slowest step alone and at 2, 3, 4 or more at once, and the work
   they do together).
 - Quality: 6 the structure of the code per part (the reach of a change, the largest tangle and the hidden coupling: files changed
-  together in all of master's history with no dependency between them, never restarted by a cleaning), 7 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
+  together in all of master's history with no dependency between them, the commit that creates a file not counted as its change,
+  never restarted by a cleaning), 7 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
   first pull request recorded with kinds; the findings it left without a change, with their reason, as review noise; and the fixes of
   code written since then, each line followed by its content), 8 exceptions to the rules (workarounds, guards switched off, numbers without a reason, promises without a
   guard).

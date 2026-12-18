@@ -65,9 +65,12 @@ export function chanceOfTogether(commits: number, changesOfA: number, changesOfB
 export function hiddenCoupling(commits: readonly Commit[], graph: Graph, to: string): CoupledPair[] {
     const together = new Map<string, number>();
     const changes = new Map<string, number>();
+    const born = new Set<string>();
     let window = 0;
     for (const commit of inWindow(commits, null, to)) {
-        const files = [...new Set(commit.files.filter((file) => graph.has(file)))].sort();
+        const touched = [...new Set(commit.files.filter((file) => graph.has(file)))].sort();
+        const files = touched.filter((file) => born.has(file));
+        touched.forEach((file) => born.add(file));
         if (files.length === 0) continue;
         window++;
         files.forEach((a, i) => {
