@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.45.0
+
+### Minor Changes
+
+- The dashboard's hidden coupling no longer counts the commit that creates a file as a change of it: files born together in one feature are not a pair by their birth alone, only when they keep changing together after it. The skipped commit counts neither toward the pair nor toward how often the file changes, and a commit that only creates files is not one of the commits the chance is taken over. Nothing to change in a repository; the number and its trend drop for every day at once.
+
 ## 0.44.1
 
 ### Patch Changes

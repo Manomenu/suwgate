@@ -165,7 +165,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 counts([
                     "hidden coupling",
                     "pairs of files changed together in all of master's history up to that day more often than chance (under 1 in 100)",
-                    "with no dependency between them",
+                    "with no dependency between them; the commit that creates a file is not a change of it",
                 ]),
                 grows([["any of the three", "garden untangles first where files change most × reach, from --json"]]),
                 small("one point a day: the last full gate of the day on master; before the first, the last commit of the day on master"),

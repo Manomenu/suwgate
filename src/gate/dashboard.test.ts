@@ -906,6 +906,7 @@ describe("question 6, the structure of the code", () => {
         const linked = files({ "c.ts": ["d.ts"], "d.ts": [], "busy.ts": [] });
         const apart = files({ "c.ts": [], "d.ts": [], "busy.ts": [] });
         const commits = [
+            { at: day(0.5), files: ["c.ts", "d.ts", "busy.ts"] },
             ...Array.from({ length: 3 }, (_, index) => ({ at: day(1 + index / 10), files: ["c.ts", "d.ts"] })),
             ...Array.from({ length: 10 }, (_, index) => ({ at: day(1.5 + index / 100), files: ["busy.ts"] })),
         ];
@@ -935,18 +936,26 @@ describe("question 6, the structure of the code", () => {
         expect([coupling(2), coupling(3)]).toEqual([0, 1]);
     });
 
-    it("AC-dashboard-58: counts the pairs changed together on master more often than chance allows that do not reach each other, with no restart at a garden", () => {
+    it("AC-dashboard-58: counts the pairs changed together on master more often than chance allows that do not reach each other, not counting the commit that creates a file, with no restart at a garden", () => {
         const apart = new Map([
             ["a.ts", ["b.ts"]],
             ["b.ts", []],
             ["c.ts", []],
             ["d.ts", []],
             ["busy.ts", []],
+            ["e.ts", []],
+            ["f.ts", []],
         ]);
         const linked = new Map([...apart, ["c.ts", ["d.ts"]]]);
         const times = (count: number, from: number, files: string[]) =>
             Array.from({ length: count }, (_, index) => ({ at: day(from + index / 10), files }));
-        const before = [...times(3, 1, ["c.ts", "d.ts"]), ...times(3, 2, ["a.ts", "b.ts"]), ...times(10, 3, ["busy.ts"])];
+        const before = [
+            ...times(1, 0.5, ["a.ts", "b.ts", "c.ts", "d.ts", "busy.ts"]),
+            ...times(3, 1, ["c.ts", "d.ts"]),
+            ...times(3, 2, ["a.ts", "b.ts"]),
+            ...times(10, 3, ["busy.ts"]),
+            ...times(2, 4, ["e.ts", "f.ts"]),
+        ];
         const coupling = (graph: Map<string, string[]>, after: { at: string; files: string[] }[]) =>
             collected(gardened({ code: [{ profile: "web", graph }], commits: [...before, ...after] }, 10)).structure[0];
         const onDay = (part: ReturnType<typeof coupling>, offset: number) =>
@@ -970,6 +979,7 @@ describe("question 6, the structure of the code", () => {
             ["leaf.ts", []],
         ]);
         const commits = [
+            { at: day(0.5), files: ["core.ts", "a.ts", "b.ts", "leaf.ts"] },
             { at: day(1), files: ["leaf.ts", "leaf.ts"] },
             ...Array.from({ length: 10 }, (_, index) => ({ at: day(2 + index / 10), files: ["core.ts"] })),
             ...Array.from({ length: 10 }, (_, index) => ({ at: day(20 + index / 10), files: ["core.ts"] })),
