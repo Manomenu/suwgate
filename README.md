@@ -226,11 +226,17 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 ## The dashboard
 
 `suwgate dashboard` writes one read-only page: what needs you now, then nine questions in two groups, Speed and Quality, each
-number with its trend. Every ⓘ opens its explanation. The picture is the dashboard of suwstocks, a repository that uses suwgate, on 2026-12-18.
+number with its trend. A number that grows faster than its trend is marked ⚠, and its line opens a chart; every ⓘ opens its
+explanation. The pictures are the dashboard of suwstocks, a repository that uses suwgate, on 2026-12-18.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/dashboard-dark.png">
-  <img alt="The suwgate dashboard of a repository. Now: flaky tests that failed together in one run, flaky tests that passed and failed on the same commit and machine, pull requests with no record of agent work, each with its fix. Speed: 1 cost of a change by kind and size, 2 where the agent's time goes, 3 why ship runs again with a sparkline per reason and a warning when one grows faster than its trend, 4 waiting for you, 5 runs at once. Quality: 6 structure of the code (reach of a change, largest tangle, hidden coupling per part), 7 mistakes caught by the review, 8 exceptions to the rules, 9 what waits for garden." src="docs/visual/board/img/readme/dashboard-light.png" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/dashboard-speed-dark.png">
+  <img alt="The suwgate dashboard, its first half. Now: flaky tests that failed together in one run, flaky tests that passed and failed on the same commit and machine, pull requests with no record of agent work, each with its fix. The index of Speed (1 to 5) and Quality (6 to 9). 1 Cost of a change by kind and size. 2 Where the agent's time goes. 3 Why ship runs again: one sparkline per reason; after a red ship is marked as growing faster than its trend, and its chart is open, rounds per pull request from 8 to 18 Dec with the suwgate releases marked, jumping from 0 to 1 on 17 Dec. 4 Waiting for you. 5 Runs at once: the median e2e time and the work done at 1, 2, 3 and 4 or more runs at once." src="docs/visual/board/img/readme/dashboard-speed-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/dashboard-quality-dark.png">
+  <img alt="The suwgate dashboard, its second half. 6 Structure of the code: reach of a change, largest tangle and hidden coupling for the web and the .NET part, each with its trend. 7 Mistakes: what the review caught by kind since the last garden, review noise, fixes of fresh code that got past the review. 8 Exceptions to the rules: workarounds in the code, guards switched off with their reasons and whether garden looked at them, numbers without a reason, promises without a guard. 9 What waits for garden: the sum toward the next garden, gate changes to check and files to untangle." src="docs/visual/board/img/readme/dashboard-quality-light.png" width="100%">
 </picture>
 
 ## Claude Code plugin
