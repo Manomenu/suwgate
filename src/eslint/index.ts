@@ -11,7 +11,7 @@ import tseslint from "typescript-eslint";
 import { noComments } from "./noComments.ts";
 import { noEffects } from "./noEffects.ts";
 
-export { noComments, noEffects };
+export { noComments };
 
 export interface StrictOptions {
     root: string;
