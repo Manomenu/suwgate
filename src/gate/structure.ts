@@ -132,16 +132,68 @@ export function typescriptGraph(files: readonly string[], read: Read, mapping: P
     );
 }
 
-const CSHARP_NOISE =
-    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|\$*"""[\s\S]*?"""|(?:\$@|@\$|@)"(?:[^"]|"")*"|\$?"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
-const INTERPOLATED_HOLE = /\{([^{}]*)\}/g;
+const COMMENT = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/y;
+const CHARACTER = /'(?:[^'\\\n]|\\.)*'/y;
+const STRING_START = /(\$*)(@?)(\$*)("{3,}|")/y;
 
-function withoutNoise(text: string): string {
-    return text.replace(CSHARP_NOISE, (noise) =>
-        noise.startsWith("$") || noise.startsWith("@$")
-            ? `"" ${[...noise.replace(/\{\{|\}\}/g, "").matchAll(INTERPOLATED_HOLE)].map(([, hole = ""]) => hole).join(" ")}`
-            : '""',
-    );
+function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | null {
+    pattern.lastIndex = at;
+    return pattern.exec(text);
+}
+
+function codeOf(text: string, from: number, inHole: boolean): { code: string; end: number } {
+    let code = "";
+    let depth = 0;
+    let at = from;
+    while (at < text.length) {
+        const skipped = matchAt(COMMENT, text, at) ?? matchAt(CHARACTER, text, at);
+        const string = matchAt(STRING_START, text, at);
+        if (skipped) {
+            code += " ";
+            at += skipped[0].length;
+        } else if (string) {
+            const [opening, before = "", verbatim = "", after = "", quotes = ""] = string;
+            const literal = holesOf(text, at + opening.length, before.length + after.length, verbatim !== "", quotes);
+            code += `"" ${literal.holes} `;
+            at = literal.end;
+        } else {
+            const character = text.charAt(at);
+            if (character === "{") depth += 1;
+            if (character === "}" && inHole && depth === 0) return { code, end: at };
+            if (character === "}") depth -= 1;
+            code += character;
+            at += 1;
+        }
+    }
+    return { code, end: at };
+}
+
+function holesOf(text: string, from: number, dollars: number, verbatim: boolean, quotes: string): { holes: string; end: number } {
+    const raw = quotes.length >= 3;
+    const escapes = !raw && !verbatim;
+    let holes = "";
+    let at = from;
+    while (at < text.length) {
+        const character = text.charAt(at);
+        if (raw && text.startsWith(quotes, at)) return { holes, end: at + quotes.length };
+        if (!raw && character === '"' && verbatim && text.charAt(at + 1) === '"') at += 2;
+        else if (!raw && character === '"') return { holes, end: at + 1 };
+        else if (escapes && character === "\\") at += 2;
+        else if (escapes && character === "\n") return { holes, end: at };
+        else if (dollars > 0 && character === "{") {
+            const braces = /\{+/y;
+            braces.lastIndex = at;
+            const run = braces.exec(text)?.[0].length ?? 1;
+            const opens = raw ? run >= dollars : run % 2 === 1;
+            at += run;
+            if (opens) {
+                const hole = codeOf(text, at, true);
+                holes += ` ${hole.code}`;
+                at = hole.end + (raw ? dollars : 1);
+            }
+        } else at += 1;
+    }
+    return { holes, end: at };
 }
 const NAMESPACE = /\bnamespace\s+([\w.]+)/;
 const USING = /^\s*(?:global\s+)?using\s+(?!static\b)([\w.]+)\s*;/gm;
@@ -165,7 +217,7 @@ function enclosing(namespace: string): string[] {
 
 export function csharpGraph(files: readonly string[], read: Read): Graph {
     const parsed = files.map((file) => {
-        const text = withoutNoise(read(file));
+        const text = codeOf(read(file), 0, false).code;
         const namespace = NAMESPACE.exec(text)?.[1] ?? "";
         const usings = [...text.matchAll(USING)].map(([, name = ""]) => name);
         return { file, text, namespace, usings };
