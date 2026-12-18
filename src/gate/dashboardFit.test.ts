@@ -112,33 +112,46 @@ const CUES = `
         target.blur();
         if (!seen) problems.push(name(element) + " shows no keyboard focus: render it with clickable() of dashboardPage.ts");
     };
-    const infos = [...document.querySelectorAll(".info")];
-    const tipOpen = (info) => getComputedStyle(info.querySelector(".tip")).display !== "none";
-    const openTips = () => infos.filter(tipOpen).length;
-    const tapInfo = (info) => {
-        const other = infos.find((one) => one !== info);
-        info.click();
-        if (!tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not open on a tap");
-        info.click();
-        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on a second tap");
-        info.click();
-        document.querySelector("h1").click();
-        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on a tap outside it");
-        info.click();
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-        if (tipOpen(info)) problems.push("ⓘ " + infos.indexOf(info) + " did not close on Esc");
-        if (other !== undefined) {
-            info.click();
-            other.click();
-            if (openTips() !== 1) problems.push("ⓘ " + infos.indexOf(info) + " stayed open when another ⓘ opened");
-            other.click();
-        }
-        if (openTips() !== 0) problems.push("ⓘ " + infos.indexOf(info) + " left a tip open");
+    const tapped = (selector, shows, what) => {
+        const all = [...document.querySelectorAll(selector)];
+        const open = (one) => getComputedStyle(one.querySelector(shows)).display !== "none";
+        const opened = () => all.filter(open).length;
+        return (one) => {
+            const label = what + " " + all.indexOf(one);
+            const other = all.find((another) => another !== one);
+            one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            if (!open(one)) problems.push(label + " did not open on a tap");
+            one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            if (open(one)) problems.push(label + " did not close on a second tap");
+            one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            document.querySelector("h1").click();
+            if (open(one)) problems.push(label + " did not close on a tap outside it");
+            one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+            if (open(one)) problems.push(label + " did not close on Esc");
+            if (other !== undefined) {
+                one.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+                other.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+                if (opened() !== 1) problems.push(label + " stayed open when another opened");
+                other.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            }
+            if (opened() !== 0) problems.push(label + " left its text open");
+        };
     };
+    const tapInfo = tapped(".info", ".tip", "ⓘ");
+    const tapEvent = tapped(".event", "text", "the event line");
+    const events = { lines: 0 };
     const met = { opens: 0, jumps: 0 };
     const tried = new Set();
     for (const element of clickables) {
         tried.add(element);
+        if (element.matches(".event")) {
+            if (element.querySelector("line.marker") === null) problems.push(name(element) + " is an event with no line to tap");
+            if (getComputedStyle(element.querySelector("text")).display !== "none") problems.push(name(element) + " shows its text before a tap");
+            tapEvent(element);
+            events.lines++;
+            continue;
+        }
         const own = Object.entries(OWN_SIGN).find(([selector]) => element.matches(selector));
         if (own !== undefined) {
             if (!element.textContent.includes(own[1])) problems.push(name(element) + " lost its own sign " + own[1]);
@@ -177,7 +190,7 @@ const CUES = `
         input.blur();
     }
     if (document.querySelector("form, button") !== null) problems.push("a click left a form or a button on the page");
-    parent.document.getElementById("out").textContent = JSON.stringify({ problems, met });
+    parent.document.getElementById("out").textContent = JSON.stringify({ problems, met, events });
 })();
 `;
 
@@ -279,11 +292,16 @@ describe("the dashboard page in a browser", () => {
         },
     );
 
-    it("AC-dashboard-64, AC-dashboard-65: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus; a tap opens and closes ⓘ, a tap outside or Esc closes it, one open at a time", () => {
-        const result = measured(renderDashboard(crowded()), PHONE, CUES) as { problems: string[]; met: { opens: number; jumps: number } };
+    it("AC-dashboard-64, AC-dashboard-65: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus; a tap opens and closes ⓘ, a tap outside or Esc closes it, one open at a time; AC-dashboard-68 the same for the text of every event line, hidden before a tap", () => {
+        const result = measured(renderDashboard(crowded()), PHONE, CUES) as {
+            problems: string[];
+            met: { opens: number; jumps: number };
+            events: { lines: number };
+        };
 
         expect(result.problems).toEqual([]);
         expect(result.met.opens).toBeGreaterThan(0);
         expect(result.met.jumps).toBeGreaterThan(0);
+        expect(result.events.lines).toBeGreaterThan(0);
     });
 });

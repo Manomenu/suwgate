@@ -11,8 +11,7 @@ const RIGHT = 16;
 const TOP = 16;
 const BOTTOM = 28;
 const LABELS = 6;
-const MARKER_GAP = 8;
-const TICK_CHARACTER = 6.5;
+const MARKER_HIT = 8;
 
 const DAILY: ReadonlySet<Unit> = new Set(["%", "files", "pairs", "items"]);
 
@@ -179,19 +178,12 @@ export function bigChart(figure: Figure, title: string, garden: string | null, m
                 : "",
         )
         .join("");
-    const inside = markers.filter((marker) => marker.at >= first.at && marker.at <= last.at);
-    let freeFrom = Number.NEGATIVE_INFINITY;
-    const marks = inside
+    const marks = markers
+        .filter((marker) => marker.at >= first.at && marker.at <= last.at)
         .map((marker) => {
             const x = scale.x(marker.at);
-            const width = 4 + marker.label.length * TICK_CHARACTER;
-            const nearEnd = x + width > WIDTH - RIGHT;
-            const named = (nearEnd ? x - width : x) >= freeFrom;
-            if (named) freeFrom = Math.max(x, nearEnd ? x : x + width) + MARKER_GAP;
-            const text = named
-                ? `<text class="label" x="${(nearEnd ? x - 4 : x + 4).toFixed(1)}" y="${TOP - 4}" text-anchor="${nearEnd ? "end" : "start"}">${escapeHtml(marker.label)}</text>`
-                : "";
-            return `<line class="marker" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${TOP}" y2="${box.bottom}"/>${text}`;
+            const left = x > (box.left + box.right) / 2;
+            return `<g class="event" tabindex="0" aria-label="${escapeHtml(marker.label)}"><rect class="hit" x="${(x - MARKER_HIT).toFixed(1)}" y="0" width="${MARKER_HIT * 2}" height="${box.bottom}"/><line class="marker" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${TOP}" y2="${box.bottom}"/><text class="label" x="${(left ? x - 4 : x + 4).toFixed(1)}" y="${TOP - 4}" text-anchor="${left ? "end" : "start"}">${escapeHtml(marker.label)}</text></g>`;
         })
         .join("");
     const dots = points

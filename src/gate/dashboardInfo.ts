@@ -153,7 +153,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 counts(["largest tangle", "files that all depend on each other"]),
                 counts([
                     "hidden coupling",
-                    "pairs of files changed together on master since the last garden more often than chance (under 1 in 100)",
+                    "pairs of files changed together in all of master's history up to that day more often than chance (under 1 in 100)",
                     "with no dependency between them",
                 ]),
                 grows([["any of the three", "garden untangles first where files change most × reach, from --json"]]),

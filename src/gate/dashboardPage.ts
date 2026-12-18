@@ -66,6 +66,12 @@ svg .dot.flat{fill:var(--ink)}
 svg .point{fill:var(--ink)}
 svg .grid{stroke:var(--line)}
 svg .marker{stroke:var(--muted);stroke-dasharray:3 3}
+svg .event .hit{fill:transparent}
+svg .event{cursor:pointer;outline:none}
+svg .event text{display:none;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
+svg .event.on text,svg .event:focus-visible text{display:block}
+svg .event.on .marker,svg .event:focus-visible .marker{stroke:var(--text)}
+@media (hover:hover){svg .event:hover text{display:block}svg .event:hover .marker{stroke:var(--text)}}
 svg .label{fill:var(--muted);font-size:11px}
 svg.chart{width:100%;height:auto;display:block}
 .pickin{position:absolute;opacity:0;pointer-events:none}
@@ -162,16 +168,16 @@ function toggled(scope: string, id: string, shows: string): string {
 }
 
 export const INFO_TOGGLE = `<script>
-const closeAll = (except) => document.querySelectorAll(".info.on").forEach((one) => one !== except && one.classList.remove("on"));
+const closeAll = (except) => document.querySelectorAll(".info.on, .event.on").forEach((one) => one !== except && one.classList.remove("on"));
 document.addEventListener("click", (event) => {
-    const info = event.target.closest(".info");
+    const info = event.target.closest(".info, .event");
     closeAll(info);
     if (info !== null && event.target.closest(".tip") === null) info.classList.toggle("on");
 });
 document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     closeAll(null);
-    if (document.activeElement?.classList.contains("info")) document.activeElement.blur();
+    if (document.activeElement?.matches(".info, .event")) document.activeElement.blur();
 });
 </script>`;
 
@@ -244,6 +250,22 @@ function warnLines(data: DashboardData, id: SectionId): string {
         .join("");
 }
 
+function markersOf(data: DashboardData): Marker[] {
+    const events = [
+        ...data.versions.map((one) => ({ at: one.at, version: one.version })),
+        ...data.gardens.map((garden) => ({ at: garden.at, version: null })),
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    const days = Map.groupBy(events, (event) => event.at.slice(0, 10));
+    return [...days.values()].flatMap((same) => {
+        const [first] = same;
+        if (first === undefined) return [];
+        const versions = same.flatMap((event) => (event.version === null ? [] : [event.version]));
+        const range = versions.length === 0 ? [] : [`suwgate ${[...new Set([versions[0], versions.at(-1)])].join("–")}`];
+        const gardens = same.some((event) => event.version === null) ? ["garden"] : [];
+        return [{ at: first.at, label: `${day(first.at)}: ${[...range, ...gardens].join(" · ")}` }];
+    });
+}
+
 interface Built {
     body: string;
     css: string[];
@@ -254,10 +276,7 @@ function section(data: DashboardData, id: SectionId, build: (charts: Charts) => 
         id,
         data.gardens.at(-1)?.at ?? null,
         data.gardens.map((garden) => garden.at),
-        [
-            ...data.gardens.map((garden) => ({ at: garden.at, label: "garden" })),
-            ...data.versions.map((one) => ({ at: one.at, label: `suwgate ${one.version}` })),
-        ].sort((a, b) => a.at.localeCompare(b.at)),
+        markersOf(data),
     );
     const content = build(charts);
     const body = `<section id="${id}"><h2>${NUMBER[id]}. ${escapeHtml(TITLE[id])}${info(sectionInfo(id, data))}</h2>${warnLines(data, id)}${content}${charts.details()}</section>`;
