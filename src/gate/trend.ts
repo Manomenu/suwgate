@@ -72,8 +72,9 @@ export function fitChannel(points: readonly TrendPoint[]): Channel | null {
 }
 
 export function trendOf(points: readonly TrendPoint[], garden: string | null, before: number, after: number): Trend {
-    const enough = garden !== null && before >= FIT_BEFORE && after >= FIT_AFTER;
-    const channel = enough ? fitChannel(points.filter((point) => point.at < garden)) : null;
+    const fitted = garden === null ? [] : points.filter((point) => point.at < garden);
+    const varies = new Set(fitted.map((point) => point.value)).size > 1;
+    const channel = before >= FIT_BEFORE && after >= FIT_AFTER && varies ? fitChannel(fitted) : null;
     const last = points.at(-1);
     if (channel === null || last === undefined) return { points: [...points], before, after, channel: null, off: null };
     const band = channelAt(channel, last.at);

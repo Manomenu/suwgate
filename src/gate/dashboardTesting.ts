@@ -120,13 +120,14 @@ export interface ShipOptions {
 }
 
 export const START = Date.parse("2026-09-10T09:00:00.000Z");
+const SHIPPED_VERSION = "0.41.0";
 
 export function shipped(day: number, branch: string, number: number, options: ShipOptions = {}): Shipped {
     const start = START + day * 24 * HOUR;
     const reasons = options.reasons ?? ["first"];
     const cloud = options.cloud === true ? { cloud: true } : {};
     const runs: RunRecord[] = [
-        run({ at: iso(start), seconds: 0, branch, ...(options.version === undefined ? {} : { version: options.version }), ...cloud }),
+        run({ at: iso(start), seconds: 0, branch, version: options.version ?? SHIPPED_VERSION, ...cloud }),
         ...reasons.map((reason, index) =>
             run({
                 at: iso(start + HOUR + index * MINUTE),
@@ -134,7 +135,7 @@ export function shipped(day: number, branch: string, number: number, options: Sh
                 mode: "ship",
                 branch,
                 ...cloud,
-                ...(options.version === undefined ? {} : { version: options.version }),
+                version: options.version ?? SHIPPED_VERSION,
                 ...(options.red?.[index] === undefined
                     ? { steps: [{ id: "lint", verdict: "pass" as const, seconds: 3 }] }
                     : { verdict: "red" as const, steps: [{ id: options.red[index], verdict: "fail" as const, seconds: 3 }] }),
@@ -170,12 +171,18 @@ export function shipped(day: number, branch: string, number: number, options: Sh
                   ),
                   event(start + MINUTE + work * MINUTE, "Stop"),
               ];
-    const pull: MergedPull = { number, branch, createdAt: iso(start + 1.5 * HOUR), mergedAt: iso(start + 3 * HOUR) };
+    const pull: MergedPull = { number, branch, createdAt: iso(start + 1.5 * HOUR), mergedAt: iso(start + 3 * HOUR), bugFix: false };
     return { runs, pull, events };
 }
 
-export function many(count: number, fromDay: number, options: ShipOptions = {}): Shipped[] {
-    return Array.from({ length: count }, (_, index) => shipped(fromDay + index, `feature/p${fromDay + index}`, fromDay + index, options));
+export function many(count: number, fromDay: number, options: ShipOptions & { wobble?: number } = {}): Shipped[] {
+    const { wobble = 0, ...rest } = options;
+    return Array.from({ length: count }, (_, index) =>
+        shipped(fromDay + index, `feature/p${fromDay + index}`, fromDay + index, {
+            ...rest,
+            ...(rest.workMinutes === undefined ? {} : { workMinutes: rest.workMinutes + (index % 2) * wobble }),
+        }),
+    );
 }
 
 export function withPulls(items: readonly Shipped[], others: readonly MergedPull[] = []): Partial<DashboardInput> {
@@ -188,7 +195,7 @@ export function withPulls(items: readonly Shipped[], others: readonly MergedPull
 
 export function gardenPull(day: number, number = 900 + day): MergedPull {
     const at = iso(START + day * 24 * HOUR);
-    return { number, branch: `chore/garden-${at.slice(0, 10)}`, createdAt: at, mergedAt: at };
+    return { number, branch: `chore/garden-${at.slice(0, 10)}`, createdAt: at, mergedAt: at, bugFix: false };
 }
 
 export function gardened(input: Partial<DashboardInput>, ...days: number[]): Partial<DashboardInput> {

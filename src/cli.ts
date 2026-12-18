@@ -42,6 +42,7 @@ import {
     clearReports,
     discoverApiIn,
     dotnetGuards,
+    executedTests,
     failedTests,
     holdoutStep,
     passedTests,
@@ -136,7 +137,17 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
 Every step has a ceiling (SUWGATE_STEP_LIMIT seconds overrides them all). A step whose tool is missing is SKIP,
 and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage or suwgate.yml problem.`;
 
-const catalog: Catalog = { guards, dotnetGuards, stepsFor, holdoutStep, failedTests, rerunArguments, clearReports, passedTests };
+const catalog: Catalog = {
+    guards,
+    dotnetGuards,
+    stepsFor,
+    holdoutStep,
+    failedTests,
+    rerunArguments,
+    clearReports,
+    passedTests,
+    executedTests,
+};
 
 function gateLayout(config: Config): GateLayout {
     return { profiles: config.profiles, directories: config.directories, files: gateFilesOf(config.settings["gate-changes"]) };

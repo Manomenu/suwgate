@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hookRows, type AttentionItem, type DashboardInput, type MergedPull } from "./dashboard.ts";
-import { collected, gardened, history, many, run, shipped, START, withPulls } from "./dashboardTesting.ts";
+import { collected, gardened, history, many, run, shipped, START, withPulls, type Shipped } from "./dashboardTesting.ts";
 import type { ReviewFinding } from "./findings.ts";
 import type { RunRecord } from "./history.ts";
 import type { TimingEvent } from "./timing.ts";
@@ -80,6 +80,7 @@ describe("the panel", () => {
             branch: "feature/gone",
             createdAt: "2026-11-30T09:00:00.000Z",
             mergedAt: "2026-11-30T10:00:00.000Z",
+            bugFix: false,
         };
 
         expect(collected({ runs: [red], liveBranches: new Set() }).now).toEqual([]);
@@ -515,13 +516,13 @@ describe("the panel", () => {
         expect([done.garden.calledByPulls, done.garden.costPulls, done.garden.gardenPulls]).toEqual([2, 2, [10, 11]]);
     });
 
-    it("AC-dashboard-51: sizes by the thirds of the first measured PRs", () => {
+    it("AC-dashboard-51: sizes by three equal thirds of the measured PRs", () => {
         const sizes = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150];
         const refactors = sizes.map((lines, index) =>
             shipped(index, `feature/r${index}`, index, { kind: "refactor", lines, workMinutes: 10 }),
         );
 
-        expect(collected(withPulls(refactors)).cost.sizes).toEqual({ small: 60, medium: 110, measured: 15 });
+        expect(collected(withPulls(refactors)).cost.sizes).toEqual({ small: 50, medium: 100, measured: 15 });
     });
 });
 
@@ -546,7 +547,7 @@ describe("question 1, the cost of a change", () => {
         expect(cost.pulls[0]?.workMs).toBe(60_000);
     });
 
-    it("AC-dashboard-51: sizes a pull request by the thirds of the first pull requests up to the first garden, frozen after it", () => {
+    it("AC-dashboard-51: sizes a pull request by the thirds of every pull request with its lines, with no window", () => {
         const first = [10, 20, 30, 40, 50, 60].map((lines, index) =>
             shipped(index, `feature/a${index}`, index, { kind: "feature", lines }),
         );
@@ -557,18 +558,59 @@ describe("question 1, the cost of a change", () => {
 
         const data = collected(gardened(withPulls([...first, ...later, docs]), 10));
 
-        expect(data.cost.sizes).toEqual({ small: 30, medium: 50, measured: 6 });
+        expect(data.cost.sizes).toEqual({ small: 30, medium: 60, measured: 9 });
         expect(data.cost.pulls.map((pull) => [pull.lines, pull.size])).toEqual([
             [10, "small"],
             [20, "small"],
             [30, "small"],
             [40, "medium"],
             [50, "medium"],
-            [60, "large"],
+            [60, "medium"],
             [500, "large"],
             [900, "large"],
             [1000, "large"],
             [0, null],
+        ]);
+    });
+
+    it("AC-dashboard-51: takes the kind and lines only from a ship of suwgate 0.40.4 on, which counted the diff from the current master", () => {
+        const stale = shipped(0, "feature/stale", 1, { kind: "refactor", lines: 69, version: "0.40.3" });
+        const fresh = shipped(1, "feature/fresh", 2, { kind: "refactor", lines: 12, version: "0.40.4" });
+
+        const { cost } = collected(withPulls([stale, fresh]));
+
+        expect(cost.pulls.map((pull) => [pull.number, pull.kind, pull.lines])).toEqual([
+            [1, null, null],
+            [2, "refactor", 12],
+        ]);
+    });
+
+    it("AC-dashboard-51: is a bug fix from a fix/ branch, a description that says bug fix, or a test red before, but a new or changed criterion wins", () => {
+        const fromBranch = shipped(0, "fix/race", 1, { kind: "refactor", lines: 5 });
+        const fromDescription = shipped(1, "feature/a", 2, { kind: "no code", lines: 0 });
+        const oldShip = shipped(2, "fix/old", 3, { kind: "refactor", lines: 5, version: "0.39.0" });
+        const feature = shipped(3, "fix/b", 4, { kind: "feature", lines: 5 });
+        const recorded = shipped(4, "feature/c", 5, { kind: "bug fix", lines: 5 });
+        const plain = shipped(5, "feature/d", 6, { kind: "refactor", lines: 5 });
+
+        const { cost } = collected(
+            withPulls([
+                fromBranch,
+                { ...fromDescription, pull: { ...fromDescription.pull, bugFix: true } },
+                oldShip,
+                feature,
+                recorded,
+                plain,
+            ]),
+        );
+
+        expect(cost.pulls.map((pull) => [pull.number, pull.kind])).toEqual([
+            [1, "bug fix"],
+            [2, "bug fix"],
+            [3, "bug fix"],
+            [4, "feature"],
+            [5, "bug fix"],
+            [6, "refactor"],
         ]);
     });
 
@@ -590,7 +632,13 @@ describe("question 1, the cost of a change", () => {
 });
 
 describe("question 2, where the agent's time goes", () => {
-    it("AC-dashboard-40: gives the median minutes of each kind of work per merged pull request, from the most", () => {
+    const timedRuns = (items: readonly Shipped[], shipSeconds: number, ciSeconds: number): RunRecord[] =>
+        items.flatMap((item) => [
+            ...item.runs.map((one) => (one.mode === "ship" ? { ...one, seconds: shipSeconds } : one)),
+            run({ at: item.pull.mergedAt, branch: item.pull.branch, mode: "full", ci: true, seconds: ciSeconds }),
+        ]);
+
+    it("AC-dashboard-40: gives the median minutes of each kind of work per merged pull request, from the most, the gate and CI from the runs of its branch", () => {
         const pulls = many(5, 0, {
             kind: "feature",
             workMinutes: 60,
@@ -600,15 +648,26 @@ describe("question 2, where the agent's time goes", () => {
             ],
         });
 
-        const { work } = collected(withPulls(pulls));
+        const { work } = collected({ ...withPulls(pulls), runs: timedRuns(pulls, 13 * 60, 8 * 60) });
 
         expect(work.map((row) => [row.kind, row.minutes.value])).toEqual([
             ["own work", 30],
-            ["gate", 20],
-            ["ci", 10],
+            ["gate", 13],
+            ["ci", 8],
             ["review", 0],
             ["pull request and proof", 0],
             ["commit and push", 0],
+        ]);
+    });
+
+    it("AC-dashboard-40: gives the gate and CI of a pull request whose branch the timing hook never recorded", () => {
+        const pulls = many(5, 0, { kind: "feature" });
+
+        const { work } = collected({ ...withPulls(pulls), runs: timedRuns(pulls, 13 * 60, 8 * 60) });
+
+        expect(work.map((row) => [row.kind, row.minutes.value])).toEqual([
+            ["gate", 13],
+            ["ci", 8],
         ]);
     });
 });
@@ -638,6 +697,44 @@ describe("question 3, why ship runs again", () => {
         const { rounds } = collected(withPulls([old, late, counted]));
 
         expect([rounds.since, rounds.leftOut, rounds.withoutReason]).toEqual([late.runs[1]?.at, 2, 1]);
+    });
+
+    it("AC-dashboard-41: counts a reason only from the suwgate version that records it, so an older round is missing, not 0", () => {
+        const older = many(5, 0, { reasons: ["first", "main"], version: "0.35.0" });
+
+        const { rounds } = collected(withPulls(older));
+
+        expect(rounds.rows.map((row) => [row.reason, row.rounds.value])).toEqual([
+            ["main", 1],
+            ["ship", null],
+            ["review", null],
+            ["proof", null],
+            ["ci", null],
+            ["flaky", null],
+            ["change", null],
+        ]);
+    });
+
+    it("AC-dashboard-41: names only the step that failed itself, not one marked failed in 0 s because a step it needs failed", () => {
+        const pulls = many(5, 0, { reasons: ["first", "ship"], red: ["dotnet-test"] }).map((item) => ({
+            ...item,
+            runs: item.runs.map((one) =>
+                one.verdict === "red"
+                    ? {
+                          ...one,
+                          steps: [
+                              { id: "dotnet-test", verdict: "fail" as const, seconds: 30 },
+                              { id: "api-contract", verdict: "fail" as const, seconds: 0 },
+                              { id: "api-version", verdict: "fail" as const, seconds: 0 },
+                          ],
+                      }
+                    : one,
+            ),
+        }));
+
+        const { rounds } = collected(withPulls(pulls));
+
+        expect(rounds.redSteps.map((step) => step.step)).toEqual(["dotnet-test"]);
     });
 
     it("AC-dashboard-41: gives each step that made ship red with its rounds per pull request and its fix", () => {
@@ -674,39 +771,83 @@ describe("question 4, waiting for you", () => {
         ]);
     });
 
-    it("AC-dashboard-42: leaves out a stop without the whole record or off the branch of a merged pull request, and counts it", () => {
+    it("AC-dashboard-42: counts every whole stop of the period by what was asked, also off the branch of a merged pull request, and leaves out one without the whole record", () => {
         const pulls = many(5, 0, { workMinutes: 30, stops: [{ command: "git push" }] });
         const stray = [
             { at: day(1), event: "PermissionRequest", session: "x", tool: "Bash" },
-            { at: day(1), event: "PermissionRequest", session: "x", tool: "Bash", command: "ls", branch: "feature/open" },
+            { at: day(1), event: "PermissionRequest", session: "x", tool: "Bash", command: "ls", branch: "master" },
+            { at: day(2), event: "PermissionRequest", session: "x", tool: "Bash", command: "git push", branch: "master" },
         ];
 
         const { asked } = collected({ ...withPulls(pulls), events: [...(withPulls(pulls).events ?? []), ...stray] });
 
-        expect([asked.rows.map((row) => row.asked), asked.leftOut]).toEqual([["git push"], 2]);
+        expect(asked.rows.map((row) => [row.asked, row.inPeriod, row.stops.value, row.fix])).toEqual([
+            ["git push", 6, 1, "your yes"],
+            ["ls", 1, 0, "your yes"],
+        ]);
+        expect(asked.leftOut).toBe(1);
     });
 });
 
 describe("question 5, runs at once", () => {
-    it("AC-dashboard-43: gives the median of the slowest step at 1, 2, 3 and 4 or more runs at once and the work they do together", () => {
+    it("AC-dashboard-43: compares the slowest test step only with the same work alone, the same mode and number of tests, and gives the work runs at once do together", () => {
         const at = (dayOffset: number, minute: number) => new Date(START + dayOffset * DAY + minute * 60_000).toISOString();
-        const alone = Array.from({ length: 5 }, (_, index) =>
-            run({ at: at(index, 0), seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 53 }] }),
-        );
+        const e2e = (seconds: number, tests: number) => [{ id: "e2e", verdict: "pass" as const, seconds, tests }];
+        const alone = [
+            ...Array.from({ length: 5 }, (_, index) => run({ at: at(index, 0), mode: "ship", seconds: 60, steps: e2e(20, 1) })),
+            ...Array.from({ length: 5 }, (_, index) => run({ at: at(10 + index, 0), mode: "full", seconds: 60, steps: e2e(53, 150) })),
+        ];
         const pairs = Array.from({ length: 5 }, (_, index) => [
-            run({ at: at(20 + index, 0), seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 60 }] }),
-            run({ at: at(20 + index, 0), seconds: 60, branch: "feature/y", steps: [{ id: "e2e", verdict: "pass", seconds: 60 }] }),
+            run({ at: at(20 + index, 0), mode: "full", seconds: 60, steps: e2e(60, 150) }),
+            run({ at: at(20 + index, 0), mode: "full", seconds: 60, branch: "feature/y", steps: e2e(60, 150) }),
         ]).flat();
+        const uncounted = Array.from({ length: 5 }, (_, index) =>
+            run({ at: at(30 + index, 0), seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 500 }] }),
+        );
 
-        const { parallel } = collected({ runs: [...alone, ...pairs] });
+        const { parallel } = collected({ runs: [...alone, ...pairs, ...uncounted] });
 
         expect(parallel.step).toBe("e2e");
-        expect(parallel.rows.map((row) => [row.level, row.medianSeconds, row.work === null ? null : Number(row.work.toFixed(2))])).toEqual([
-            ["1", 53, 1],
-            ["2", 60, 1.77],
+        expect(
+            parallel.rows.map((row) => [
+                row.level,
+                row.slower === null ? null : Number(row.slower.toFixed(2)),
+                row.work === null ? null : Number(row.work.toFixed(2)),
+            ]),
+        ).toEqual([
+            ["1", 1, 1],
+            ["2", 1.13, 1.77],
             ["3", null, null],
             ["4 or more", null, null],
         ]);
+    });
+
+    it("AC-dashboard-43: gives no number of runs at once when no work has five runs alone, so it never compares a whole suite with one test", () => {
+        const at = (dayOffset: number, minute: number) => new Date(START + dayOffset * DAY + minute * 60_000).toISOString();
+        const runs = [
+            ...Array.from({ length: 5 }, (_, index) =>
+                run({ at: at(index, 0), mode: "ship", seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 20, tests: 1 }] }),
+            ),
+            ...Array.from({ length: 5 }, (_, index) => [
+                run({
+                    at: at(20 + index, 0),
+                    mode: "full",
+                    seconds: 120,
+                    steps: [{ id: "e2e", verdict: "pass", seconds: 120, tests: 150 }],
+                }),
+                run({
+                    at: at(20 + index, 0),
+                    mode: "full",
+                    seconds: 120,
+                    branch: "feature/y",
+                    steps: [{ id: "e2e", verdict: "pass", seconds: 120, tests: 150 }],
+                }),
+            ]).flat(),
+        ];
+
+        const { parallel } = collected({ runs });
+
+        expect(parallel.rows.map((row) => row.work)).toEqual([1, null, null, null]);
     });
 });
 
@@ -864,7 +1005,7 @@ describe("question 7, mistakes", () => {
             fixed: false,
             why: "out of scope",
         });
-        const found = [finding("weak test", 1, 1), ...after.map((one) => left(one.pull.number, one.pull.number))];
+        const found = [finding("weak test", 1, 1), left(3, 3), left(7, 7), ...after.map((one) => left(one.pull.number, one.pull.number))];
 
         const { findings, breakouts } = collected(
             gardened({ ...withPulls([...steady, ...after]), findings: { state: "read", reason: "", since: day(0), findings: found } }, 30),
@@ -1025,8 +1166,28 @@ describe("question 9, what waits for garden", () => {
 });
 
 describe("the trend", () => {
+    it("AC-dashboard-72: gives the last point of the line as the number, and its change against the same measure on the last day before the garden", () => {
+        const before = many(12, 0, { kind: "feature", workMinutes: 20, wobble: 2 });
+        const after = many(5, 40, { kind: "feature", workMinutes: 60 });
+
+        const { cost } = collected(gardened(withPulls([...before, ...after]), 30));
+
+        const work = cost.rows[0]?.work;
+        expect([work?.value, work?.change, work?.trend.points.at(-1)?.value]).toEqual([60, 38, 60]);
+    });
+
+    it("AC-dashboard-53: draws no channel and raises no break-out when every point before the garden is the same", () => {
+        const flat = many(12, 0, { kind: "feature", workMinutes: 20 });
+        const after = many(5, 40, { kind: "feature", workMinutes: 21 });
+
+        const data = collected(gardened(withPulls([...flat, ...after]), 30));
+
+        expect(data.cost.rows[0]?.work.trend.channel).toBeNull();
+        expect(data.breakouts).toEqual([]);
+    });
+
     it("AC-dashboard-53: draws a channel and raises a break-out only with ten pull requests before the last garden and five after", () => {
-        const steady = (count: number, from: number) => many(count, from, { kind: "feature", workMinutes: 20 });
+        const steady = (count: number, from: number) => many(count, from, { kind: "feature", workMinutes: 20, wobble: 2 });
         const jump = many(5, 40, { kind: "feature", workMinutes: 60 });
 
         const broke = collected(gardened(withPulls([...steady(12, 0), ...jump]), 30));

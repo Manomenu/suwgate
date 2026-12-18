@@ -1,4 +1,4 @@
-import { channelAt, type Figure, type Trend, type TrendPoint, type Unit } from "./trend.ts";
+import { channelAt, FIT_AFTER, FIT_BEFORE, type Figure, type Trend, type TrendPoint, type Unit } from "./trend.ts";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const SPARK_WIDTH = 120;
@@ -137,8 +137,12 @@ export function spark(figure: Figure, garden: string | null, gardens: readonly s
         return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="no points yet"></svg>`;
     const pulls = figure.trend.before + figure.trend.after;
     if (figure.trend.channel === null) {
-        const { scale } = scaleOf(points, figure.trend, { ...box, left: FEW_TEXT }, null);
-        return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="too few for a trend"><polyline class="few" points="${pointsOf(scale, points)}"/><text class="few" x="2" y="${SPARK_HEIGHT / 2 + 3}">${pulls} ${DAILY.has(figure.unit) ? "days" : "PRs"}</text></svg>`;
+        const flat = figure.trend.before >= FIT_BEFORE && figure.trend.after >= FIT_AFTER;
+        const { scale } = scaleOf(points, figure.trend, flat ? box : { ...box, left: FEW_TEXT }, null);
+        const label = flat
+            ? `aria-label="no trend: every point before the garden is the same"><polyline class="few" points="${pointsOf(scale, points)}"/>`
+            : `aria-label="too few for a trend"><polyline class="few" points="${pointsOf(scale, points)}"/><text class="few" x="2" y="${SPARK_HEIGHT / 2 + 3}">${pulls} ${DAILY.has(figure.unit) ? "days" : "PRs"}</text>`;
+        return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" ${label}</svg>`;
     }
     const { scale, start, end } = scaleOf(points, figure.trend, box, null);
     const ticks = gardens
