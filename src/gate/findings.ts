@@ -6,6 +6,7 @@ import type { MergedPull } from "./dashboardSpeed.ts";
 import { inCommonDir } from "./history.ts";
 import { gateChangeReason, hasGateChanges } from "./mergedGateChanges.ts";
 import { kindOf, OTHER_KIND } from "./reviewKinds.ts";
+import type { OpenPull } from "./dashboardWaiting.ts";
 
 const PULLS_FILE = "suwgate-merged-pulls.json";
 
@@ -248,5 +249,54 @@ export async function openGardenPulls(root: string, run: Gh = gh): Promise<{ num
         });
     } catch {
         return null;
+    }
+}
+
+const PROOF_LINK = /PR proof[\s\S]{0,400}?https?:\/\/\S+/i;
+const GREEN = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
+
+interface Check {
+    conclusion?: unknown;
+    state?: unknown;
+    completedAt?: unknown;
+}
+
+function openPullOf(value: unknown): OpenPull | null {
+    const item = value as { number?: unknown; headRefName?: unknown; body?: unknown; statusCheckRollup?: unknown };
+    if (typeof item.number !== "number" || typeof item.headRefName !== "string") return null;
+    const checks = (Array.isArray(item.statusCheckRollup) ? (item.statusCheckRollup as Check[]) : []).map((check) => {
+        const outcome = check.conclusion ?? check.state;
+        return {
+            outcome: typeof outcome === "string" ? outcome : "",
+            at: typeof check.completedAt === "string" ? check.completedAt : null,
+        };
+    });
+    const finished = checks.flatMap((check) => (check.at === null || Number.isNaN(Date.parse(check.at)) ? [] : [check.at]));
+    return {
+        number: item.number,
+        branch: item.headRefName,
+        proof: PROOF_LINK.test(typeof item.body === "string" ? item.body : ""),
+        green: checks.length > 0 && checks.every((check) => GREEN.has(check.outcome)),
+        checkedAt: finished.length === 0 ? null : finished.reduce((a, b) => (Date.parse(a) > Date.parse(b) ? a : b)),
+    };
+}
+
+export async function readOpenPulls(root: string, run: Gh = gh): Promise<OpenPull[]> {
+    const result = await run(root, [
+        "pr",
+        "list",
+        "--state",
+        "open",
+        "--json",
+        "number,headRefName,body,statusCheckRollup",
+        "--limit",
+        PULL_LIMIT,
+    ]);
+    if (!result.ok) return [];
+    try {
+        const listed: unknown = JSON.parse(result.stdout);
+        return Array.isArray(listed) ? listed.flatMap((item) => openPullOf(item) ?? []) : [];
+    } catch {
+        return [];
     }
 }

@@ -322,7 +322,7 @@ describe("the panel", () => {
         });
     });
 
-    it("AC-dashboard-67: counts a step where five or more tests failed as one broken run, whose tests are neither flaky nor machine-dependent", () => {
+    it("AC-dashboard-67: counts a step where five or more tests failed as one broken run, whose tests are neither flaky nor machine-dependent, and shows it in Now with its day, step, machine, tests and error", () => {
         const tests = ["a", "b", "c", "d", "e"];
         const broken = run({
             at: "2026-12-01T10:00:00.000Z",
@@ -347,9 +347,18 @@ describe("the panel", () => {
 
         const data = collected({ runs: [broken, green(1), green(2)] });
 
-        expect([data.now, data.flaky, data.machine]).toEqual([[], [], []]);
+        expect([data.flaky, data.machine]).toEqual([[], []]);
+        expect(data.now).toEqual([
+            {
+                kind: "broken",
+                text: "1 run in the period broke whole: 5 or more tests of one step failed at once",
+                fix: "find the shared cause: a database, a stack or a service that did not start",
+                list: ["1 Dec · dotnet-test · laptop · 5 tests — connection refused"],
+            },
+        ]);
         expect(data.broken).toEqual([
             {
+                at: "2026-12-01T10:00:00.000Z",
                 step: "dotnet-test",
                 commit: "c1",
                 environment: "laptop",
@@ -549,6 +558,110 @@ describe("the panel", () => {
         expect([calling.garden.excessPulls, calling.garden.due]).toEqual([2, true]);
         expect([halfway.garden.calledByPulls, halfway.garden.costPulls, halfway.garden.gardenPulls]).toEqual([2, 1, [10]]);
         expect([done.garden.calledByPulls, done.garden.costPulls, done.garden.gardenPulls]).toEqual([2, 2, [10, 11]]);
+    });
+
+    it("AC-dashboard-73: raises a red CI run with no test named that went green on a later run of the same commit, with the minutes it cost, and leaves out one followed by another commit", () => {
+        const ci = (at: string, commit: string, verdict: "green" | "red", seconds = 420) =>
+            run({
+                at,
+                mode: "full",
+                ci: true,
+                commit,
+                branch: "feature/ci",
+                verdict,
+                seconds,
+                run: `https://ci/${at}`,
+                steps:
+                    verdict === "red"
+                        ? [
+                              { id: "e2e", verdict: "fail", seconds: 400 },
+                              { id: "criteria-ran", verdict: "fail", seconds: 0 },
+                          ]
+                        : [{ id: "e2e", verdict: "pass", seconds: 400 }],
+            });
+        const runs = [
+            ci("2026-12-01T11:18:00.000Z", "aaaaaaaaaa", "red"),
+            ci("2026-12-01T11:24:00.000Z", "bbbbbbbbbb", "red", 450),
+            ci("2026-12-01T11:33:00.000Z", "bbbbbbbbbb", "green"),
+            ci("2026-12-01T11:37:00.000Z", "cccccccccc", "green"),
+        ];
+
+        const data = collected({ runs });
+
+        expect(data.now).toEqual([
+            {
+                kind: "flaky",
+                text: "1 red CI run in the period went green on a run of the same commit with no test named: 8 min of CI lost",
+                fix: "read the log of the failed step in each run and make that step deterministic",
+                list: ["1 Dec · e2e · bbbbbbb · 8 min · https://ci/2026-12-01T11:24:00.000Z"],
+            },
+        ]);
+        expect(data.flakyRuns.map((one) => one.commit)).toEqual(["bbbbbbbbbb"]);
+    });
+
+    it("AC-dashboard-74, AC-dashboard-12: raises in Now every open pull request with a PR proof and green CI, longest waiting first, with how long it waits", () => {
+        const open = [
+            { number: 152, branch: "feature/a", proof: true, green: true, checkedAt: "2026-12-01T16:40:00.000Z" },
+            { number: 138, branch: "feature/b", proof: true, green: true, checkedAt: "2026-11-30T19:40:00.000Z" },
+            { number: 140, branch: "feature/c", proof: false, green: true, checkedAt: "2026-11-30T19:40:00.000Z" },
+            { number: 141, branch: "feature/d", proof: true, green: false, checkedAt: "2026-11-30T19:40:00.000Z" },
+        ];
+
+        expect(collected({ open }).now).toEqual([
+            {
+                kind: "waiting",
+                text: "2 pull requests wait for your yes on their PR proof, with green CI",
+                fix: "read each proof and say yes, or what to change",
+                list: ["#138 · waits 39 h", "#152 · waits 18 h"],
+            },
+        ]);
+    });
+
+    it("AC-dashboard-75, AC-dashboard-12: keeps in mind every branch and worktree of a merged pull request and every branch with commits and no pull request, each with its age, never the main checkout", () => {
+        const merged: MergedPull = {
+            number: 9,
+            branch: "feature/done",
+            createdAt: "2026-11-20T09:00:00.000Z",
+            mergedAt: "2026-11-25T10:40:00.000Z",
+            bugFix: false,
+        };
+        const reused: MergedPull = { ...merged, number: 8, branch: "feature/reused" };
+        const branches = [
+            { name: "master", remote: false, lastCommit: "2026-12-02T09:00:00.000Z", ahead: 0 },
+            { name: "feature/done", remote: false, lastCommit: "2026-11-25T09:00:00.000Z", ahead: 2 },
+            { name: "feature/done", remote: true, lastCommit: "2026-11-25T09:00:00.000Z", ahead: 0 },
+            { name: "feature/reused", remote: false, lastCommit: "2026-11-30T09:00:00.000Z", ahead: 1 },
+            { name: "feature/idea", remote: false, lastCommit: "2026-11-28T10:40:00.000Z", ahead: 3 },
+            { name: "feature/open", remote: false, lastCommit: "2026-11-28T10:40:00.000Z", ahead: 3 },
+            { name: "feature/empty", remote: false, lastCommit: "2026-11-28T10:40:00.000Z", ahead: 0 },
+        ];
+        const worktrees = [
+            { path: "/repo", branch: "feature/done", main: true },
+            { path: "/wt/done", branch: "feature/done", main: false },
+            { path: "/wt/idea", branch: "feature/idea", main: false },
+        ];
+        const open = [{ number: 12, branch: "feature/open", proof: false, green: false, checkedAt: null }];
+
+        const data = collected({ branches, worktrees, open, pulls: { state: "read", reason: "", pulls: [merged, reused] } });
+
+        expect(data.later).toEqual([
+            {
+                kind: "leftover",
+                text: "3 branches and worktrees of merged pull requests still exist",
+                fix: "delete them: git fetch --prune origin, git worktree remove <path>, git branch -d <branch>",
+                list: [
+                    "branch feature/done · #9 merged 7 d ago",
+                    "origin/feature/done · #9 merged 7 d ago",
+                    "worktree /wt/done · #9 merged 7 d ago",
+                ],
+            },
+            {
+                kind: "leftover",
+                text: "1 branch with commits not on master and no pull request",
+                fix: "open its pull request, or delete it",
+                list: ["branch feature/idea · last commit 4 d ago"],
+            },
+        ]);
     });
 
     it("AC-dashboard-51: sizes by three equal thirds of the measured PRs", () => {

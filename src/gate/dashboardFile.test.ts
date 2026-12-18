@@ -47,6 +47,7 @@ function request(root: string, now: number, merged: readonly MergedPull[]): Dash
         exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
         gateChanges: () => [],
         fetchHistory: () => undefined,
+        open: () => Promise.resolve([]),
     };
 }
 
@@ -249,6 +250,35 @@ describe("suwgate dashboard", () => {
 
         const json = JSON.parse(result.text) as { asked: { rows: { asked: string; fix: string; stops: { samples: number } }[] } };
         expect(json.asked.rows.map((row) => [row.asked, row.fix, row.stops.samples])).toEqual([["cd x + gh pr merge", "split", 1]]);
+    });
+
+    it("AC-dashboard-75: reads the branches and worktrees from git: a merged pull request's branch and worktree, and a branch with commits and no pull request, never the main checkout", async () => {
+        const root = repository("leftovers");
+        const commit = (cwd: string, message: string) =>
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message], { cwd });
+        execFileSync("git", ["branch", "feature/done"], { cwd: root });
+        execFileSync("git", ["worktree", "add", "-q", path.join(parent, "leftovers-done"), "feature/done"], { cwd: root });
+        execFileSync("git", ["checkout", "-q", "-b", "feature/idea"], { cwd: root });
+        commit(root, "an idea");
+        execFileSync("git", ["checkout", "-q", "master"], { cwd: root });
+        const now = Date.now() + 3_600_000;
+        const merged: MergedPull[] = [
+            {
+                number: 3,
+                branch: "feature/done",
+                createdAt: new Date(now - 7_200_000).toISOString(),
+                mergedAt: new Date(now).toISOString(),
+                bugFix: false,
+            },
+        ];
+
+        const result = await dashboardAsJson(request(root, now, merged));
+
+        const json = JSON.parse(result.text) as { later: { list: string[] }[] };
+        expect(json.later.map((item) => item.list)).toEqual([
+            ["branch feature/done · #3 merged 0 h ago", `worktree ${path.join(parent, "leftovers-done")} · #3 merged 0 h ago`],
+            ["branch feature/idea · last commit 1 h ago"],
+        ]);
     });
 
     it("AC-dashboard-37: starts a reused branch after its merge from before the period, so its old runs stay out", async () => {

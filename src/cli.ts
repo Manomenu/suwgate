@@ -17,7 +17,7 @@ import { allRuns, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/c
 import { inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipFacts } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson } from "./gate/dashboardFile.ts";
-import { cachedPulls, openGardenPulls, readMergedPulls, type MergedView } from "./gate/findings.ts";
+import { cachedPulls, openGardenPulls, readMergedPulls, readOpenPulls, type MergedView } from "./gate/findings.ts";
 import { gateChangesOf } from "./gate/mergedGateChanges.ts";
 import { ruleExceptions } from "./gate/ruleExceptions.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
@@ -387,6 +387,7 @@ async function main(argv: readonly string[]): Promise<number> {
             fetchHistory: (root: string) => {
                 if (!offline) fetchHistoryBranch(root);
             },
+            open: (root: string) => (offline ? Promise.resolve([]) : readOpenPulls(root)),
         };
         const result = await (values.json === true ? dashboardAsJson : dashboard)(request);
         (result.exitCode === 0 ? console.log : console.error)(result.text);
