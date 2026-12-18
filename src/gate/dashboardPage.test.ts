@@ -269,8 +269,12 @@ describe("the dashboard page", () => {
 
         expect(own).toMatch(/<input class="pickin" type="checkbox" id="now-flaky"><label class="opens open" for="now-flaky">/);
         expect(own).toMatch(/<input class="pickin" type="checkbox" id="now-flaky-2"><label class="opens open" for="now-flaky-2">/);
-        expect(own).toContain('<tr class="gq now-flaky sub"><td class="name">opens the list — Timed out 5000ms</td></tr>');
-        expect(own).toContain('<tr class="gq now-flaky-2 sub last"><td class="name">reads a date — Expected 2 &#60;b&#62;</td></tr>');
+        expect(own).toContain(
+            '<tr class="gq now-flaky sub"><td class="name">opens the list (last failed 2026-12-01) — Timed out 5000ms</td></tr>',
+        );
+        expect(own).toContain(
+            '<tr class="gq now-flaky-2 sub last"><td class="name">reads a date (last failed 2026-12-01) — Expected 2 &#60;b&#62;</td></tr>',
+        );
         expect(html).toContain("#attention:has(#now-flaky-2:checked) tr.now-flaky-2{display:table-row}");
         expect(html).toContain("tr.gq{display:none}");
     });
