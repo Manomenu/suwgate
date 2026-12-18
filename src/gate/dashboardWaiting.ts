@@ -1,4 +1,4 @@
-import { duration } from "./dashboardChart.ts";
+import { day, duration } from "./dashboardChart.ts";
 import type { MergedPull } from "./dashboardSpeed.ts";
 import type { BrokenRun } from "./dashboard.ts";
 import type { RunRecord } from "./history.ts";
@@ -59,8 +59,6 @@ interface Item {
 
 const time = (iso: string): number => Date.parse(iso);
 const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const shortDay = (iso: string): string => `${new Date(iso).getUTCDate()} ${MONTHS[new Date(iso).getUTCMonth()] ?? ""}`;
 
 export function age(from: string, now: number): string {
     const hours = Math.max(0, Math.floor((now - time(from)) / HOUR_MS));
@@ -103,7 +101,7 @@ export function flakyRunsItem(found: readonly FlakyRun[], period: string): Item[
             fix: "read the log of the failed step in each run and make that step deterministic",
             list: found.map(
                 (one) =>
-                    `${shortDay(one.at)} · ${one.steps.join(", ")} · ${one.commit.slice(0, SHORT_COMMIT)} · ${duration(one.seconds)} · ${one.run}`,
+                    `${day(one.at)} · ${one.steps.join(", ")} · ${one.commit.slice(0, SHORT_COMMIT)} · ${duration(one.seconds)} · ${one.run}`,
             ),
         },
     ];
@@ -119,7 +117,7 @@ export function brokenItem(broken: readonly BrokenRun[], from: number, period: s
             fix: "find the shared cause: a database, a stack or a service that did not start",
             list: shown.map(
                 (one) =>
-                    `${shortDay(one.at)} · ${one.step} · ${one.environment} · ${one.tests} tests${one.error === null ? "" : ` — ${one.error}`}`,
+                    `${day(one.at)} · ${one.step} · ${one.environment} · ${one.tests} tests${one.error === null ? "" : ` — ${one.error}`}`,
             ),
         },
     ];
@@ -158,7 +156,7 @@ export function leftovers(
         return lastCommit === null || time(lastCommit) <= time(pull.mergedAt) ? pull : undefined;
     };
     const commitOf = (branch: string): string | null => branches.find((ref) => !ref.remote && ref.name === branch)?.lastCommit ?? null;
-    const named = branches.filter((ref) => ref.name !== MAIN_BRANCH && ref.name !== "HEAD");
+    const named = branches.filter((ref) => ref.name !== MAIN_BRANCH);
     const mergedBranches = named.flatMap((ref): Leftover[] => {
         const pull = done(ref.name, ref.lastCommit);
         return pull === undefined ? [] : [{ what: "branch", name: ref.name, remote: ref.remote, pull: pull.number, since: pull.mergedAt }];
