@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.42.0
+
+### Minor Changes
+
+- The dashboard's Now shows only what is still a problem. Each flaky test names the day it last failed, and leaves Now once it passed so many runs in a row since then that, at its failure rate from its first to its last failure, the streak has less than 1 chance in 100 to be luck; `--json` keeps it, with `lastFailed`, `passedSince` and `passesNeeded`. The timing hook records the branch of the checkout a call works in (the file it changes, the last `cd` or `git -C`, else its folder), and an event with no file and no command (a skill call, a subagent's start or end, a prompt, a turn's end) takes the branch of the same agent's last event, so a session started in the main checkout whose agent works in a worktree no longer records its work under master. The unseen item names its cause: that time's agent work was recorded under master, or none was. Nothing to change in a repository; records written before stay under the branch they name.
+
 ## 0.41.0
 
 ### Minor Changes
