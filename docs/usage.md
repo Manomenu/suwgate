@@ -274,13 +274,13 @@ Then a list of the two parts (at the left on a wide screen, under the panel othe
   fix: your yes, an allow rule or a split command), 5 runs at once (the slowest step alone and at 2, 3, 4 or more at once, and the work
   they do together).
 - Quality: 6 the structure of the code per part (the reach of a change, the largest tangle and the hidden coupling: files changed
-  together on master with no dependency between them), 7 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
+  together in all of master's history with no dependency between them, never restarted by a cleaning), 7 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
   first pull request recorded with kinds; the findings it left without a change, with their reason, as review noise; and the fixes of
   code written since then, each line followed by its content), 8 exceptions to the rules (workarounds, guards switched off, numbers without a reason, promises without a
   guard).
 
-Every number with a history has its change since the last cleaning and a small line; a click opens its big chart, with a dashed line at
-each cleaning and each new version of suwgate. The trend is a channel fitted before the last cleaning (the median slope of every pair
+Every number with a history has its change since the last cleaning and a small line; a click opens its big chart, with one dashed line per day
+of cleanings and new versions of suwgate, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or focus. The trend is a channel fitted before the last cleaning (the median slope of every pair
 of points, holding 8 of 10 of them); a number that leaves it upward gets a red dot and a ⚠ line under its question. Each section has
 one ⓘ with what it answers, how it counts and what to do when it grows.
 

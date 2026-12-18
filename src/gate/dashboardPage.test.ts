@@ -184,7 +184,30 @@ describe("the dashboard page", () => {
             /<div class="cr cr-cost-d0"><div class="crhead"><span>Agent work per pull request · feature · small<\/span><label class="crclose" for="cost-none" aria-label="close">✕<\/label><\/div><svg class="chart"/,
         );
         expect(html).toContain("#cost:has(#cost-d0:checked) .cr-cost-d0{display:block}");
-        expect(cost).toContain(">garden</text>");
+    });
+
+    it("AC-dashboard-68: draws one event line a day, whose text names everything of that day", () => {
+        const data = collected(busy());
+        const garden = data.gardens[0]?.at ?? "";
+        const later = (hours: number) => new Date(Date.parse(garden) + hours * 3_600_000).toISOString();
+        const html = renderDashboard({
+            ...data,
+            versions: [
+                { at: later(-1), version: "0.36.0" },
+                { at: later(1), version: "0.38.0" },
+                { at: later(2), version: "0.40.6" },
+                { at: later(72), version: "0.41.0" },
+            ],
+        });
+        const chart = section(html, "cost").slice(section(html, "cost").indexOf('<svg class="chart"'));
+        const lines = chart.slice(0, chart.indexOf("</svg>")).match(/<g class="event"[\s\S]*?<\/g>/g) ?? [];
+        const named = (date: string) =>
+            `${new Date(date).getUTCDate()} ${new Date(date).toLocaleString("en", { month: "short", timeZone: "UTC" })}`;
+
+        const label = (line: string) => text(/<text[^>]*>[^<]*<\/text>/.exec(line)?.[0] ?? "").trim();
+
+        expect(lines.map(label)).toEqual([`${named(garden)}: suwgate 0.36.0–0.40.6 · garden`, `${named(later(72))}: suwgate 0.41.0`]);
+        expect(lines.every((line) => line.match(/<line class="marker"/g)?.length === 1)).toBe(true);
     });
 
     it("AC-dashboard-53: writes a ⚠ line under the title for each number that grows faster than its trend, and a dashed line with the count when too few", () => {

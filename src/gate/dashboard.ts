@@ -648,7 +648,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         rounds: rounds(pulls, local, frame),
         asked: asked(pulls, events, input.askRules, frame),
         parallel: parallel(local, frame),
-        structure: structure(input.runs, input.code, input.past, input.commits, gardenTimes, frame),
+        structure: structure(input.runs, input.code, input.past, input.commits, frame),
         findings: findings(input.findings, merged, pulls, input.fresh, gardenTimes, local[0]?.at ?? new Date(since).toISOString(), frame),
         exceptions: exceptions(input.exceptions, frame),
     };
