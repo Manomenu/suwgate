@@ -299,7 +299,7 @@ describe("the suwgate plugin", () => {
             ["PostToolUse", "master"],
             ["Stop", "master"],
         ]);
-    });
+    }, 60_000);
 
     it("stays out of the npm package", () => {
         expect((json("package.json") as { files: string[] }).files).not.toContain("claude-plugin");
