@@ -219,7 +219,7 @@ path, message or secret lands in the file. A prompt recorded before that, with t
 asked, because it would name the wrong part; its wait still counts in the total.
 
 The branch of a tool call is the branch of the checkout the call works in, found as the gate's hooks find their repository: the
-file it changes, the last `cd` or `git -C` of its command, else its folder. An event with no such clue (a subagent's start or stop,
+file it changes, the last `cd` or `git -C` of its command, else its folder. An event with no file and no command (a skill call, a subagent's start or stop,
 a prompt, the end of a turn) takes the branch of the same agent's last event in the session, else the branch of the session's
 folder. So a session started in the main checkout whose agent works in a git worktree records its work under the worktree's
 branch, and the dashboard can join it to the pull request; records written before suwgate did this stay under the branch they name.
@@ -262,8 +262,8 @@ The header is the repository's name; its ⓘ gives the period, when the page was
   (a crashed database, a stack that did not start): its tests count neither way, because independent flaky tests rarely fail together,
   so many at once is one shared cause, not many flaky tests;
   data that could not be read (CI, pull requests, review findings), with why and how far the data reaches; the pull requests merged
-  since the last cleaning with no record of agent work (unseen), which the garden sum cannot count, with its cause: the branch the
-  agent work of that time was recorded under instead, or that none was recorded at all.
+  since the last cleaning with no record of agent work (unseen), which the garden sum cannot count, with its cause: the
+  agent work of that time was recorded under master instead, or none was recorded at all.
 - **Keep in mind**: only "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
   cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1).
 

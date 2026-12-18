@@ -278,6 +278,7 @@ describe("the suwgate plugin", () => {
         const send = (input: object) => launch(timing, { session_id: "s", cwd: main, ...input }, main);
 
         send({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: `cd ${worktree} && git commit -m x` } });
+        send({ hook_event_name: "PostToolUse", tool_name: "Skill", tool_input: { skill: "suwgate:ship" } });
         send({ hook_event_name: "Stop" });
         send({ hook_event_name: "UserPromptSubmit", session_id: "other" });
         send({ hook_event_name: "SubagentStart", agent_id: "a", agent_type: "worker" });
@@ -290,6 +291,7 @@ describe("the suwgate plugin", () => {
         rmSync(above, { recursive: true, force: true });
 
         expect(written.map((event) => [event.event, event.branch])).toEqual([
+            ["PostToolUse", "feature/w"],
             ["PostToolUse", "feature/w"],
             ["Stop", "feature/w"],
             ["UserPromptSubmit", "master"],

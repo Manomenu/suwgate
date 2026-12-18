@@ -113,9 +113,15 @@ function checkoutBranch(cwd: string | undefined): string | undefined {
 const mine = (file: string, session: string, agent: string | undefined): TimingEvent[] =>
     parseTiming(tail(file)).filter((event) => event.session === session && event.agent === agent);
 
-function branchOf(hook: Record<string, unknown>, where: string, earlier: readonly TimingEvent[]): string | undefined {
-    if (hook["tool_input"] !== undefined) return checkoutBranch(where);
-    return earlier.findLast((event) => event.branch !== undefined)?.branch ?? checkoutBranch(text(hook["cwd"]));
+function branchOf(
+    input: Record<string, unknown>,
+    where: string,
+    earlier: readonly TimingEvent[],
+    cwd: string | undefined,
+): string | undefined {
+    const placed = ["file_path", "notebook_path", "command"].some((key) => typeof input[key] === "string");
+    if (placed) return checkoutBranch(where);
+    return earlier.findLast((event) => event.branch !== undefined)?.branch ?? checkoutBranch(cwd);
 }
 
 export function timingEvent(input: string, now: Date, file: string, where: string): TimingEvent | null {
@@ -130,7 +136,8 @@ export function timingEvent(input: string, now: Date, file: string, where: strin
     if (event === undefined || session === undefined) return null;
     const agent = text(hook["agent_id"]);
     const earlier = mine(file, session, agent);
-    const branch = branchOf(hook, where, earlier);
+    const input_ = (hook["tool_input"] ?? {}) as Record<string, unknown>;
+    const branch = branchOf(input_, where, earlier, text(hook["cwd"]));
     const base: TimingEvent = {
         at: now.toISOString(),
         event,
@@ -141,7 +148,6 @@ export function timingEvent(input: string, now: Date, file: string, where: strin
     if (event === "SubagentStart" || event === "SubagentStop") return { ...base, agentType: text(hook["agent_type"]) ?? "agent" };
     if (event === "Stop" || event === "UserPromptSubmit") return base;
     const tool = text(hook["tool_name"]) ?? "tool";
-    const input_ = (hook["tool_input"] ?? {}) as Record<string, unknown>;
     if (event === "PermissionRequest")
         return {
             ...base,

@@ -2118,11 +2118,12 @@
                             jako jedna pozycja z liczbą takich PR-ów, bo suma garden go nie widzi; liczą się tylko PR-y scalone od pierwszego
                             PR-u z zapisem pracy agenta (włącznie), a ich numery są tylko w liście po kliknięciu i w <code>--json</code>.
                         </li>
-                        <li><code>AC-history-branch-6</code> <b>Ślepa plamka mówi swoją przyczynę.</b> Gdy w czasie tych PR-ów są zapisy pracy agenta, ale pod inną
-                            gałęzią, pozycja podaje tę gałąź (najczęstszą z nich) i mówi, że hak czasu zapisał gałąź folderu sesji zamiast
+                        <li><code>AC-history-branch-6</code> <b>Ślepa plamka mówi swoją przyczynę.</b> Gdy w czasie tych PR-ów są zapisy pracy agenta pod gałęzią
+                            <code>master</code>, pozycja podaje tę gałąź i mówi, że hak czasu zapisał gałąź folderu sesji zamiast
                             worktree, w którym agent pracował, że obecny hak zapisuje gałąź worktree, więc PR-y zrobione od teraz będą
-                            widoczne, a te zostają niewidoczne do następnego sprzątania. Dopiero gdy w tym czasie nie ma żadnego zapisu,
-                            radzi uruchomić haki pluginu suwgate tam, gdzie powstają PR-y.
+                            widoczne, a te zostają niewidoczne do następnego sprzątania. Gdy w tym czasie nie ma żadnego zapisu pod
+                            <code>master</code>, radzi uruchomić haki pluginu suwgate tam, gdzie powstają PR-y; praca pod inną gałęzią, np. otwartego PR-u, jest zapisana dobrze
+                            i niczego nie tłumaczy.
                         </li>
                     </ul>
                 </section>

@@ -30,6 +30,7 @@ import { OTHER_KIND } from "./reviewKinds.ts";
 import { environmentOf, type Environment, type RunRecord, type ShipReason } from "./history.ts";
 import type { RuleException, RuleExceptions } from "./ruleExceptions.ts";
 import type { TimingEvent, WorkKind } from "./timing.ts";
+import { MAIN_BRANCHES } from "../git.ts";
 import { lastWorkedAt } from "./timing.ts";
 import type { Figure } from "./trend.ts";
 
@@ -360,56 +361,48 @@ function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: 
     });
 }
 
-const named = (tests: readonly (FlakyTest | RerunTest)[]): string[] =>
-    tests.map((test) => {
-        const name = "lastFailed" in test ? `${test.test} (last failed ${test.lastFailed.slice(0, 10)})` : test.test;
-        return test.error === null ? name : `${name} — ${test.error}`;
-    });
+const named = <T extends FlakyTest>(tests: readonly T[], label: (test: T) => string): string[] =>
+    tests.map((test) => (test.error === null ? label(test) : `${label(test)} — ${test.error}`));
+
+const withLastFailed = (test: RerunTest): string => `${test.test} (last failed ${test.lastFailed.slice(0, 10)})`;
+
+const stepsOf = (tests: readonly FlakyTest[]): string => [...new Set(tests.map((test) => test.step))].join(", ");
 
 function flakyItems(all: readonly RerunTest[]): AttentionItem[] {
     const flaky = all.filter(stillFlaky);
     const groups = together(flaky);
     const grouped = new Set(groups.flat());
+    const alone = flaky.filter((test) => !grouped.has(test));
     return [
         ...groups.map((group) => ({
             kind: "flaky" as const,
             text: `${plural(group.length, "test")} of ${group[0]?.step ?? ""} failed together in ${(group[0]?.runs.length ?? 0) === 1 ? "one run" : `the same ${String(group[0]?.runs.length ?? 0)} runs`}: one shared cause (the stack, the network or an external service)`,
             fix: "find the shared cause",
-            list: named(group),
+            list: named(group, withLastFailed),
         })),
-        ...testsItem(
-            "flaky",
-            flaky.filter((test) => !grouped.has(test)),
-        ),
+        ...(alone.length === 0
+            ? []
+            : [
+                  {
+                      kind: "flaky" as const,
+                      text: `${plural(alone.length, "test")} of ${stepsOf(alone)} both passed and failed on the same commit and the same machine`,
+                      fix: "make them deterministic",
+                      list: named(alone, withLastFailed),
+                  },
+              ]),
     ];
 }
 
-function testsItem(kind: "flaky" | "machine", tests: readonly (FlakyTest | RerunTest)[]): AttentionItem[] {
+function machineItems(tests: readonly FlakyTest[]): AttentionItem[] {
     if (tests.length === 0) return [];
-    const steps = [...new Set(tests.map((test) => test.step))].join(", ");
-    return kind === "flaky"
-        ? [
-              {
-                  kind,
-                  text: `${plural(tests.length, "test")} of ${steps} both passed and failed on the same commit and the same machine`,
-                  fix: "make them deterministic",
-                  list: named(tests),
-              },
-          ]
-        : [
-              {
-                  kind,
-                  text: `${plural(tests.length, "test")} of ${steps} failed again and again on one machine and passed again and again on another, on the same commit`,
-                  fix: "find what differs between the machines",
-                  list: named(tests),
-              },
-          ];
-}
-
-function mostCommon(values: readonly string[]): string | undefined {
-    const counts = new Map<string, number>();
-    for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
-    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
+    return [
+        {
+            kind: "machine",
+            text: `${plural(tests.length, "test")} of ${stepsOf(tests)} failed again and again on one machine and passed again and again on another, on the same commit`,
+            fix: "find what differs between the machines",
+            list: named(tests, (test) => test.test),
+        },
+    ];
 }
 
 function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], frame: Frame): AttentionItem[] {
@@ -420,23 +413,15 @@ function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], f
     if (blind.length === 0) return [];
     const numbers = blind.map((pull) => pull.number).sort((a, b) => a - b);
     const to = Math.max(...blind.map((pull) => time(pull.mergedAt)));
-    const pullBranches = new Set(merged.map((pull) => pull.branch));
-    const elsewhere = mostCommon(
-        events.flatMap((event) =>
-            event.branch !== undefined && !pullBranches.has(event.branch) && time(event.at) > from && time(event.at) <= to
-                ? [event.branch]
-                : [],
-        ),
-    );
+    const onMain = events.some((event) => event.branch === MAIN_BRANCHES[0] && time(event.at) > from && time(event.at) <= to);
     const period = frame.garden === null ? "in the period" : `since the garden of ${frame.garden.slice(0, 10)}`;
     return [
         {
             kind: "unseen",
             text: `${plural(numbers.length, "pull request")} merged ${period} ${numbers.length === 1 ? "has" : "have"} no record of agent work, here or on suwgate-history, so the garden sum does not see ${numbers.length === 1 ? "it" : "them"}`,
-            fix:
-                elsewhere === undefined
-                    ? "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history"
-                    : `the agent work of that time was recorded under ${elsewhere}, the branch of the folder its session started in, not of the worktree it worked in; the timing hook now records the worktree's branch, so pull requests made from now on are seen, and these stay unseen until the next garden`,
+            fix: onMain
+                ? `the agent work of that time was recorded under ${MAIN_BRANCHES[0]}, the branch of the folder its session started in, not of the worktree it worked in; the timing hook now records the worktree's branch, so pull requests made from now on are seen, and these stay unseen until the next garden`
+                : "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history",
             list: numbers.map((number) => `#${number}`),
         },
     ];
@@ -479,7 +464,7 @@ export function attentionOf(input: AttentionInput): AttentionItem[] {
             .map((hook): AttentionItem => ({ kind: "hook", text: `the ${hook.id} hook is not wired`, fix: `wire it in ${hook.where}` })),
         ...stuck(live, input.liveBranches, input.workedAt),
         ...flakyItems(input.flaky),
-        ...testsItem("machine", input.machine),
+        ...machineItems(input.machine),
     ];
 }
 

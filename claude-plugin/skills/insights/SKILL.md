@@ -44,7 +44,7 @@ Questions 1 to 5 (speed) are `cost`, `work`, `rounds`, `asked` and `parallel`; 6
 - `findings`, question 7, only from the first pull request recorded with kinds. `caught[]` is what review found and a PR fixed, per kind (read `findings` of kind `other` one by one). `noise` is what review raised and nobody changed code for; `noisy[]` says why when it grows. `fresh` counts fixes of code written since the last cleaning, `freshFixes[]` their PRs: a growing `fresh` means new code needs a guard, not a cleaning.
 - `exceptions.groups[]`, question 8: `workarounds`, `disabledGuards`, `unbackedNumbers` and `unguardedPromises`, each with `count` and `items` (what, place, reason, since, status). Status "its code changed: garden checks" means garden must look again; an item with no reason is the thing to raise.
 - `garden`, question 9: `due` true means garden starts by itself at the next session start (`excessPulls` has reached `costPulls`). `countedPulls[]` shows which PRs made the extra cost. `queue` is what garden takes next: `gateChanges`, `exceptions`, `untangle`, `noise`, `other`. An empty queue with `due` true means the cost is speed, not quality.
-- A `now` item of kind `unseen` is a merged PR with no record of agent work: garden cannot count it, so `garden.excessPulls` may be too low. Its `fix` names the cause: the branch that time's work was recorded under instead, or that nothing was recorded.
+- A `now` item of kind `unseen` is a merged PR with no record of agent work: garden cannot count it, so `garden.excessPulls` may be too low. Its `fix` names the cause: that time's work was recorded under master instead, or nothing was recorded.
 
 Other fields: `schemaVersion` (5), `repository`, `days`, `generated`, `gardens`, `versions`.
 

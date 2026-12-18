@@ -380,7 +380,7 @@ describe("the panel", () => {
         expect(unseenOf(collected(gardened(withPulls([before, older]), 30)).now)).toEqual([]);
     });
 
-    it("AC-history-branch-6: names the branch the agent work of that time was recorded under, and asks for the hooks only when nothing was recorded", () => {
+    it("AC-history-branch-6: says the agent work of that time was recorded under master, and asks for the hooks when none was, also when other branches have work", () => {
         const worked = shipped(40, "feature/worked", 41, { workMinutes: 30 });
         const blind = shipped(41, "feature/blind", 43);
         const onMaster = (event: TimingEvent): TimingEvent => ({ ...event, branch: "master" });
@@ -390,7 +390,12 @@ describe("the panel", () => {
         expect(fixOf(gardened(withPulls([worked, { ...misplaced, events: misplaced.events.map(onMaster) }]), 30))).toBe(
             "the agent work of that time was recorded under master, the branch of the folder its session started in, not of the worktree it worked in; the timing hook now records the worktree's branch, so pull requests made from now on are seen, and these stay unseen until the next garden",
         );
+        const open = shipped(41, "feature/still-open", 43, { workMinutes: 30 });
         expect(fixOf(gardened(withPulls([worked, blind]), 30))).toBe(
+            "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history",
+        );
+        const plain = withPulls([worked, blind]);
+        expect(fixOf(gardened({ ...plain, events: [...(plain.events ?? []), ...open.events] }, 30))).toBe(
             "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history",
         );
     });
