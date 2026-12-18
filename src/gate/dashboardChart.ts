@@ -215,20 +215,20 @@ function sumScale(sums: readonly number[], low: number, high: number, box: { lef
 const sumPoints = (sums: readonly number[], scale: { x: (index: number) => number; y: (value: number) => number }): string =>
     sums.map((value, index) => `${scale.x(index).toFixed(1)},${scale.y(value).toFixed(1)}`).join(" ");
 
-export function sumSpark(sums: readonly number[], threshold: number): string {
+export function sumSpark(sums: readonly number[], threshold: number | null): string {
     const last = sums.at(-1);
     const empty = `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="no pull request counted yet"></svg>`;
     if (last === undefined) return empty;
     const box = { left: 2, right: SPARK_WIDTH - 4, top: 3, bottom: SPARK_HEIGHT - 3 };
-    const scale = sumScale(sums, Math.min(0, ...sums), Math.max(threshold, ...sums), box);
-    const y = scale.y(threshold).toFixed(1);
-    return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="sum toward garden"><line class="threshold" x1="${box.left}" x2="${box.right}" y1="${y}" y2="${y}"/><polyline class="line" points="${sumPoints(sums, scale)}"/><circle class="dot flat" cx="${scale.x(sums.length - 1).toFixed(1)}" cy="${scale.y(last).toFixed(1)}" r="2.8"/></svg>`;
+    const scale = sumScale(sums, Math.min(0, ...sums), Math.max(threshold ?? 0, ...sums), box);
+    const y = threshold === null ? null : scale.y(threshold).toFixed(1);
+    return `<svg class="spark" width="${SPARK_WIDTH}" height="${SPARK_HEIGHT}" viewBox="0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}" role="img" aria-label="sum toward garden">${y === null ? "" : `<line class="threshold" x1="${box.left}" x2="${box.right}" y1="${y}" y2="${y}"/>`}<polyline class="line" points="${sumPoints(sums, scale)}"/><circle class="dot flat" cx="${scale.x(sums.length - 1).toFixed(1)}" cy="${scale.y(last).toFixed(1)}" r="2.8"/></svg>`;
 }
 
-export function sumChart(sums: readonly number[], threshold: number, label: string, title: string): string {
+export function sumChart(sums: readonly number[], threshold: number | null, label: string, title: string): string {
     if (sums.length === 0) return "";
     const box = { left: LEFT, right: WIDTH - RIGHT, top: TOP, bottom: HEIGHT - BOTTOM };
-    const highest = Math.max(threshold, ...sums);
+    const highest = Math.max(threshold ?? 0, ...sums);
     const lowest = Math.min(0, ...sums);
     const step = niceTop((highest - lowest) / LABELS);
     const low = Math.floor(lowest / step) * step;
@@ -249,8 +249,11 @@ export function sumChart(sums: readonly number[], threshold: number, label: stri
             return `<text class="label" x="${scale.x(index).toFixed(1)}" y="${HEIGHT - 8}" text-anchor="${anchor}">PR ${index + 1}</text>`;
         })
         .join("");
-    const y = scale.y(threshold);
-    const line = `<line class="threshold" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="label threshold" x="${WIDTH - RIGHT}" y="${(y - 5).toFixed(1)}" text-anchor="end">${escapeHtml(label)}</text>`;
+    const y = threshold === null ? null : scale.y(threshold);
+    const line =
+        y === null
+            ? ""
+            : `<line class="threshold" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text class="label threshold" x="${WIDTH - RIGHT}" y="${(y - 5).toFixed(1)}" text-anchor="end">${escapeHtml(label)}</text>`;
     const dots = sums
         .map(
             (value, index) =>

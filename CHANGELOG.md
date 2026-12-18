@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
-## 0.45.0
+## 0.46.0
 
 ### Minor Changes
 
 - The dashboard's hidden coupling no longer counts the commit that creates a file as a change of it: files born together in one feature are not a pair by their birth alone, only when they keep changing together after it. The skipped commit counts neither toward the pair nor toward how often the file changes, and a commit that only creates files is not one of the commits the chance is taken over. Nothing to change in a repository; the number and its trend drop for every day at once.
+
+## 0.45.0
+
+### Minor Changes
+
+- The dashboard's quality questions show what was not measured instead of a default. Question 8 says "not checked yet" for workarounds, numbers without a reason and promises without a guard when the repository has no `suwgate-garden.yml`, and a switched-off guard that nothing touched since the last cleaning is "not changed since the garden", not "yes, at garden", which stays only for what garden recorded it tried. Question 9 says "no measured garden cost" when a pull request of the last cleaning has no work record or nothing to compare with, and then nothing is due; a pull request with fewer than 5 to compare with shows "no reference" and adds nothing to the sum, instead of borrowing the mean of a smaller group. The files to untangle leave out a file changed once that reaches no other file. Review findings left unfixed in free text in a pull request description ("Review findings left unfixed: …", a list under it, or a heading with "left unfixed") count as review noise; the merged pull requests are read again once for it. `dashboard --json` is now `schemaVersion` 7: `garden.costPulls`, `countedPulls[].usualMs` and `adds`, and `exceptions.groups[].count` may be `null` (not measured), and an exception's status may be "not changed since the garden"; a reader of version 6 handles these nulls.
 
 ## 0.44.1
 

@@ -107,7 +107,7 @@ GitHub, so every machine and the cloud see the same date.
    Before the first of them is merged, that is `garden.excessPulls`; once one is merged, the cleaning has begun and
    `suwgate dashboard --json` gives `garden.calledByPulls`, the extra cost that called it, and `garden.costPulls`,
    the work its pull requests used so far, both in pull requests of the usual size: stop when `costPulls` reaches
-   `calledByPulls`. The next cleaning goes on from the new top of the list.
+   `calledByPulls` (`null` means a merged pull request of the cleaning has no work record: stop after the one under way and say so). The next cleaning goes on from the new top of the list.
 
 6. **Exceptions to the rules**, only when the repository has suwgate. Question 8 of `suwgate dashboard --json` has
    four groups; their norm is zero. You keep `suwgate-garden.yml` at the root (schema

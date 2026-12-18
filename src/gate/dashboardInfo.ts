@@ -168,7 +168,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                     "with no dependency between them; the commit that creates a file is not a change of it",
                 ]),
                 grows([["any of the three", "garden untangles first where files change most × reach, from --json"]]),
-                small("one point a day: the last full gate of the day on master; before the first, the last commit of the day on master"),
+                small("one point a day: the code of master at the end of the day, measured when a full gate ran on it, otherwise from git"),
                 noData("the full gate on master"),
                 ...shared,
             ];
@@ -201,6 +201,8 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 ]),
                 map([
                     ["yes, at garden", "garden tried to remove it and could not"],
+                    ["not changed since the garden", "no change touched it since; garden did not record trying it"],
+                    ["not checked yet", "no suwgate-garden.yml: garden never looked, so no count"],
                     ["its code changed", "a change touched it since: garden checks it first"],
                     ["ask you · remove it · back it", "garden cannot decide: you do"],
                     ["waits for", "the guard that would hold the promise"],
@@ -218,6 +220,9 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                     "a cheaper PR takes away",
                 ]),
                 counts(["threshold", "what the last garden cost, in the same PRs"]),
+                small(
+                    "no measured garden cost: a PR of the last garden has no work record or no usual work to compare · no reference: fewer than 5 PRs to compare with, so the PR adds nothing",
+                ),
                 small("like renting skis until the rent paid equals the price: never more than twice the best possible"),
                 grows([["sum reaches the threshold", "garden starts by itself in the next agent session"]]),
             ];

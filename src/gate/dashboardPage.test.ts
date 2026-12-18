@@ -25,13 +25,11 @@ function section(html: string, id: string): string {
 }
 
 const busy = (): Partial<DashboardInput> => ({
-    ...withPulls(
-        [
-            ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, wobble: 2, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
-            ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
-        ],
-        [gardenPull(30)],
-    ),
+    ...withPulls([
+        ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, wobble: 2, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+        ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+        shipped(30, gardenPull(30).branch, 930, { kind: "refactor", lines: 50, workMinutes: 20 }),
+    ]),
     exceptions: {
         workarounds: [
             {
@@ -233,6 +231,55 @@ describe("the dashboard page", () => {
         expect(own).toContain("a test cannot wait for a morning 2 Nov ask you");
         expect(own).toContain("promises without a guard · 0");
         expect(own).not.toContain("b.test.ts");
+    });
+
+    it("AC-dashboard-56: says a group of garden's registry is not checked yet instead of 0, and a guard untouched since the garden is not changed since it", () => {
+        const own = text(
+            section(
+                page({
+                    exceptions: {
+                        workarounds: null,
+                        disabledGuards: [
+                            {
+                                what: "test.skip(x)",
+                                place: "b.test.ts:3",
+                                reason: "a test cannot wait for a morning",
+                                since: "2026-11-02",
+                                status: { status: "not changed since the garden", at: "2026-11-20" },
+                            },
+                        ],
+                        unbackedNumbers: null,
+                        unguardedPromises: null,
+                    },
+                }),
+                "exceptions",
+            ),
+        );
+
+        expect(own).toContain("workarounds in the code · not checked yet");
+        expect(own).toContain("numbers without a reason · not checked yet");
+        expect(own).toContain("promises without a guard · not checked yet");
+        expect(own).toContain("a test cannot wait for a morning 2 Nov not changed since the garden of 20 Nov");
+        expect(own).not.toContain("yes, at garden");
+    });
+
+    it("AC-dashboard-61: says no measured garden cost instead of a threshold, and no reference for a pull request with fewer than five to compare with", () => {
+        const own = section(
+            page(
+                withPulls(
+                    [
+                        ...many(3, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
+                        shipped(20, "feature/late", 20, { kind: "feature", lines: 50, workMinutes: 20 }),
+                    ],
+                    [gardenPull(10)],
+                ),
+            ),
+            "garden",
+        );
+
+        expect(text(own)).toContain("sum toward garden – · no measured garden cost");
+        expect(own).not.toContain('class="threshold"');
+        expect(text(own)).toContain("#20 feature laptop 20 min no reference –");
     });
 
     it("AC-history-branch-5: shows the count of the unseen pull requests in the panel and their numbers only in a list opened by a click", () => {

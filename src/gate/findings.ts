@@ -5,7 +5,7 @@ import { isGardenBranch } from "./dashboardGarden.ts";
 import type { MergedPull } from "./dashboardSpeed.ts";
 import { inCommonDir } from "./history.ts";
 import { gateChangeReason, hasGateChanges } from "./mergedGateChanges.ts";
-import { kindOf } from "./reviewKinds.ts";
+import { kindOf, OTHER_KIND } from "./reviewKinds.ts";
 
 const PULLS_FILE = "suwgate-merged-pulls.json";
 
@@ -15,6 +15,10 @@ const SECTION = "## Review findings";
 const SEPARATOR = " · ";
 const FIXED = "fixed";
 const LEFT = /^left:\s*(.+)$/;
+const LEFT_IN_TEXT = /\bleft unfixed\b[^:\n]*:[ \t]*(.*)$/i;
+const NONE = /^none\b/i;
+const NOTHING_LEFT = /\bnothing\b[^:\n]*\bleft unfixed\b/i;
+const CACHE_VERSION = 2;
 const BUG_FIX = /^[^\w\n]*(?:behaviour unchanged|kind)[^\w\n]*:[^\w\n]*bug fix\b/im;
 
 export interface ReviewFinding {
@@ -51,6 +55,7 @@ export interface FindingsView {
 }
 
 interface Cache {
+    version: number;
     syncedTo: string | null;
     pulls: Record<string, KeptPull>;
 }
@@ -76,9 +81,33 @@ function outcomeOf(parts: string[]): { text: string[]; fixed: boolean; why: stri
     return { text: parts, fixed: true, why: null };
 }
 
+function listAfter(lines: readonly string[], index: number): string[] {
+    const items: string[] = [];
+    for (const line of lines.slice(index + 1)) {
+        if (line.trim() === "" && items.length === 0) continue;
+        if (!line.startsWith("- ")) break;
+        items.push(line.slice(2).trim());
+    }
+    return items;
+}
+
+function leftInText(body: string): string[] {
+    const lines = body.split(/\r?\n/);
+    return lines.flatMap((line, index) => {
+        if (line.startsWith("#")) return /\bleft unfixed\b/i.test(line) ? listAfter(lines, index) : [];
+        const tail = LEFT_IN_TEXT.exec(line)?.[1]?.trim();
+        if (tail === undefined || NONE.test(tail) || NOTHING_LEFT.test(line)) return [];
+        return tail === "" ? listAfter(lines, index) : [tail];
+    });
+}
+
+function leftFinding(text: string, pull: number, mergedAt: string): ReviewFinding {
+    return { kind: OTHER_KIND, severity: "", guard: "", text, location: null, pull, mergedAt, fixed: false, why: null };
+}
+
 export function parseFindings(body: string, pull: number, mergedAt: string): { reviewed: boolean; findings: ReviewFinding[] } {
     const lines = sectionLines(body);
-    if (lines === null) return { reviewed: false, findings: [] };
+    if (lines === null) return { reviewed: false, findings: leftInText(body).map((text) => leftFinding(text, pull, mergedAt)) };
     const findings = lines.flatMap((line) => {
         const [kind, severity, guard, ...rest] = line.split(SEPARATOR);
         if (kind === undefined || severity === undefined || guard === undefined || rest.length === 0) return [];
@@ -101,15 +130,17 @@ export function parseFindings(body: string, pull: number, mergedAt: string): { r
 
 function readCache(root: string): Cache {
     const file = inCommonDir(root, PULLS_FILE);
-    if (file === null) return { syncedTo: null, pulls: {} };
+    if (file === null) return { version: CACHE_VERSION, syncedTo: null, pulls: {} };
     try {
-        const parsed = JSON.parse(readFileSync(file, "utf8")) as { syncedTo?: unknown; pulls?: unknown };
+        const parsed = JSON.parse(readFileSync(file, "utf8")) as { version?: unknown; syncedTo?: unknown; pulls?: unknown };
         const pulls = typeof parsed.pulls === "object" && parsed.pulls !== null ? (parsed.pulls as Cache["pulls"]) : {};
         const to = typeof parsed.syncedTo === "string" && !Number.isNaN(Date.parse(parsed.syncedTo)) ? parsed.syncedTo : null;
-        const current = Object.values(pulls).every((pull) => Array.isArray(pull.files) && typeof pull.bugFix === "boolean");
-        return current ? { syncedTo: to, pulls } : { syncedTo: null, pulls: {} };
+        return parsed.version === CACHE_VERSION &&
+            Object.values(pulls).every((pull) => Array.isArray(pull.files) && typeof pull.bugFix === "boolean")
+            ? { version: CACHE_VERSION, syncedTo: to, pulls }
+            : { version: CACHE_VERSION, syncedTo: null, pulls: {} };
     } catch {
-        return { syncedTo: null, pulls: {} };
+        return { version: CACHE_VERSION, syncedTo: null, pulls: {} };
     }
 }
 
@@ -199,7 +230,7 @@ export function findingsOf(view: MergedView): FindingsView {
         state: view.state,
         reason: view.reason,
         since: reviewed[0]?.mergedAt ?? null,
-        findings: reviewed.flatMap((pull) => pull.findings),
+        findings: view.pulls.flatMap((pull) => pull.findings),
     };
 }
 
