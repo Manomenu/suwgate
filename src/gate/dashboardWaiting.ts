@@ -60,7 +60,7 @@ interface Item {
 const time = (iso: string): number => Date.parse(iso);
 const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
-export function age(from: string, now: number): string {
+function age(from: string, now: number): string {
     const hours = Math.max(0, Math.floor((now - time(from)) / HOUR_MS));
     return hours < HOURS_SHOWN ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }

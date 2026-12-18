@@ -95,7 +95,7 @@ export function liveBranches(root: string): Set<string> {
     );
 }
 
-export function branchRefs(root: string): BranchRef[] {
+function branchRefs(root: string): BranchRef[] {
     const main = mainRef(root);
     const listed =
         git(root, ["for-each-ref", "--format=%(refname)%09%(committerdate:iso-strict)", "refs/heads", "refs/remotes/origin"]) ?? "";
@@ -109,7 +109,7 @@ export function branchRefs(root: string): BranchRef[] {
     });
 }
 
-export function worktrees(root: string): Worktree[] {
+function worktrees(root: string): Worktree[] {
     const listed = git(root, ["worktree", "list", "--porcelain"]) ?? "";
     return listed
         .split("\n\n")

@@ -228,7 +228,7 @@ interface Check {
     completedAt?: unknown;
 }
 
-export function openPullOf(value: unknown): OpenPull | null {
+function openPullOf(value: unknown): OpenPull | null {
     const item = value as { number?: unknown; headRefName?: unknown; body?: unknown; statusCheckRollup?: unknown };
     if (typeof item.number !== "number" || typeof item.headRefName !== "string") return null;
     const checks = (Array.isArray(item.statusCheckRollup) ? (item.statusCheckRollup as Check[]) : []).map((check) => {
