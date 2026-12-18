@@ -915,30 +915,31 @@ describe("question 6, the structure of the code", () => {
         expect([coupling(2), coupling(3)]).toEqual([0, 1]);
     });
 
-    it("AC-dashboard-58: counts the pairs of a part's files changed together since the last garden more often than chance allows that do not reach each other", () => {
-        const graph = new Map([
+    it("AC-dashboard-58: counts the pairs changed together on master more often than chance allows that do not reach each other, with no restart at a garden", () => {
+        const apart = new Map([
             ["a.ts", ["b.ts"]],
             ["b.ts", []],
             ["c.ts", []],
             ["d.ts", []],
             ["busy.ts", []],
         ]);
+        const linked = new Map([...apart, ["c.ts", ["d.ts"]]]);
         const times = (count: number, from: number, files: string[]) =>
             Array.from({ length: count }, (_, index) => ({ at: day(from + index / 10), files }));
-        const commits = [
-            ...times(3, 1, ["a.ts", "c.ts"]),
-            ...times(10, 2, ["busy.ts"]),
-            ...times(3, 20, ["c.ts", "d.ts", "busy.ts"]),
-            ...times(3, 21, ["a.ts", "b.ts"]),
-            ...times(10, 22, ["busy.ts"]),
-        ];
+        const before = [...times(3, 1, ["c.ts", "d.ts"]), ...times(3, 2, ["a.ts", "b.ts"]), ...times(10, 3, ["busy.ts"])];
+        const coupling = (graph: Map<string, string[]>, after: { at: string; files: string[] }[]) =>
+            collected(gardened({ code: [{ profile: "web", graph }], commits: [...before, ...after] }, 10)).structure[0];
+        const onDay = (part: ReturnType<typeof coupling>, offset: number) =>
+            part?.coupling.trend.points.find((point) => point.at.startsWith(day(offset).slice(0, 10)))?.value;
 
-        const [part] = collected(gardened({ code: [{ profile: "web", graph }], commits }, 10)).structure;
+        const kept = coupling(apart, times(1, 11, ["busy.ts"]));
+        const changedApart = coupling(apart, times(6, 11, ["c.ts"]));
 
-        expect(part?.pairs).toEqual([{ files: ["c.ts", "d.ts"], commits: 3 }]);
-        expect(part?.coupling.value).toBe(1);
-        expect(part?.coupling.trend.points.find((point) => point.at.startsWith(day(5).slice(0, 10)))?.value).toBe(1);
-        expect(part?.coupling.trend.points.find((point) => point.at.startsWith(day(1).slice(0, 10)))?.value).toBe(0);
+        expect(kept?.pairs).toEqual([{ files: ["c.ts", "d.ts"], commits: 3 }]);
+        expect([onDay(kept, 9), onDay(kept, 12), kept?.coupling.value, kept?.coupling.change]).toEqual([1, 1, 1, 0]);
+        expect(coupling(linked, times(1, 11, ["busy.ts"]))?.coupling.value).toBe(0);
+        expect(coupling(new Map([...apart].filter(([file]) => file !== "d.ts")), times(1, 11, ["busy.ts"]))?.coupling.value).toBe(0);
+        expect([onDay(changedApart, 9), changedApart?.coupling.value]).toEqual([1, 0]);
     });
 
     it("AC-dashboard-49: lists the files changed since the last garden by commits times reach, each with its tangle and its hidden coupling", () => {
@@ -950,6 +951,7 @@ describe("question 6, the structure of the code", () => {
         ]);
         const commits = [
             { at: day(1), files: ["leaf.ts", "leaf.ts"] },
+            ...Array.from({ length: 10 }, (_, index) => ({ at: day(2 + index / 10), files: ["core.ts"] })),
             ...Array.from({ length: 10 }, (_, index) => ({ at: day(20 + index / 10), files: ["core.ts"] })),
             ...Array.from({ length: 3 }, (_, index) => ({ at: day(21 + index), files: ["leaf.ts", "a.ts"] })),
         ];
