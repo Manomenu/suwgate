@@ -146,7 +146,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 counts(["time vs alone", "a run's time ÷ the same work alone", "same step, mode and number of tests"]),
                 counts(["work done", "runs at once ÷ time vs alone"]),
                 small("2 at once, each 1.13× as long as alone → 2 ÷ 1.13 = 1.8× the work of one run"),
-                ...(data.parallel.rows.some((row) => row.work !== null)
+                ...(data.parallel.step !== null
                     ? [
                           map([
                               ["the highest ×", "the best number of agents at once"],

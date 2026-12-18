@@ -9,7 +9,6 @@ const MINUTE_S = 60;
 const PARALLEL_LEVELS = [1, 2, 3, 4] as const;
 const E2E_ONLY = new Set(["e2e", "pnpm-install", "dotnet-build", "database-up"]);
 const SELF_FIXING = new Set(["format", "dotnet-format"]);
-const NO_SIZE: ChangeKind = "no code";
 const KIND_FROM = "0.40.4";
 const FIX_BRANCH = "fix/";
 const REASON_FROM: Readonly<Record<ShipReason, string | null>> = {
@@ -25,6 +24,7 @@ const REASON_FROM: Readonly<Record<ShipReason, string | null>> = {
 
 const AGAIN: readonly ShipReason[] = ["main", "ship", "review", "proof", "ci", "flaky", "change"];
 const WORK_KINDS: readonly WorkKind[] = ["gate", "ci", "review", "pull request and proof", "commit and push", "own work"];
+const HOOK_KINDS = WORK_KINDS.filter((kind) => kind !== "gate" && kind !== "ci");
 
 type Size = "small" | "medium" | "large";
 
@@ -142,7 +142,7 @@ export function pullOf(
         environment: environmentOf(ships.at(-1) ?? first),
         workMs: work?.activeMs ?? null,
         minutes: {
-            ...(work === null ? {} : Object.fromEntries(WORK_KINDS.map((kind) => [kind, work.kinds[kind] / MINUTE_MS]))),
+            ...(work === null ? {} : Object.fromEntries(HOOK_KINDS.map((kind) => [kind, work.kinds[kind] / MINUTE_MS]))),
             ...(shipRuns.length === 0 ? {} : { gate: total(shipRuns) / MINUTE_S }),
             ...(ciRuns.length === 0 ? {} : { ci: total(ciRuns) / MINUTE_S }),
         },
@@ -165,16 +165,13 @@ function quantileOf(sorted: readonly number[], share: number): number {
 }
 
 export function sizesOf(pulls: readonly Pull[]): Sizes | null {
-    const lines = pulls
-        .filter((pull) => pull.kind !== null && pull.kind !== NO_SIZE && pull.lines !== null)
-        .map((pull) => pull.lines ?? 0)
-        .sort((a, b) => a - b);
+    const lines = pulls.flatMap((pull) => (pull.lines === null || pull.lines === 0 ? [] : [pull.lines])).sort((a, b) => a - b);
     if (lines.length < SMALLEST_SAMPLE) return null;
     return { small: quantileOf(lines, 1 / 3), medium: quantileOf(lines, 2 / 3), measured: lines.length };
 }
 
 export function sized(pull: Pull, sizes: Sizes | null): Pull {
-    if (sizes === null || pull.lines === null || pull.kind === null || pull.kind === NO_SIZE) return pull;
+    if (sizes === null || pull.lines === null || pull.lines === 0) return pull;
     const size: Size = pull.lines <= sizes.small ? "small" : pull.lines <= sizes.medium ? "medium" : "large";
     return { ...pull, size };
 }
@@ -194,8 +191,9 @@ function pullFigure(
     });
     const inPeriod = measured.filter((item) => time(item.at) >= frame.since);
     const { garden } = frame;
-    const points = rolling(measured, frame.since, frame.now, (last) => aggregate(last.map((item) => item.value)));
-    const atGarden = garden === null ? points[0] : points.findLast((point) => point.at < garden);
+    const aggregated = (last: readonly { value: number }[]) => aggregate(last.map((item) => item.value));
+    const points = rolling(measured, frame.since, frame.now, aggregated);
+    const atGarden = garden === null ? points[0] : rolling(measured, time(garden), time(garden), aggregated)[0];
     const before = garden === null ? measured.length : measured.filter((item) => item.at < garden).length;
     return figure(
         unit,
@@ -428,20 +426,19 @@ export function parallel(local: readonly RunRecord[], frame: Frame): Parallel {
         const seconds = own.filter((sample) => sample.workload === workload && sample.level === 1).map((sample) => sample.seconds);
         if (seconds.length >= SMALLEST_SAMPLE) alone.set(workload, middle(seconds));
     }
-    return {
-        step,
-        rows: PARALLEL_LEVELS.map((level) => {
-            const ratios = own.flatMap((sample) => {
-                const base = alone.get(sample.workload);
-                return sample.level !== level || base === undefined || base === 0 ? [] : [sample.seconds / base];
-            });
-            const slower = ratios.length < SMALLEST_SAMPLE ? null : middle(ratios);
-            return {
-                level: level === PARALLEL_LEVELS.length ? `${level} or more` : String(level),
-                runs: ratios.length,
-                slower,
-                work: slower === null || slower === 0 ? null : level / slower,
-            };
-        }),
-    };
+    const rows = PARALLEL_LEVELS.map((level) => {
+        const ratios = own.flatMap((sample) => {
+            const base = alone.get(sample.workload);
+            return sample.level !== level || base === undefined || base === 0 ? [] : [sample.seconds / base];
+        });
+        const slower = ratios.length < SMALLEST_SAMPLE ? null : middle(ratios);
+        return {
+            level: level === PARALLEL_LEVELS.length ? `${level} or more` : String(level),
+            runs: ratios.length,
+            slower,
+            work: slower === null || slower === 0 ? null : level / slower,
+        };
+    });
+    const compared = rows.some((row, index) => index > 0 && row.work !== null);
+    return compared ? { step, rows } : { step: null, rows: [] };
 }

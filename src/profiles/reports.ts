@@ -267,14 +267,14 @@ export function rerunArguments(run: string, step: string): string[] {
 }
 
 export function executedTests(run: string, step: string): number | null {
-    const runs = (["vitest", "playwright", "xunit"] as const).flatMap((format) => {
-        try {
-            return readRun(format, reportLocation(run, step, format)) ?? [];
-        } catch {
-            return [];
-        }
-    });
-    return runs.length === 0 ? null : runs.reduce((sum, one) => sum + one.executed, 0);
+    try {
+        const runs = (["vitest", "playwright", "xunit"] as const).flatMap(
+            (format) => readRun(format, reportLocation(run, step, format)) ?? [],
+        );
+        return runs.length === 0 ? null : runs.reduce((sum, one) => sum + one.executed, 0);
+    } catch {
+        return null;
+    }
 }
 
 export function passedTests(run: string, step: string): string[] {

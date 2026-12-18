@@ -120,7 +120,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
-                           stdout (schemaVersion 5, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           stdout (schemaVersion 6, repository, days, generated, sources, now, later, garden, cost, work, rounds,
                            asked, parallel, structure, findings, exceptions, breakouts, flaky, machine, broken), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the

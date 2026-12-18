@@ -614,6 +614,18 @@ describe("question 1, the cost of a change", () => {
         ]);
     });
 
+    it("AC-dashboard-51: gives no size to a bug fix without product code, and leaves it out of the thirds", () => {
+        const sized = [10, 20, 30, 40, 50, 60].map((lines, index) =>
+            shipped(index, `feature/a${index}`, index, { kind: "feature", lines }),
+        );
+        const docsFix = shipped(10, "fix/docs", 10, { kind: "no code", lines: 0 });
+
+        const { cost } = collected(withPulls([...sized, docsFix]));
+
+        expect(cost.sizes).toEqual({ small: 20, medium: 40, measured: 6 });
+        expect(cost.pulls.at(-1)).toMatchObject({ kind: "bug fix", size: null });
+    });
+
     it("AC-dashboard-38: has a point a day from the fifth pull request on, each the median of the last five up to that day, with no gap", () => {
         const pulls = [10, 20, 30, 40, 50, 60].map((minutes, index) =>
             shipped(index * 2, `feature/m${index}`, index, { kind: "feature", workMinutes: minutes }),
@@ -658,6 +670,14 @@ describe("question 2, where the agent's time goes", () => {
             ["pull request and proof", 0],
             ["commit and push", 0],
         ]);
+    });
+
+    it("AC-dashboard-40: gives no wait for CI from the timing hook when the branch has no CI run", () => {
+        const pulls = many(5, 0, { kind: "feature", workMinutes: 60, kinds: [{ step: "ci: wait", minutes: 10 }] });
+
+        const { work } = collected(withPulls(pulls));
+
+        expect(work.map((row) => row.kind)).not.toContain("ci");
     });
 
     it("AC-dashboard-40: gives the gate and CI of a pull request whose branch the timing hook never recorded", () => {
@@ -847,7 +867,7 @@ describe("question 5, runs at once", () => {
 
         const { parallel } = collected({ runs });
 
-        expect(parallel.rows.map((row) => row.work)).toEqual([1, null, null, null]);
+        expect(parallel).toEqual({ step: null, rows: [] });
     });
 });
 
@@ -1176,6 +1196,16 @@ describe("the trend", () => {
 
         const work = cost.rows[0]?.work;
         expect([work?.value, work?.change, work?.trend.points.at(-1)?.value]).toEqual([60, 38, 60]);
+    });
+
+    it("AC-dashboard-72: measures the change against the last day before the garden also when the garden is older than the period", () => {
+        const before = many(12, 0, { kind: "feature", workMinutes: 20, wobble: 2 });
+        const after = many(5, 40, { kind: "feature", workMinutes: 60 });
+
+        const { cost } = collected({ ...gardened(withPulls([...before, ...after]), 30), days: 45 });
+
+        const work = cost.rows[0]?.work;
+        expect([work?.value, work?.change]).toEqual([60, 38]);
     });
 
     it("AC-dashboard-53: draws no channel and raises no break-out when every point before the garden is the same", () => {

@@ -17,6 +17,9 @@
   - `parallel.rows[].medianSeconds` is now `slower`.
   - `asked.rows[]` has `inPeriod`.
   - `rounds.rows[].rounds.value` can be `null`.
+  - `cost.pulls[]`: `kinds` is now `minutes` (minutes per kind of work, only the kinds measured), `reasoned` is now `shipRounds` (`null` when a ship had no reason), `timed` is new, and `rounds` lists every reason its ships' version records, 0 included.
+  - every `trend` has `flat`: no channel because every point before the garden is the same.
+  - `parallel` is `{ step: null, rows: [] }` until two or more runs at once are compared with the same work alone.
 
 ## 0.43.0
 

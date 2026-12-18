@@ -331,7 +331,7 @@ function askedBody(data: DashboardData, charts: Charts): string {
 
 function parallelBody(data: DashboardData): string {
     const { step, rows } = data.parallel;
-    if (step === null || rows.every((row) => row.work === null)) {
+    if (step === null) {
         return empty(
             "No data: runs at once are compared on the same work, and no test step has five runs of one work alone and five at one number of runs at once.",
         );
