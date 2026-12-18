@@ -223,6 +223,22 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 
 </details>
 
+## The dashboard
+
+`suwgate dashboard` writes one read-only page: what needs you now, then nine questions in two groups, Speed and Quality, each
+number with its trend. A number that grows faster than its trend is marked ⚠, and its line opens a chart; every ⓘ opens its
+explanation. The pictures are the dashboard of suwstocks, a repository that uses suwgate, on 2026-12-18.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/dashboard-speed-dark.png">
+  <img alt="The suwgate dashboard, its first half. Now: flaky tests that failed together in one run, flaky tests that passed and failed on the same commit and machine, pull requests with no record of agent work, each with its fix. The index of Speed (1 to 5) and Quality (6 to 9). 1 Cost of a change by kind and size. 2 Where the agent's time goes. 3 Why ship runs again: one sparkline per reason; after a red ship is marked as growing faster than its trend, and its chart is open, rounds per pull request from 8 to 18 Dec with the suwgate releases marked, jumping from 0 to 1 on 17 Dec. 4 Waiting for you. 5 Runs at once: the median e2e time and the work done at 1, 2, 3 and 4 or more runs at once." src="docs/visual/board/img/readme/dashboard-speed-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/dashboard-quality-dark.png">
+  <img alt="The suwgate dashboard, its second half. 6 Structure of the code: reach of a change, largest tangle and hidden coupling for the web and the .NET part, each with its trend. 7 Mistakes: what the review caught by kind since the last garden, review noise, fixes of fresh code that got past the review. 8 Exceptions to the rules: workarounds in the code, guards switched off with their reasons and whether garden looked at them, numbers without a reason, promises without a guard. 9 What waits for garden: the sum toward the next garden, gate changes to check and files to untangle." src="docs/visual/board/img/readme/dashboard-quality-light.png" width="100%">
+</picture>
+
 ## Claude Code plugin
 
 The `suwgate` plugin teaches Claude Code the CLI and lets an agent read what the gate knows. It is installed from this repository's marketplace, not from npm. One hook at session start prints `suwgate context` (a short map of how work reaches a pull request here and where the gate stands; nothing when the repository has no suwgate), and others record in the background, through `suwgate hook timing`, what the dashboard's part Shipping time shows. The gate's own hooks are wired per repository in `.claude/settings.json` and `core.hooksPath`, and the `hooks` guard and `suwgate doctor` check them. Claude Code reads a repository's `.claude/settings.json` only when the session starts in it, so a session started above several checkouts (a thread of a claude.ai project in the cloud) would run none of them: the plugin runs `hook stop`, `hook guard-edit` and `hook guard-pr` too, each for the repository of the file or the folder the call works in (a leading `cd` or `git -C` of a command included; `hook stop` from a folder above the checkouts runs for each of them), and leaves a hook to the repository when the session runs in it and its settings wire that hook, so none runs twice. Every hook of the plugin goes through `context/hook.ts`, which finds the repository and its own suwgate, and does nothing where there is none.
