@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
+## 0.42.0
+
+### Minor Changes
+
+- The dashboard's hidden coupling counts all of master's history up to each day, so a garden no longer drops it to 0 by restarting the count: a pair falls only when it gets a dependency, a file goes away or the files change apart. The big charts draw one dashed line per day of gardens and suwgate versions, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or keyboard focus. Its touch band is 44 px on every screen.
+
 ## 0.41.0
 
 ### Minor Changes
 
-- The dashboard's hidden coupling counts all of master's history up to each day, so a garden no longer drops it to 0 by restarting the count: a pair falls only when it gets a dependency, a file goes away or the files change apart. The big charts draw one dashed line per day of gardens and suwgate versions, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or keyboard focus.
+- 93adb19: The ESLint preset refuses React's effect hooks (`useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useEffectEvent`) with the new rule `suwgate/no-effects`, and the `lint` step fails when a repository turns it off. Its message names what to use instead: a value computed during render, an event handler, `use()` or an action, `useSyncExternalStore`, a ref callback that returns its cleanup, a key. A repository that still uses an effect rewrites it before taking this version.
 
 ## 0.40.6
 

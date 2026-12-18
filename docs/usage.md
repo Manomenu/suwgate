@@ -373,7 +373,7 @@ A check counts only when the tool shows it ran, not because a file or a line of 
   guard test, a `[Fact(Skip = …)]` or a filtered-out one fails the gate.
 - `typecheck` reads `tsc --showConfig` of every tsconfig it checks: the strict options of the preset must be in effect, so an
   override that turns one off fails, naming the option.
-- `lint` reads `eslint --print-config` of a source file: `suwgate/no-comments` and `boundaries/dependencies` must be errors there,
+- `lint` reads `eslint --print-config` of a source file: `suwgate/no-comments`, `suwgate/no-effects` and `boundaries/dependencies` must be errors there,
   and in a `web` app that depends on `tailwindcss` also `better-tailwindcss/no-unknown-classes`.
 - The kits are wired, not only installed: `suwbackkit-wiring` asks a web server that references `Suwbackkit.Server` to call
   `AddServerDefaults` and `MapServerDefaults`; `suwfrontkit-wiring` asks an app that depends on `@maniumek/suwfrontkit` to load

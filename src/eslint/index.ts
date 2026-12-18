@@ -9,6 +9,7 @@ import boundaries from "eslint-plugin-boundaries";
 import tseslint from "typescript-eslint";
 
 import { noComments } from "./noComments.ts";
+import { noEffects } from "./noEffects.ts";
 
 export { noComments };
 
@@ -39,7 +40,7 @@ const BOUNDARIES_FIX =
 
 export const plugin: ESLint.Plugin = {
     meta: { name: "@maniumek/suwgate" },
-    rules: { "no-comments": noComments },
+    rules: { "no-comments": noComments, "no-effects": noEffects },
 };
 
 function unknownTailwindClasses(options: StrictOptions): Linter.Config[] {
@@ -80,7 +81,7 @@ export function strict(options: StrictOptions): Linter.Config[] {
         {
             files: CODE,
             plugins: { suwgate: plugin },
-            rules: { "suwgate/no-comments": "error" },
+            rules: { "suwgate/no-comments": "error", "suwgate/no-effects": "error" },
         },
         unknownTailwindClasses(options),
         {
