@@ -535,12 +535,11 @@ function breakoutsOf(data: Omit<DashboardData, "breakouts" | "garden" | "later">
         })),
         { section: "findings", row: "review noise", column: "since the last garden", figure: data.findings.noise },
         { section: "findings", row: "fixes of fresh code", column: "since the last garden", figure: data.findings.fresh },
-        ...data.exceptions.groups.map((group) => ({
-            section: "exceptions" as const,
-            row: EXCEPTION_LABEL[group.group],
-            column: "items",
-            figure: group.count,
-        })),
+        ...data.exceptions.groups.flatMap((group) =>
+            group.count === null
+                ? []
+                : [{ section: "exceptions" as const, row: EXCEPTION_LABEL[group.group], column: "items", figure: group.count }],
+        ),
     ];
     return all.filter((one) => one.figure.trend.off === "worse").map((one) => ({ ...one, question: QUESTION[one.section] }));
 }
@@ -573,7 +572,7 @@ export function gardenState(merged: readonly MergedPull[], runs: readonly RunRec
         pulls,
         sizes,
         sum,
-        due: sum.countedPulls.length > 0 && sum.excessPulls >= sum.costPulls,
+        due: sum.costPulls !== null && sum.countedPulls.some((pull) => pull.adds !== null) && sum.excessPulls >= sum.costPulls,
     };
 }
 
@@ -627,7 +626,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
     const questions = [...new Set(breakouts.map((one) => one.question))].sort((a, b) => a - b);
     const queue = queueOf(base, input.gateChanges, frame.garden);
     const garden: GardenDue = { due, ...sum, since: frame.garden, breakouts: breakouts.length, questions, queue };
-    return { ...base, breakouts, garden, later: due ? [gardenItem(garden, last)] : [] };
+    return { ...base, breakouts, garden, later: due && sum.costPulls !== null ? [gardenItem(garden, sum.costPulls, last)] : [] };
 }
 
 function queueOf(
@@ -654,7 +653,7 @@ function list(numbers: readonly (number | string)[]): string {
     return numbers.length < 2 ? numbers.join("") : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
 }
 
-function gardenItem(garden: GardenDue, last: GardenView | null): AttentionItem {
+function gardenItem(garden: GardenDue, cost: number, last: GardenView | null): AttentionItem {
     const pulls = (value: number) => `${Number(value.toFixed(1))} ${Number(value.toFixed(1)) === 1 ? "PR" : "PRs"}`;
     const reference = last === null ? "than at the first measurements" : `than right after the garden of ${last.at.slice(0, 10)}`;
     const price = last === null ? "a garden costs" : "that garden cost";
@@ -664,7 +663,7 @@ function gardenItem(garden: GardenDue, last: GardenView | null): AttentionItem {
             : ` · ${plural(garden.breakouts, "number grows", "numbers grow")} faster than ${garden.breakouts === 1 ? "its" : "their"} trend, in ${garden.questions.length === 1 ? "question" : "questions"} ${list(garden.questions)}`;
     return {
         kind: "garden",
-        text: `time for garden: pull requests cost ${pulls(garden.excessPulls)} more ${reference}, and ${price} ${pulls(garden.costPulls)}${grows}`,
+        text: `time for garden: pull requests cost ${pulls(garden.excessPulls)} more ${reference}, and ${price} ${pulls(cost)}${grows}`,
         fix: "run /suwgate:garden",
     };
 }

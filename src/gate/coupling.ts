@@ -112,6 +112,7 @@ export function worstFiles(
                 pair.files[0] === file ? [pair.files[1]] : pair.files[1] === file ? [pair.files[0]] : [],
             ),
         }))
+        .filter((one) => one.changes * one.reach > 1)
         .sort((a, b) => b.changes * b.reach - a.changes * a.reach || a.file.localeCompare(b.file))
         .slice(0, WORST_FILES);
 }

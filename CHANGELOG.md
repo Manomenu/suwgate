@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.42.0
+
+### Minor Changes
+
+- The dashboard's quality questions show what was not measured instead of a default. Question 8 says "not checked yet" for workarounds, numbers without a reason and promises without a guard when the repository has no `suwgate-garden.yml`, and a switched-off guard that nothing touched since the last cleaning is "not changed since the garden", not "yes, at garden", which stays only for what garden recorded it tried. Question 9 says "no measured garden cost" when a pull request of the last cleaning has no work record or nothing to compare with, and then nothing is due; a pull request with fewer than 5 to compare with shows "no reference" and adds nothing to the sum, instead of borrowing the mean of a smaller group. The files to untangle leave out a file changed once that reaches no other file. Review findings left unfixed in free text in a pull request description ("Review findings left unfixed: …", a list under it, or a heading with "left unfixed") count as review noise; the merged pull requests are read again once for it. `dashboard --json` is now `schemaVersion` 6: `garden.costPulls`, `countedPulls[].usualMs` and `adds`, and `exceptions.groups[].count` may be `null` (not measured), and an exception's status may be "not changed since the garden"; a reader of version 5 handles these nulls.
+
 ## 0.41.0
 
 ### Minor Changes

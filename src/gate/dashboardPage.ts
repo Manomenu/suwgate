@@ -358,6 +358,7 @@ function findingsBody(data: DashboardData, charts: Charts): string {
 function statusText(item: RuleException): string {
     const { status } = item;
     if (status.status === "yes, at garden") return escapeHtml(`yes, at garden ${day(status.at)}`);
+    if (status.status === "not changed since the garden") return escapeHtml(`not changed since the garden of ${day(status.at)}`);
     if (status.status === "waits for") return escapeHtml(`waits for ${status.guard}`);
     if (status.status === "its code changed: garden checks") return `<b>${escapeHtml(status.status)}</b>`;
     return escapeHtml(status.status);
@@ -373,8 +374,11 @@ function exceptionsBody(data: DashboardData, charts: Charts): string {
         `<tr class="head"><th class="name"></th><th class="num">since</th><th class="num">status</th></tr>`,
         ...data.exceptions.groups.flatMap((group) => {
             const label = EXCEPTION_LABEL[group.group];
-            const value = group.count.value ?? 0;
-            const head = `<tr class="grp"><td class="name"><b>${escapeHtml(label)}</b> · ${value} ${changeCell(group.count).replace(/^<td class="d">|<\/td>$/g, "")} ${charts.pick(group.count, `Items · ${label}`)}</td><td></td><td></td></tr>`;
+            const figure =
+                group.count === null
+                    ? "not checked yet"
+                    : `${group.count.value ?? 0} ${changeCell(group.count).replace(/^<td class="d">|<\/td>$/g, "")} ${charts.pick(group.count, `Items · ${label}`)}`;
+            const head = `<tr class="grp"><td class="name"><b>${escapeHtml(label)}</b> · ${figure}</td><td></td><td></td></tr>`;
             const items = group.items.map(
                 (item) =>
                     `<tr><td class="name">${itemText(group.group, item)}</td><td class="num">${escapeHtml(day(item.since))}</td><td class="num">${statusText(item)}</td></tr>`,
@@ -440,23 +444,31 @@ function queueRows<K extends keyof GardenQueue>(key: K, items: GardenQueue[K], c
 function gardenBody(data: DashboardData, charts: Charts, css: string[]): string {
     const { garden } = data;
     let sum = 0;
-    const sums = garden.countedPulls.map((pull) => (sum += pull.adds));
+    const sums = garden.countedPulls.flatMap((pull) => (pull.adds === null ? [] : [(sum += pull.adds)]));
     const since = garden.since === null ? "since the first measurements" : `since the garden of ${day(garden.since)}`;
     const title = `Sum toward garden · each pull request ${since}`;
-    const threshold = `threshold ${pullsText(garden.costPulls)} · ${garden.since === null ? "a garden before the first one" : "the last garden's cost"}`;
+    const threshold =
+        garden.costPulls === null
+            ? "no measured garden cost"
+            : `threshold ${pullsText(garden.costPulls)} · ${garden.since === null ? "a garden before the first one" : "the last garden's cost"}`;
     const details = table([
         `<tr class="head"><th class="lead">PR</th><th class="name">kind · size</th><th>where</th><th class="num">work</th><th class="num">usual</th><th class="num">adds</th></tr>`,
         ...garden.countedPulls.map(
             (pull) =>
-                `<tr><td class="lead">#${pull.number}</td><td class="name">${escapeHtml(SIZE_LABEL(pull.kind ?? "", pull.size))}</td><td>${escapeHtml(pull.environment)}</td><td class="num">${escapeHtml(duration(pull.workMs / 1000))}</td><td class="num">${escapeHtml(duration(pull.usualMs / 1000))}</td><td class="num">${escapeHtml(signed(pull.adds))}</td></tr>`,
+                `<tr><td class="lead">#${pull.number}</td><td class="name">${escapeHtml(SIZE_LABEL(pull.kind ?? "", pull.size))}</td><td>${escapeHtml(pull.environment)}</td><td class="num">${escapeHtml(duration(pull.workMs / 1000))}</td><td class="num">${pull.usualMs === null ? "no reference" : escapeHtml(duration(pull.usualMs / 1000))}</td><td class="num">${pull.adds === null ? "–" : escapeHtml(signed(pull.adds))}</td></tr>`,
         ),
     ]);
     const small = sumSpark(sums, garden.costPulls);
-    const line = sums.length === 0 ? small : charts.open(small, title, `${sumChart(sums, garden.costPulls, threshold, title)}${details}`);
+    const line =
+        garden.countedPulls.length === 0
+            ? small
+            : charts.open(small, title, `${sumChart(sums, garden.costPulls, threshold, title)}${details}`);
     const keys = Object.keys(QUEUE_ROWS) as (keyof GardenQueue)[];
     const rows = keys.flatMap((key) => queueRows(key, garden.queue[key], css));
-    const cost = pullsText(garden.costPulls);
-    const sumLine = `<div class="sumline"><b>sum toward garden</b><span class="num"><span class="sum">${pullsText(garden.excessPulls)}</span> of ${cost} ${cost === "1" ? "PR" : "PRs"}</span>${line}</div>`;
+    const total = garden.countedPulls.length > 0 && sums.length === 0 ? "–" : pullsText(garden.excessPulls);
+    const cost = garden.costPulls === null ? null : pullsText(garden.costPulls);
+    const of = cost === null ? ` · ${threshold}` : ` of ${cost} ${cost === "1" ? "PR" : "PRs"}`;
+    const sumLine = `<div class="sumline"><b>sum toward garden</b><span class="num"><span class="sum">${total}</span>${escapeHtml(of)}</span>${line}</div>`;
     return rows.length === 0
         ? sumLine
         : `${sumLine}${table([headRow("waits for garden", `<th class="num">items</th><th class="num">from</th>`), ...rows])}`;

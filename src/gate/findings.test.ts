@@ -129,6 +129,27 @@ describe("parseFindings", () => {
             ["c", "c.ts:3", true, null],
         ]);
     });
+
+    it("AC-dashboard-60: reads a finding left unfixed in free text, on its line or as the list under it or under such a heading, and never none, when the description has no findings section", () => {
+        const left = (body: string) =>
+            parseFindings(body, 4, "2026-12-01T00:00:00Z").findings.map((one) => [one.text, one.kind, one.fixed]);
+
+        expect(left("CI green. Review findings left unfixed: `Scope.Ran` lets any holder add an entry (nit).")).toEqual([
+            ["`Scope.Ran` lets any holder add an entry (nit).", "other", false],
+        ]);
+        expect(left("Left unfixed after review (the owner decides):\n- should-fix: a\n- nit: b\n\nmore text")).toEqual([
+            ["should-fix: a", "other", false],
+            ["nit: b", "other", false],
+        ]);
+        expect(left("## What remains (review findings left unfixed)\n\n- nit · c\n\n## Guard candidates\n- d")).toEqual([
+            ["nit · c", "other", false],
+        ]);
+        expect(left("Behaviour unchanged. Review findings left unfixed: none (small change, no review).")).toEqual([]);
+        expect(parseFindings("## Review findings\nnone\n\nReview findings left unfixed: a", 4, "2026-12-01T00:00:00Z")).toEqual({
+            reviewed: true,
+            findings: [],
+        });
+    });
 });
 
 describe("readMergedPulls", () => {

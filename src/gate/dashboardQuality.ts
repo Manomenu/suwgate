@@ -196,13 +196,14 @@ type ExceptionGroup = "workarounds" | "disabledGuards" | "unbackedNumbers" | "un
 const EXCEPTION_GROUPS: readonly ExceptionGroup[] = ["workarounds", "disabledGuards", "unbackedNumbers", "unguardedPromises"];
 
 export interface Exceptions {
-    groups: { group: ExceptionGroup; count: Figure; items: RuleException[] }[];
+    groups: { group: ExceptionGroup; count: Figure | null; items: RuleException[] }[];
 }
 
 export function exceptions(found: RuleExceptions, frame: Frame): Exceptions {
     return {
         groups: EXCEPTION_GROUPS.map((group) => {
             const items = found[group];
+            if (items === null) return { group, count: null, items: [] };
             const points = days(frame.since, frame.now).map((day) => ({
                 at: dayIso(day),
                 value: items.filter((item) => time(item.since) <= day + DAY_MS - 1).length,
