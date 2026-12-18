@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.44.1
+
+### Patch Changes
+
+- The .NET dependency graph of the dashboard's structure and hidden coupling sees a type named in the hole of an interpolated string (`$"{Prompt.Listed(x)}"`, also when the hole holds a string of its own, and the `{{x}}` holes of a `$$"""` raw string), which it took for text, so such a file no longer shows a hidden coupling with the type it uses.
+
 ## 0.44.0
 
 ### Minor Changes
