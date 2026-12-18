@@ -255,6 +255,50 @@ describe("the suwgate plugin", () => {
         rmSync(above, { recursive: true, force: true });
     });
 
+    it("AC-dashboard-69: records the branch of the worktree a call works in, and an event without a clue takes the branch of the same agent's last event", () => {
+        const timing = pluginHooks()["Stop"]?.[0]?.hooks[0] ?? { command: "", args: [] };
+        const above = mkdtempSync(path.join(tmpdir(), "suwgate-worktree-"));
+        const main = path.join(above, "main");
+        const worktree = path.join(above, "wt");
+        const git = (...args: string[]) => spawnSync("git", args, { cwd: main, encoding: "utf8" });
+        mkdirSync(main);
+        git("init", "-q", "-b", "master");
+        writeFileSync(path.join(main, "suwgate.yml"), "profiles: [library]\n");
+        git("add", "suwgate.yml");
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "start");
+        git("worktree", "add", "-q", "-b", "feature/w", worktree);
+        for (const checkout of [main, worktree]) {
+            mkdirSync(path.join(checkout, "node_modules", ".bin"), { recursive: true });
+            writeFileSync(
+                path.join(checkout, "node_modules", ".bin", "suwgate"),
+                `#!/bin/sh\nexec "${process.execPath}" "${path.join(ROOT, "src", "cli.ts")}" "$@"\n`,
+                { mode: 0o755 },
+            );
+        }
+        const send = (input: object) => launch(timing, { session_id: "s", cwd: main, ...input }, main);
+
+        send({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: `cd ${worktree} && git commit -m x` } });
+        send({ hook_event_name: "Stop" });
+        send({ hook_event_name: "UserPromptSubmit", session_id: "other" });
+        send({ hook_event_name: "SubagentStart", agent_id: "a", agent_type: "worker" });
+        send({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: `cd ${main} && git push` } });
+        send({ hook_event_name: "Stop" });
+        const written = readFileSync(path.join(main, ".git", "suwgate-timing.jsonl"), "utf8")
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line) as { event: string; branch?: string });
+        rmSync(above, { recursive: true, force: true });
+
+        expect(written.map((event) => [event.event, event.branch])).toEqual([
+            ["PostToolUse", "feature/w"],
+            ["Stop", "feature/w"],
+            ["UserPromptSubmit", "master"],
+            ["SubagentStart", "master"],
+            ["PostToolUse", "master"],
+            ["Stop", "master"],
+        ]);
+    });
+
     it("stays out of the npm package", () => {
         expect((json("package.json") as { files: string[] }).files).not.toContain("claude-plugin");
     });

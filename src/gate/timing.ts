@@ -110,12 +110,15 @@ function checkoutBranch(cwd: string | undefined): string | undefined {
     return undefined;
 }
 
-function permissionPending(file: string, session: string, agent: string | undefined): boolean {
-    const mine = parseTiming(tail(file)).filter((event) => event.session === session && event.agent === agent);
-    return mine.at(-1)?.event === "PermissionRequest";
+const mine = (file: string, session: string, agent: string | undefined): TimingEvent[] =>
+    parseTiming(tail(file)).filter((event) => event.session === session && event.agent === agent);
+
+function branchOf(hook: Record<string, unknown>, where: string, earlier: readonly TimingEvent[]): string | undefined {
+    if (hook["tool_input"] !== undefined) return checkoutBranch(where);
+    return earlier.findLast((event) => event.branch !== undefined)?.branch ?? checkoutBranch(text(hook["cwd"]));
 }
 
-export function timingEvent(input: string, now: Date, file: string): TimingEvent | null {
+export function timingEvent(input: string, now: Date, file: string, where: string): TimingEvent | null {
     let hook: Record<string, unknown>;
     try {
         hook = JSON.parse(input) as Record<string, unknown>;
@@ -126,7 +129,8 @@ export function timingEvent(input: string, now: Date, file: string): TimingEvent
     const session = text(hook["session_id"]);
     if (event === undefined || session === undefined) return null;
     const agent = text(hook["agent_id"]);
-    const branch = checkoutBranch(text(hook["cwd"]));
+    const earlier = mine(file, session, agent);
+    const branch = branchOf(hook, where, earlier);
     const base: TimingEvent = {
         at: now.toISOString(),
         event,
@@ -152,13 +156,13 @@ export function timingEvent(input: string, now: Date, file: string): TimingEvent
     const forked = (hook["tool_response"] as { status?: unknown } | null | undefined)?.status === "forked";
     const skill = tool === "Skill" && !forked ? text(input_["skill"]) : undefined;
     if (skill !== undefined) return { ...base, skill, durationMs };
-    return permissionPending(file, session, agent) ? { ...base, tool, durationMs } : null;
+    return earlier.at(-1)?.event === "PermissionRequest" ? { ...base, tool, durationMs } : null;
 }
 
-export function recordTiming(input: string, file: string | null, now: Date): void {
+export function recordTiming(input: string, file: string | null, now: Date, where: string): void {
     try {
         if (file === null) return;
-        const event = timingEvent(input, now, file);
+        const event = timingEvent(input, now, file, where);
         if (event !== null) appendCapped(file, JSON.stringify({ ...event, id: randomUUID() }));
     } catch {
         return;

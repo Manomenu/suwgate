@@ -219,7 +219,10 @@ export function panelInfo(): string[] {
         map([
             ["Now", "it blocks or misleads every run until fixed"],
             ["Keep in mind", "garden pays off: run it"],
-            ["flaky", "a test both passed and failed on the same commit and machine"],
+            [
+                "flaky",
+                "a test both passed and failed on the same commit and machine, until its passes since its last failure cannot be luck",
+            ],
             ["machine", "a test failed twice or more on one machine and passed twice or more on another, on the same commit"],
             ["unseen", "a merged pull request with no record of agent work: the garden sum misses it"],
         ]),

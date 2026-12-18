@@ -39,6 +39,7 @@ describe("recording", () => {
                     }),
                     new Date(START),
                     "none",
+                    repo,
                 );
 
             expect(asked([{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "secret" }] }])).toEqual({
@@ -61,7 +62,7 @@ describe("recording", () => {
         try {
             mkdirSync(path.join(repo, ".git"));
             writeFileSync(path.join(repo, ".git", "HEAD"), "ref: refs/heads/feature/y\n");
-            const prompt = (cwd: string) => timingEvent(hook({ hook_event_name: "UserPromptSubmit", cwd }), new Date(START), "none");
+            const prompt = (cwd: string) => timingEvent(hook({ hook_event_name: "UserPromptSubmit", cwd }), new Date(START), "none", cwd);
 
             expect(prompt(path.join(repo, "src"))?.branch).toBe("feature/y");
             expect(prompt(tmpdir())).not.toHaveProperty("branch");
@@ -103,7 +104,7 @@ describe("recording", () => {
             hook({ hook_event_name: "Stop" }),
             "not json",
         ];
-        for (const input of inputs) recordTiming(input, file, now);
+        for (const input of inputs) recordTiming(input, file, now, folder);
 
         const written = parseTiming(readFileSync(file, "utf8"));
         rmSync(folder, { recursive: true, force: true });
@@ -135,8 +136,8 @@ describe("recording", () => {
             duration_ms: 30,
         });
 
-        expect(timingEvent(background, now, file)?.background).toBe(true);
-        expect(timingEvent(forked, now, file)).toBeNull();
+        expect(timingEvent(background, now, file, tmpdir())?.background).toBe(true);
+        expect(timingEvent(forked, now, file, tmpdir())).toBeNull();
     });
 
     it("ignores input that is not a hook's", () => {
@@ -144,8 +145,8 @@ describe("recording", () => {
         const file = path.join(folder, TIMING_FILE);
         writeFileSync(file, "");
         const results = [
-            timingEvent("{}", new Date(START), file),
-            timingEvent(hook({ hook_event_name: "Notification" }), new Date(START), file),
+            timingEvent("{}", new Date(START), file, folder),
+            timingEvent(hook({ hook_event_name: "Notification" }), new Date(START), file, folder),
         ];
         rmSync(folder, { recursive: true, force: true });
         expect(results).toEqual([null, null]);
@@ -173,6 +174,7 @@ describe("what a permission prompt asked for", () => {
             hook({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "git push -q origin feature/x" } }),
             new Date(START),
             file,
+            folder,
         );
         rmSync(folder, { recursive: true, force: true });
 

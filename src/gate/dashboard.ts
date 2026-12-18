@@ -1,5 +1,5 @@
 import type { CiView } from "./ciHistory.ts";
-import type { Commit } from "./coupling.ts";
+import { CHANCE, type Commit } from "./coupling.ts";
 import type { PastDay } from "./structureHistory.ts";
 import {
     asked,
@@ -97,6 +97,9 @@ export interface FlakyTest {
 
 export interface RerunTest extends FlakyTest {
     runs: string[];
+    lastFailed: string;
+    passedSince: number;
+    passesNeeded: number;
 }
 
 export interface BrokenRun {
@@ -223,6 +226,7 @@ interface Seen {
     error: string | null;
     failedIn: Set<string>;
     sides: Map<string, Side>;
+    outcomes: { at: string; failed: boolean }[];
 }
 
 function seenTests(evidence: readonly RunRecord[]): Seen[] {
@@ -243,6 +247,7 @@ function seenTests(evidence: readonly RunRecord[]): Seen[] {
                     error: null,
                     failedIn: new Set<string>(),
                     sides: new Map<string, Side>(),
+                    outcomes: [],
                 };
                 seen.set(key, own);
                 const commit = run.commit ?? "";
@@ -250,10 +255,14 @@ function seenTests(evidence: readonly RunRecord[]): Seen[] {
                 const side = own.sides.get(`${commit}\n${environment}`) ?? { commit, environment, failed: 0, passed: 0 };
                 own.sides.set(`${commit}\n${environment}`, side);
                 if (!failed.includes(test)) {
-                    if (ranWhole(run)) side.passed += 1;
+                    if (ranWhole(run)) {
+                        side.passed += 1;
+                        own.outcomes.push({ at: run.at, failed: false });
+                    }
                     continue;
                 }
                 side.failed += 1;
+                own.outcomes.push({ at: run.at, failed: true });
                 if ((step.passedOnRerun ?? []).includes(test)) side.passed += 1;
                 own.failedIn.add(run.run ?? run.at);
                 own.error = step.errors?.[test] ?? own.error;
@@ -268,6 +277,20 @@ function commitsWhere(own: Seen, holds: (side: Side, sides: readonly Side[]) => 
     const sides = [...own.sides.values()];
     return new Set(sides.filter((side) => holds(side, sides)).map((side) => side.commit)).size;
 }
+
+function streakOf(own: Seen): Pick<RerunTest, "lastFailed" | "passedSince" | "passesNeeded"> {
+    const first = own.outcomes.findIndex((outcome) => outcome.failed);
+    const last = own.outcomes.findLastIndex((outcome) => outcome.failed);
+    const failing = own.outcomes.slice(first, last + 1);
+    const rate = failing.filter((outcome) => outcome.failed).length / failing.length;
+    return {
+        lastFailed: own.outcomes[last]?.at ?? "",
+        passedSince: own.outcomes.length - last - 1,
+        passesNeeded: rate === 1 ? 1 : Math.ceil(Math.log(CHANCE) / Math.log(1 - rate)),
+    };
+}
+
+const stillFlaky = (test: RerunTest): boolean => test.passedSince < test.passesNeeded;
 
 const mixed = (side: Side): boolean => side.failed > 0 && side.passed > 0;
 
@@ -289,6 +312,7 @@ export function classifyTests(
             commits: commitsWhere(own, mixed),
             error: own.error,
             runs: [...own.failedIn].sort(),
+            ...streakOf(own),
         }))
         .sort(byCommits);
     const machine = seen
@@ -336,10 +360,14 @@ function stuck(runs: readonly RunRecord[], live: ReadonlySet<string>, workedAt: 
     });
 }
 
-const named = (tests: readonly FlakyTest[]): string[] =>
-    tests.map((test) => (test.error === null ? test.test : `${test.test} — ${test.error}`));
+const named = (tests: readonly (FlakyTest | RerunTest)[]): string[] =>
+    tests.map((test) => {
+        const name = "lastFailed" in test ? `${test.test} (last failed ${test.lastFailed.slice(0, 10)})` : test.test;
+        return test.error === null ? name : `${name} — ${test.error}`;
+    });
 
-function flakyItems(flaky: readonly RerunTest[]): AttentionItem[] {
+function flakyItems(all: readonly RerunTest[]): AttentionItem[] {
+    const flaky = all.filter(stillFlaky);
     const groups = together(flaky);
     const grouped = new Set(groups.flat());
     return [
@@ -356,7 +384,7 @@ function flakyItems(flaky: readonly RerunTest[]): AttentionItem[] {
     ];
 }
 
-function testsItem(kind: "flaky" | "machine", tests: readonly FlakyTest[]): AttentionItem[] {
+function testsItem(kind: "flaky" | "machine", tests: readonly (FlakyTest | RerunTest)[]): AttentionItem[] {
     if (tests.length === 0) return [];
     const steps = [...new Set(tests.map((test) => test.step))].join(", ");
     return kind === "flaky"
@@ -378,21 +406,37 @@ function testsItem(kind: "flaky" | "machine", tests: readonly FlakyTest[]): Atte
           ];
 }
 
+function mostCommon(values: readonly string[]): string | undefined {
+    const counts = new Map<string, number>();
+    for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
+}
+
 function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], frame: Frame): AttentionItem[] {
     const recorded = (pull: MergedPull) => events.some((event) => event.branch === pull.branch && time(event.at) <= time(pull.mergedAt));
     const firstRecorded = Math.min(...merged.filter(recorded).map((pull) => time(pull.mergedAt)));
     const from = Math.max(frame.garden === null ? frame.since : time(frame.garden), firstRecorded - 1);
-    const numbers = merged
-        .filter((pull) => time(pull.mergedAt) > from && !recorded(pull))
-        .map((pull) => pull.number)
-        .sort((a, b) => a - b);
-    if (numbers.length === 0) return [];
+    const blind = merged.filter((pull) => time(pull.mergedAt) > from && !recorded(pull));
+    if (blind.length === 0) return [];
+    const numbers = blind.map((pull) => pull.number).sort((a, b) => a - b);
+    const to = Math.max(...blind.map((pull) => time(pull.mergedAt)));
+    const pullBranches = new Set(merged.map((pull) => pull.branch));
+    const elsewhere = mostCommon(
+        events.flatMap((event) =>
+            event.branch !== undefined && !pullBranches.has(event.branch) && time(event.at) > from && time(event.at) <= to
+                ? [event.branch]
+                : [],
+        ),
+    );
     const period = frame.garden === null ? "in the period" : `since the garden of ${frame.garden.slice(0, 10)}`;
     return [
         {
             kind: "unseen",
             text: `${plural(numbers.length, "pull request")} merged ${period} ${numbers.length === 1 ? "has" : "have"} no record of agent work, here or on suwgate-history, so the garden sum does not see ${numbers.length === 1 ? "it" : "them"}`,
-            fix: "run the suwgate plugin's hooks where pull requests are made: a Claude Code cloud session sends its records to suwgate-history",
+            fix:
+                elsewhere === undefined
+                    ? "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history"
+                    : `the agent work of that time was recorded under ${elsewhere}, the branch of the folder its session started in, not of the worktree it worked in; the timing hook now records the worktree's branch, so pull requests made from now on are seen, and these stay unseen until the next garden`,
             list: numbers.map((number) => `#${number}`),
         },
     ];
