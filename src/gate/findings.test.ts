@@ -176,7 +176,7 @@ describe("readMergedPulls", () => {
 });
 
 describe("open pull requests", () => {
-    it("AC-dashboard-74: finds a PR proof link in the description and calls CI green only when every check passed, with the time the last one finished", async () => {
+    it("AC-dashboard-74: finds a PR proof link in the description and calls CI green only when every check passed and none still runs, with the time the last one finished", async () => {
         const listed = [
             {
                 number: 152,
@@ -185,7 +185,15 @@ describe("open pull requests", () => {
                 statusCheckRollup: [
                     { conclusion: "SUCCESS", completedAt: "2026-12-17T23:48:25Z" },
                     { conclusion: "SKIPPED", completedAt: "2026-12-17T23:38:44Z" },
-                    { conclusion: null, state: null, completedAt: null },
+                ],
+            },
+            {
+                number: 141,
+                headRefName: "feature/d",
+                body: "## PR proof\n\nhttps://claude.ai/artifact/ghi",
+                statusCheckRollup: [
+                    { conclusion: "SUCCESS", completedAt: "2026-12-17T05:00:00Z" },
+                    { conclusion: "", status: "IN_PROGRESS", completedAt: null },
                 ],
             },
             {
@@ -204,6 +212,7 @@ describe("open pull requests", () => {
 
         expect(await readOpenPulls("/repo", run)).toEqual([
             { number: 152, branch: "feature/a", proof: true, green: true, checkedAt: "2026-12-17T23:48:25Z" },
+            { number: 141, branch: "feature/d", proof: true, green: false, checkedAt: "2026-12-17T05:00:00Z" },
             { number: 138, branch: "feature/b", proof: true, green: false, checkedAt: "2026-12-17T03:10:00Z" },
             { number: 140, branch: "feature/c", proof: false, green: false, checkedAt: null },
         ]);

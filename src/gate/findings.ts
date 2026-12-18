@@ -231,11 +231,12 @@ interface Check {
 export function openPullOf(value: unknown): OpenPull | null {
     const item = value as { number?: unknown; headRefName?: unknown; body?: unknown; statusCheckRollup?: unknown };
     if (typeof item.number !== "number" || typeof item.headRefName !== "string") return null;
-    const checks = (Array.isArray(item.statusCheckRollup) ? (item.statusCheckRollup as Check[]) : []).flatMap((check) => {
+    const checks = (Array.isArray(item.statusCheckRollup) ? (item.statusCheckRollup as Check[]) : []).map((check) => {
         const outcome = check.conclusion ?? check.state;
-        return typeof outcome === "string" && outcome !== ""
-            ? [{ outcome, at: typeof check.completedAt === "string" ? check.completedAt : null }]
-            : [];
+        return {
+            outcome: typeof outcome === "string" ? outcome : "",
+            at: typeof check.completedAt === "string" ? check.completedAt : null,
+        };
     });
     const finished = checks.flatMap((check) => (check.at === null || Number.isNaN(Date.parse(check.at)) ? [] : [check.at]));
     return {
