@@ -226,7 +226,7 @@ and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage o
 ## The dashboard
 
 `suwgate dashboard` writes one read-only page: what needs you now, then nine questions in two groups, Speed and Quality, each
-number with its trend. Every ⓘ opens its explanation. The page below is this repository's sibling suwstocks on 2026-12-18.
+number with its trend. Every ⓘ opens its explanation. The picture is the dashboard of suwstocks, a repository that uses suwgate, on 2026-12-18.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/visual/board/img/readme/dashboard-dark.png">
