@@ -17,6 +17,7 @@ const FIXED = "fixed";
 const LEFT = /^left:\s*(.+)$/;
 const LEFT_IN_TEXT = /\bleft unfixed\b[^:\n]*:[ \t]*(.*)$/i;
 const NONE = /^none\b/i;
+const NOTHING_LEFT = /\bnothing\b[^:\n]*\bleft unfixed\b/i;
 const CACHE_VERSION = 2;
 
 export interface ReviewFinding {
@@ -94,7 +95,7 @@ function leftInText(body: string): string[] {
     return lines.flatMap((line, index) => {
         if (line.startsWith("#")) return /\bleft unfixed\b/i.test(line) ? listAfter(lines, index) : [];
         const tail = LEFT_IN_TEXT.exec(line)?.[1]?.trim();
-        if (tail === undefined || NONE.test(tail)) return [];
+        if (tail === undefined || NONE.test(tail) || NOTHING_LEFT.test(line)) return [];
         return tail === "" ? listAfter(lines, index) : [tail];
     });
 }

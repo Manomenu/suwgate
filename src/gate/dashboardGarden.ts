@@ -51,7 +51,8 @@ export function gardensOf(merged: readonly MergedPull[]): GardenView[] {
 
 function usual(candidates: readonly (readonly Pull[])[]): number | null {
     const found = candidates.find((pulls) => pulls.length >= SMALLEST_SAMPLE);
-    return found === undefined || mean(found) === 0 ? null : mean(found);
+    const value = found === undefined ? 0 : mean(found);
+    return value === 0 ? null : value;
 }
 
 function reference(pull: Pull, before: readonly Pull[], after: readonly Pull[]): number | null {

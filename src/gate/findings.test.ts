@@ -145,6 +145,7 @@ describe("parseFindings", () => {
             ["nit · c", "other", false],
         ]);
         expect(left("Behaviour unchanged. Review findings left unfixed: none (small change, no review).")).toEqual([]);
+        expect(left("Review: nothing was left unfixed: all three fixed.")).toEqual([]);
         expect(parseFindings("## Review findings\nnone\n\nReview findings left unfixed: a", 4, "2026-12-01T00:00:00Z")).toEqual({
             reviewed: true,
             findings: [],
