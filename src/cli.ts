@@ -405,7 +405,7 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     if (command === "hook" && rest.length === 0 && hook === "timing") {
         const root = process.env["CLAUDE_PROJECT_DIR"] ?? repositoryRoot(process.cwd()) ?? process.cwd();
-        recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date());
+        recordTiming(readInput(), inCommonDir(root, TIMING_FILE), new Date(), root);
         sendHistory(root, process.env);
         return 0;
     }

@@ -1,10 +1,16 @@
 # @maniumek/suwgate
 
-## 0.42.0
+## 0.43.0
 
 ### Minor Changes
 
 - The dashboard's quality questions show what was not measured instead of a default. Question 8 says "not checked yet" for workarounds, numbers without a reason and promises without a guard when the repository has no `suwgate-garden.yml`, and a switched-off guard that nothing touched since the last cleaning is "not changed since the garden", not "yes, at garden", which stays only for what garden recorded it tried. Question 9 says "no measured garden cost" when a pull request of the last cleaning has no work record or nothing to compare with, and then nothing is due; a pull request with fewer than 5 to compare with shows "no reference" and adds nothing to the sum, instead of borrowing the mean of a smaller group. The files to untangle leave out a file changed once that reaches no other file. Review findings left unfixed in free text in a pull request description ("Review findings left unfixed: …", a list under it, or a heading with "left unfixed") count as review noise; the merged pull requests are read again once for it. `dashboard --json` is now `schemaVersion` 6: `garden.costPulls`, `countedPulls[].usualMs` and `adds`, and `exceptions.groups[].count` may be `null` (not measured), and an exception's status may be "not changed since the garden"; a reader of version 5 handles these nulls.
+
+## 0.42.0
+
+### Minor Changes
+
+- The dashboard's Now shows only what is still a problem. Each flaky test names the day it last failed, and leaves Now once it passed so many runs in a row since then that, at its failure rate from its first to its last failure, the streak has less than 1 chance in 100 to be luck; `--json` keeps it, with `lastFailed`, `passedSince` and `passesNeeded`. The timing hook records the branch of the checkout a call works in (the file it changes, the last `cd` or `git -C`, else its folder), and an event with no file and no command (a skill call, a subagent's start or end, a prompt, a turn's end) takes the branch of the same agent's last event, so a session started in the main checkout whose agent works in a worktree no longer records its work under master. The unseen item names its cause: that time's agent work was recorded under master, or none was. Nothing to change in a repository; records written before stay under the branch they name.
 
 ## 0.41.0
 

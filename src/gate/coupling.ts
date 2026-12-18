@@ -1,6 +1,6 @@
 import type { Graph } from "./structure.ts";
 
-const CHANCE = 0.01;
+export const CHANCE = 0.01;
 const WORST_FILES = 10;
 
 export interface Commit {
