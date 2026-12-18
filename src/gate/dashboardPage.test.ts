@@ -27,7 +27,7 @@ function section(html: string, id: string): string {
 const busy = (): Partial<DashboardInput> => ({
     ...withPulls(
         [
-            ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+            ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, wobble: 2, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
             ...many(5, 40, { kind: "feature", lines: 50, workMinutes: 60, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
         ],
         [gardenPull(30)],
@@ -157,7 +157,7 @@ describe("the dashboard page", () => {
             expect(table.startsWith('<tr class="head">')).toBe(true);
             if (id !== "exceptions") expect(new Set(rows).size).toBe(1);
         }
-        expect(section(html, "cost")).toMatch(/<td class="num">20 min<\/td><td class="d"><\/td><td class="sp">/);
+        expect(section(html, "cost")).toMatch(/<td class="num">1<\/td><td class="d"><\/td><td class="sp">/);
     });
 
     it("AC-dashboard-15: uses colour only through the state variables on marks, changes and chart dots, and follows the system theme", () => {
@@ -221,7 +221,7 @@ describe("the dashboard page", () => {
     });
 
     it("AC-dashboard-37: shows no number of pull requests beside a row", () => {
-        expect(text(section(page(busy()), "cost"))).not.toMatch(/17|PRs/);
+        expect(text(section(page(busy()), "cost"))).not.toMatch(/\b17\b|PRs/);
     });
 
     it("AC-dashboard-56: shows each group of exceptions with its count and each item with its reason, since and status", () => {

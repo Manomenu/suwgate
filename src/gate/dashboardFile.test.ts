@@ -21,9 +21,10 @@ const collectedPull: Pull = {
     commit: null,
     environment: "laptop",
     workMs: null,
-    kinds: null,
+    minutes: {},
+    timed: false,
     rounds: {},
-    reasoned: true,
+    shipRounds: 0,
     redSteps: {},
     stops: [],
 };
@@ -207,9 +208,9 @@ describe("suwgate dashboard", () => {
         const now = Date.now();
         const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString();
         const merged: MergedPull[] = [
-            { number: 1, branch: "chore/garden-2026-12-01", createdAt: at(50), mergedAt: at(48) },
-            { number: 2, branch: "chore/garden-2026-12-01-2", createdAt: at(30), mergedAt: at(24) },
-            { number: 3, branch: "feature/x", createdAt: at(20), mergedAt: at(10) },
+            { number: 1, branch: "chore/garden-2026-12-01", createdAt: at(50), mergedAt: at(48), bugFix: false },
+            { number: 2, branch: "chore/garden-2026-12-01-2", createdAt: at(30), mergedAt: at(24), bugFix: false },
+            { number: 3, branch: "feature/x", createdAt: at(20), mergedAt: at(10), bugFix: false },
         ];
 
         const result = await dashboardAsJson(request(root, now, merged));
@@ -242,6 +243,7 @@ describe("suwgate dashboard", () => {
             branch: "feature/t",
             createdAt: new Date(now).toISOString(),
             mergedAt: new Date(now + 60_000).toISOString(),
+            bugFix: false,
         };
         const result = await dashboardAsJson(request(root, now, [merged]));
 
@@ -262,6 +264,7 @@ describe("suwgate dashboard", () => {
                 branch: "feature/r",
                 kind: "feature",
                 reason: "first",
+                version: "0.41.0",
                 steps: [{ id: "lint", verdict: "pass", seconds: 1 }],
             }),
             run({
@@ -271,13 +274,14 @@ describe("suwgate dashboard", () => {
                 branch: "feature/r",
                 kind: "bug fix",
                 reason: "first",
+                version: "0.41.0",
                 steps: [{ id: "lint", verdict: "pass", seconds: 1 }],
             }),
         ];
         writeFileSync(path.join(root, ".git", "suwgate-runs.jsonl"), runs.map((record) => `${JSON.stringify(record)}\n`).join(""));
         const merged: MergedPull[] = [
-            { number: 1, branch: "feature/r", createdAt: at(101 * day), mergedAt: at(100 * day) },
-            { number: 2, branch: "feature/r", createdAt: at(2 * day + 3_600_000), mergedAt: at(2 * day) },
+            { number: 1, branch: "feature/r", createdAt: at(101 * day), mergedAt: at(100 * day), bugFix: false },
+            { number: 2, branch: "feature/r", createdAt: at(2 * day + 3_600_000), mergedAt: at(2 * day), bugFix: false },
         ];
 
         const result = await dashboardAsJson({ ...request(root, now, merged), days: 7 });
@@ -429,7 +433,7 @@ describe("suwgate dashboard", () => {
 
         expect(result.exitCode).toBe(0);
         const json = JSON.parse(result.out) as { schemaVersion: number; days: number };
-        expect([json.schemaVersion, json.days]).toEqual([5, 7]);
+        expect([json.schemaVersion, json.days]).toEqual([6, 7]);
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
         expect(readFileSync(history, "utf8")).toBe(before);
         expect(suwgate(root, "dashboard", "--json", "--out", path.join(parent, "x.html")).exitCode).toBe(2);

@@ -158,6 +158,26 @@ describe("readMergedPulls", () => {
         ]);
     });
 
+    it("AC-dashboard-51: marks a pull request a bug fix when its description says so on a line of its own", async () => {
+        const root = repository();
+        const at = "2026-12-10T10:00:00Z";
+
+        const read = await readMergedPulls(
+            root,
+            github([
+                { number: 1, mergedAt: at, body: "Summary\n\nBehaviour unchanged: bug fix, restores what the spec says." },
+                { number: 2, mergedAt: at, body: "**Kind:** bug fix" },
+                { number: 3, mergedAt: at, body: "Not a bug fix: a new feature." },
+            ]).run,
+        );
+
+        expect(read.pulls.map((pull) => [pull.number, pull.bugFix])).toEqual([
+            [1, true],
+            [2, true],
+            [3, false],
+        ]);
+    });
+
     it("keeps what it read and says why when gh fails, and keeps every pull request it read for good", async () => {
         const root = repository();
         await readMergedPulls(

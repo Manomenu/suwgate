@@ -96,6 +96,7 @@ export interface Catalog {
     rerunArguments?(run: string, step: string): string[];
     clearReports?(run: string, step: string): void;
     passedTests?(run: string, step: string): string[];
+    executedTests?(run: string, step: string): number | null;
 }
 
 export type Loaded = { config: Config } | { problems: string[] };

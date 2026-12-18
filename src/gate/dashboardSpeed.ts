@@ -5,13 +5,26 @@ import { workOf, type TimingEvent, type WorkKind } from "./timing.ts";
 import { figure, middle, rolling, SMALLEST_SAMPLE, trendOf, type Figure, type Unit } from "./trend.ts";
 
 const MINUTE_MS = 60_000;
+const MINUTE_S = 60;
 const PARALLEL_LEVELS = [1, 2, 3, 4] as const;
 const E2E_ONLY = new Set(["e2e", "pnpm-install", "dotnet-build", "database-up"]);
 const SELF_FIXING = new Set(["format", "dotnet-format"]);
-const NO_SIZE: ChangeKind = "no code";
+const KIND_FROM = "0.40.4";
+const FIX_BRANCH = "fix/";
+const REASON_FROM: Readonly<Record<ShipReason, string | null>> = {
+    first: null,
+    main: null,
+    ship: "0.36.0",
+    review: "0.36.0",
+    proof: "0.36.0",
+    ci: "0.36.0",
+    flaky: "0.36.0",
+    change: "0.36.0",
+};
 
 const AGAIN: readonly ShipReason[] = ["main", "ship", "review", "proof", "ci", "flaky", "change"];
 const WORK_KINDS: readonly WorkKind[] = ["gate", "ci", "review", "pull request and proof", "commit and push", "own work"];
+const HOOK_KINDS = WORK_KINDS.filter((kind) => kind !== "gate" && kind !== "ci");
 
 type Size = "small" | "medium" | "large";
 
@@ -20,6 +33,7 @@ export interface MergedPull {
     branch: string;
     createdAt: string;
     mergedAt: string;
+    bugFix: boolean;
 }
 
 interface Stop {
@@ -38,9 +52,10 @@ export interface Pull {
     commit: string | null;
     environment: Environment;
     workMs: number | null;
-    kinds: Record<WorkKind, number> | null;
+    minutes: Partial<Record<WorkKind, number>>;
+    timed: boolean;
     rounds: Partial<Record<ShipReason, number>>;
-    reasoned: boolean;
+    shipRounds: number | null;
     redSteps: Record<string, number>;
     stops: Stop[];
 }
@@ -54,6 +69,10 @@ export interface Frame {
 const time = (iso: string): number => Date.parse(iso);
 const startOf = (run: RunRecord): number => time(run.at) - run.seconds * 1000;
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+const total = (runs: readonly RunRecord[]): number => runs.reduce((sum, run) => sum + run.seconds, 0);
+
+const atLeast = (version: string | undefined, floor: string): boolean =>
+    version !== undefined && version !== "" && version.localeCompare(floor, "en", { numeric: true }) >= 0;
 
 function isShipGate(run: RunRecord): boolean {
     return run.mode === "ship" && !run.ci && run.steps.some((step) => step.id === GUARDS_STEP || !E2E_ONLY.has(step.id));
@@ -74,22 +93,41 @@ function stopsOf(events: readonly TimingEvent[]): Stop[] {
     });
 }
 
+function kindOf(pull: MergedPull, recorded: ChangeKind | null): ChangeKind | null {
+    if (recorded === "feature" || recorded === "behaviour change") return recorded;
+    return pull.bugFix || pull.branch.startsWith(FIX_BRANCH) ? "bug fix" : recorded;
+}
+
+function measuredRounds(ships: readonly RunRecord[]): Partial<Record<ShipReason, number>> {
+    const rounds: Partial<Record<ShipReason, number>> = {};
+    for (const reason of Object.keys(REASON_FROM) as ShipReason[]) {
+        const from = REASON_FROM[reason];
+        if (from === null || ships.every((run) => atLeast(run.version, from))) {
+            rounds[reason] = ships.filter((run) => run.reason === reason).length;
+        }
+    }
+    return rounds;
+}
+
 export function pullOf(
     pull: MergedPull,
     all: readonly MergedPull[],
     local: readonly RunRecord[],
+    ci: readonly RunRecord[],
     events: readonly TimingEvent[],
 ): Pull | null {
     const { from, to } = windowOf(pull, all);
-    const runs = local.filter((run) => run.branch === pull.branch && time(run.at) > from && time(run.at) <= to);
+    const inWindow = (run: RunRecord) => run.branch === pull.branch && time(run.at) > from && time(run.at) <= to;
+    const runs = local.filter(inWindow);
     const first = runs[0];
     if (first === undefined) return null;
     const ships = runs.filter(isShipGate);
-    const facts = ships.findLast((run) => run.kind !== undefined);
+    const facts = ships.findLast((run) => run.kind !== undefined && atLeast(run.version, KIND_FROM));
     const own = events.filter((event) => event.branch === pull.branch && time(event.at) >= startOf(first) && time(event.at) <= to);
     const work = own.length === 0 ? null : workOf(own);
-    const rounds: Partial<Record<ShipReason, number>> = {};
-    for (const run of ships) if (run.reason !== undefined) rounds[run.reason] = (rounds[run.reason] ?? 0) + 1;
+    const reasoned = ships.length > 0 && ships.every((run) => run.reason !== undefined);
+    const shipRuns = runs.filter((run) => run.mode === "ship");
+    const ciRuns = ci.filter(inWindow);
     const redSteps: Record<string, number> = {};
     for (const run of ships) for (const { id } of stoppersOf(run)) redSteps[id] = (redSteps[id] ?? 0) + 1;
     return {
@@ -97,15 +135,20 @@ export function pullOf(
         branch: pull.branch,
         mergedAt: pull.mergedAt,
         at: pull.mergedAt,
-        kind: facts?.kind ?? null,
+        kind: kindOf(pull, facts?.kind ?? null),
         lines: facts?.productLines ?? null,
         size: null,
         commit: ships.at(-1)?.commit ?? runs.at(-1)?.commit ?? null,
         environment: environmentOf(ships.at(-1) ?? first),
         workMs: work?.activeMs ?? null,
-        kinds: work?.kinds ?? null,
-        rounds,
-        reasoned: ships.length > 0 && ships.every((run) => run.reason !== undefined),
+        minutes: {
+            ...(work === null ? {} : Object.fromEntries(HOOK_KINDS.map((kind) => [kind, work.kinds[kind] / MINUTE_MS]))),
+            ...(shipRuns.length === 0 ? {} : { gate: total(shipRuns) / MINUTE_S }),
+            ...(ciRuns.length === 0 ? {} : { ci: total(ciRuns) / MINUTE_S }),
+        },
+        timed: work !== null,
+        rounds: reasoned ? measuredRounds(ships) : {},
+        shipRounds: reasoned ? ships.length : null,
         redSteps,
         stops: stopsOf(own),
     };
@@ -118,23 +161,17 @@ export interface Sizes {
 }
 
 function quantileOf(sorted: readonly number[], share: number): number {
-    return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))] ?? 0;
+    return sorted[Math.max(0, Math.ceil(share * sorted.length) - 1)] ?? 0;
 }
 
-export function sizesOf(pulls: readonly Pull[], firstGarden: string | null): Sizes | null {
-    const lines = pulls
-        .filter(
-            (pull) =>
-                pull.kind !== null && pull.kind !== NO_SIZE && pull.lines !== null && (firstGarden === null || pull.mergedAt < firstGarden),
-        )
-        .map((pull) => pull.lines ?? 0)
-        .sort((a, b) => a - b);
+export function sizesOf(pulls: readonly Pull[]): Sizes | null {
+    const lines = pulls.flatMap((pull) => (pull.lines === null || pull.lines === 0 ? [] : [pull.lines])).sort((a, b) => a - b);
     if (lines.length < SMALLEST_SAMPLE) return null;
     return { small: quantileOf(lines, 1 / 3), medium: quantileOf(lines, 2 / 3), measured: lines.length };
 }
 
 export function sized(pull: Pull, sizes: Sizes | null): Pull {
-    if (sizes === null || pull.lines === null || pull.kind === null || pull.kind === NO_SIZE) return pull;
+    if (sizes === null || pull.lines === null || pull.lines === 0) return pull;
     const size: Size = pull.lines <= sizes.small ? "small" : pull.lines <= sizes.medium ? "medium" : "large";
     return { ...pull, size };
 }
@@ -152,15 +189,16 @@ function pullFigure(
         const value = valueOf(pull);
         return value === null ? [] : [{ at: pull.mergedAt, value }];
     });
-    const inPeriod = measured.filter((item) => time(item.at) >= frame.since).map((item) => item.value);
+    const inPeriod = measured.filter((item) => time(item.at) >= frame.since);
     const { garden } = frame;
-    const reference = garden === null ? measured.slice(0, SMALLEST_SAMPLE) : measured.filter((item) => item.at < garden);
-    const points = rolling(measured, frame.since, frame.now, (last) => aggregate(last.map((item) => item.value)));
-    const before = garden === null ? measured.length : reference.length;
+    const aggregated = (last: readonly { value: number }[]) => aggregate(last.map((item) => item.value));
+    const points = rolling(measured, frame.since, frame.now, aggregated);
+    const atGarden = garden === null ? points[0] : rolling(measured, time(garden), time(garden), aggregated)[0];
+    const before = garden === null ? measured.length : measured.filter((item) => item.at < garden).length;
     return figure(
         unit,
-        inPeriod.length < SMALLEST_SAMPLE ? null : aggregate(inPeriod),
-        reference.length < SMALLEST_SAMPLE ? null : aggregate(reference.map((item) => item.value)),
+        points.at(-1)?.value ?? null,
+        atGarden?.value ?? null,
         inPeriod.length,
         trendOf(points, garden, before, measured.length - before),
     );
@@ -209,13 +247,7 @@ export function cost(pulls: readonly Pull[], sizes: Sizes | null, withoutRuns: n
             size: first.size,
             pulls: members.length,
             work: pullFigure(all, (pull) => minutes(pull.workMs), middle, "min", frame),
-            rounds: pullFigure(
-                all,
-                (pull) => (pull.reasoned ? Object.values(pull.rounds).reduce((sum, count) => sum + count, 0) : null),
-                middle,
-                "rounds",
-                frame,
-            ),
+            rounds: pullFigure(all, (pull) => pull.shipRounds, middle, "rounds", frame),
         });
     }
     const order = (row: { kind: string; size: Size | null }) => `${row.kind}\n${row.size === null ? 9 : SIZE_ORDER[row.size]}`;
@@ -236,7 +268,7 @@ export interface WorkRow {
 export function work(pulls: readonly Pull[], frame: Frame): WorkRow[] {
     return WORK_KINDS.map((kind) => ({
         kind,
-        minutes: pullFigure(pulls, (pull) => (pull.kinds === null ? null : pull.kinds[kind] / MINUTE_MS), middle, "min", frame),
+        minutes: pullFigure(pulls, (pull) => pull.minutes[kind] ?? null, middle, "min", frame),
     }))
         .filter((row) => row.minutes.samples > 0)
         .sort((a, b) => (b.minutes.value ?? -1) - (a.minutes.value ?? -1));
@@ -259,7 +291,7 @@ export interface Rounds {
 export function rounds(pulls: readonly Pull[], local: readonly RunRecord[], frame: Frame): Rounds {
     const gates = local.filter(isShipGate).filter((run) => time(run.at) >= frame.since);
     const first = gates.find((run) => run.reason !== undefined);
-    const counted = pulls.filter((pull) => pull.reasoned);
+    const counted = pulls.filter((pull) => pull.shipRounds !== null);
     const steps = [...new Set(counted.flatMap((pull) => Object.keys(pull.redSteps)))].sort();
     return {
         since: first?.at ?? null,
@@ -267,7 +299,7 @@ export function rounds(pulls: readonly Pull[], local: readonly RunRecord[], fram
         withoutReason: first === undefined ? 0 : gates.filter((run) => run.at >= first.at && run.reason === undefined).length,
         rows: AGAIN.map((reason) => ({
             reason,
-            rounds: pullFigure(counted, (pull) => pull.rounds[reason] ?? 0, mean, "rounds", frame),
+            rounds: pullFigure(counted, (pull) => pull.rounds[reason] ?? null, mean, "rounds", frame),
         })),
         redSteps: steps
             .map((step): RedStep => ({
@@ -284,6 +316,7 @@ type StopFix = "your yes" | "allow rule" | "split";
 interface AskedRow {
     asked: string;
     stops: Figure;
+    inPeriod: number;
     fix: StopFix;
 }
 
@@ -314,30 +347,34 @@ function fixOf(asked: string, offered: boolean, askRules: readonly string[]): St
 }
 
 export function asked(pulls: readonly Pull[], events: readonly TimingEvent[], askRules: readonly string[], frame: Frame): Asked {
-    const timed = pulls.filter((pull) => pull.kinds !== null);
-    const names = [...new Set(timed.flatMap((pull) => pull.stops.map((stop) => stop.asked)))].sort();
-    const counted = timed.filter((pull) => time(pull.mergedAt) >= frame.since).reduce((sum, pull) => sum + pull.stops.length, 0);
-    const recorded = events.filter((event) => event.event === "PermissionRequest" && time(event.at) >= frame.since).length;
+    const timed = pulls.filter((pull) => pull.timed);
+    const inPeriod = events.filter((event) => time(event.at) >= frame.since);
+    const recorded = stopsOf(inPeriod);
+    const names = [...new Set(recorded.map((stop) => stop.asked))].sort();
     return {
         rows: names
-            .map((name) => ({
-                asked: name,
-                stops: pullFigure(timed, (pull) => pull.stops.filter((stop) => stop.asked === name).length, mean, "stops", frame),
-                fix: fixOf(
-                    name,
-                    timed.some((pull) => pull.stops.some((stop) => stop.asked === name && stop.ruleOffered)),
-                    askRules,
-                ),
-            }))
-            .sort((a, b) => (b.stops.value ?? -1) - (a.stops.value ?? -1) || a.asked.localeCompare(b.asked)),
-        leftOut: Math.max(0, recorded - counted),
+            .map((name) => {
+                const own = recorded.filter((stop) => stop.asked === name);
+                return {
+                    asked: name,
+                    stops: pullFigure(timed, (pull) => pull.stops.filter((stop) => stop.asked === name).length, mean, "stops", frame),
+                    inPeriod: own.length,
+                    fix: fixOf(
+                        name,
+                        own.some((stop) => stop.ruleOffered),
+                        askRules,
+                    ),
+                };
+            })
+            .sort((a, b) => b.inPeriod - a.inPeriod || a.asked.localeCompare(b.asked)),
+        leftOut: inPeriod.filter((event) => event.event === "PermissionRequest").length - recorded.length,
     };
 }
 
 interface ParallelRow {
     level: string;
     runs: number;
-    medianSeconds: number | null;
+    slower: number | null;
     work: number | null;
 }
 
@@ -346,40 +383,62 @@ export interface Parallel {
     rows: ParallelRow[];
 }
 
-function slowestStep(runs: readonly RunRecord[]): string | null {
-    const durations = new Map<string, number[]>();
-    for (const run of runs)
-        for (const step of run.steps)
-            if (step.verdict === "pass") durations.set(step.id, [...(durations.get(step.id) ?? []), step.seconds]);
-    const ranked = [...durations.entries()]
-        .filter(([, values]) => values.length >= SMALLEST_SAMPLE)
-        .map(([id, values]) => ({ id, median: middle(values) }))
+interface Sample {
+    step: string;
+    workload: string;
+    seconds: number;
+    level: number;
+}
+
+function samplesOf(inPeriod: readonly RunRecord[], local: readonly RunRecord[]): Sample[] {
+    return inPeriod.flatMap((run) => {
+        const level = Math.min(
+            1 + local.filter((other) => other !== run && startOf(other) < time(run.at) && time(other.at) > startOf(run)).length,
+            PARALLEL_LEVELS.length,
+        );
+        return run.steps.flatMap((step) =>
+            step.verdict === "pass" && step.tests !== undefined && step.tests > 0
+                ? [{ step: step.id, workload: `${run.mode}\n${String(step.tests)}`, seconds: step.seconds, level }]
+                : [],
+        );
+    });
+}
+
+function slowestStep(samples: readonly Sample[]): string | null {
+    const steps = [...new Set(samples.map((sample) => sample.step))];
+    const ranked = steps
+        .map((id) => ({ id, seconds: samples.filter((sample) => sample.step === id).map((sample) => sample.seconds) }))
+        .filter((one) => one.seconds.length >= SMALLEST_SAMPLE)
+        .map((one) => ({ id: one.id, median: middle(one.seconds) }))
         .sort((a, b) => b.median - a.median || a.id.localeCompare(b.id));
     return ranked[0]?.id ?? null;
 }
 
 export function parallel(local: readonly RunRecord[], frame: Frame): Parallel {
-    const inPeriod = local.filter((run) => time(run.at) >= frame.since);
-    const step = slowestStep(inPeriod);
-    if (step === null) return { step: null, rows: [] };
-    const samples = inPeriod.flatMap((run) => {
-        const own = run.steps.find((record) => record.id === step && record.verdict === "pass");
-        if (own === undefined) return [];
-        const others = local.filter((other) => other !== run && startOf(other) < time(run.at) && time(other.at) > startOf(run)).length;
-        return [{ seconds: own.seconds, level: Math.min(1 + others, PARALLEL_LEVELS.length) }];
-    });
-    const medians = PARALLEL_LEVELS.map((level) => {
-        const own = samples.filter((sample) => sample.level === level).map((sample) => sample.seconds);
-        return { level, runs: own.length, medianSeconds: own.length < SMALLEST_SAMPLE ? null : middle(own) };
-    });
-    const alone = medians[0]?.medianSeconds ?? null;
-    return {
-        step,
-        rows: medians.map(({ level, runs, medianSeconds }) => ({
+    const all = samplesOf(
+        local.filter((run) => time(run.at) >= frame.since),
+        local,
+    );
+    const step = slowestStep(all);
+    const own = all.filter((sample) => sample.step === step);
+    const alone = new Map<string, number>();
+    for (const workload of new Set(own.map((sample) => sample.workload))) {
+        const seconds = own.filter((sample) => sample.workload === workload && sample.level === 1).map((sample) => sample.seconds);
+        if (seconds.length >= SMALLEST_SAMPLE) alone.set(workload, middle(seconds));
+    }
+    const rows = PARALLEL_LEVELS.map((level) => {
+        const ratios = own.flatMap((sample) => {
+            const base = alone.get(sample.workload);
+            return sample.level !== level || base === undefined || base === 0 ? [] : [sample.seconds / base];
+        });
+        const slower = ratios.length < SMALLEST_SAMPLE ? null : middle(ratios);
+        return {
             level: level === PARALLEL_LEVELS.length ? `${level} or more` : String(level),
-            runs,
-            medianSeconds,
-            work: alone === null || medianSeconds === null || medianSeconds === 0 ? null : (level * alone) / medianSeconds,
-        })),
-    };
+            runs: ratios.length,
+            slower,
+            work: slower === null || slower === 0 ? null : level / slower,
+        };
+    });
+    const compared = rows.some((row, index) => index > 0 && row.work !== null);
+    return compared ? { step, rows } : { step: null, rows: [] };
 }
