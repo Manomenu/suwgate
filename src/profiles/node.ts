@@ -11,7 +11,7 @@ const UNIT_PROJECT = /\bname:\s*["'`]unit["'`]|\bunitTests\(/;
 
 const NOT_A_SOURCE = /\.(test|stories|e2e|visual|spec)\.[cm]?[jt]sx?$|\.d\.ts$/;
 
-const ENFORCED_RULES = ["suwgate/no-comments", "boundaries/dependencies"];
+const ENFORCED_RULES = ["suwgate/no-comments", "suwgate/no-effects", "boundaries/dependencies"];
 
 const TAILWIND_RULE = "better-tailwindcss/no-unknown-classes";
 

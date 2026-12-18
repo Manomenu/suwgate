@@ -114,10 +114,12 @@ describe("the app preset", () => {
 });
 
 describe("the strict preset", () => {
-    it("switches no-comments on as an error for every TypeScript and JavaScript file, and inline configuration off", () => {
+    it("switches no-comments and no-effects on as errors for every TypeScript and JavaScript file, and inline configuration off", () => {
         const configs = strict({ root: "/repo" });
 
-        expect(configs).toContainEqual(expect.objectContaining({ rules: { "suwgate/no-comments": "error" } }));
+        expect(configs).toContainEqual(
+            expect.objectContaining({ rules: { "suwgate/no-comments": "error", "suwgate/no-effects": "error" } }),
+        );
         expect(configs).toContainEqual(expect.objectContaining({ linterOptions: { noInlineConfig: true } }));
     });
 });
