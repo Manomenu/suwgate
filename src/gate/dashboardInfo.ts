@@ -218,10 +218,14 @@ export function panelInfo(): string[] {
         watch("what to do before anything else"),
         map([
             ["Now", "it blocks or misleads every run until fixed"],
-            ["Keep in mind", "garden pays off: run it"],
+            ["Keep in mind", "garden pays off, or something was left behind"],
             ["flaky", "a test both passed and failed on the same commit and machine"],
             ["machine", "a test failed twice or more on one machine and passed twice or more on another, on the same commit"],
             ["unseen", "a merged pull request with no record of agent work: the garden sum misses it"],
+            ["flaky CI run", "a red CI run with no test named whose commit went green on a later run"],
+            ["broken", "5 or more tests of one step failed at once: one shared cause"],
+            ["waiting", "an open pull request with a PR proof and green CI waits for your yes"],
+            ["leftover", "a branch or worktree of a merged pull request, or a branch with commits and no pull request"],
         ]),
         small("nothing here = nothing to do"),
     ];

@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.42.0
+
+### Minor Changes
+
+- The dashboard shows what waited unseen. Now has a red CI run with no test named whose commit went green on a later run (a flaky step, with the CI minutes it cost), the broken runs since the last cleaning (5 or more tests of one step failed at once), and every open pull request with a PR proof and green CI, with how long it has waited for the owner's yes. Keep in mind has the branches and worktrees of merged pull requests that still exist and the local branches with commits and no pull request, each with its age. `dashboard --json` stays `schemaVersion` 5 and only gains fields: `flakyRuns`, `waiting`, `leftovers`, `at` on each `broken` run, and the panel kinds `broken`, `waiting` and `leftover`; a reader of version 5 reads them or ignores them.
+
 ## 0.41.0
 
 ### Minor Changes

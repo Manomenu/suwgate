@@ -252,11 +252,15 @@ The header is the repository's name; its ⓘ gives the period, when the page was
   which failed twice or more on one machine and passed twice or more on another on the same commit and are flaky nowhere; each item
   lists its tests with the first line of their latest error behind ▸. A step of one run where 5 or more tests failed is one broken run
   (a crashed database, a stack that did not start): its tests count neither way, because independent flaky tests rarely fail together,
-  so many at once is one shared cause, not many flaky tests;
+  so many at once is one shared cause, not many flaky tests, and the broken runs since the last cleaning are one item of their own;
+  a red CI run with no test named whose commit went green on a later CI run (a flaky step), with the CI minutes it cost;
+  every open pull request with a PR proof in its description and green CI, with how long it has waited for the owner's yes;
   data that could not be read (CI, pull requests, review findings), with why and how far the data reaches; the pull requests merged
   since the last cleaning with no record of agent work (unseen), which the garden sum cannot count.
-- **Keep in mind**: only "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
-  cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1).
+- **Keep in mind**: "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
+  cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1);
+  the branches (local or on `origin`) and worktrees of merged pull requests that still exist, and the local branches with commits not
+  on `master` and no pull request, each with its age and no threshold.
 
 Then a list of the two parts (at the left on a wide screen, under the panel otherwise) and eight questions, one column, nothing collapsed:
 
@@ -315,7 +319,8 @@ tests with the first line of their latest error, the broken runs, the findings o
 | `now`, `later`                                | the panel: `kind`, `text`, `fix` and, for an item with a list behind ▸, `list`                                                                                                                                                                                                                         |
 | `garden`                                      | question 9: the extra cost since the last cleaning and its cost, in pull requests, whether it is due, `calledByPulls` the extra cost that called the last cleaning, `countedPulls` each pull request of the sum (kind, size, work, usual work, what it adds) and `queue` every item waiting for garden |
 | `gardens`, `versions`                         | the cleanings (`from`, `at`, `pulls`) and the new versions of suwgate the charts mark                                                                                                                                                                                                                  |
-| `flaky`, `machine`, `broken`                  | the tests of the Now items, with their step, the commits and `error`, the first line of the latest error (or `null`); a flaky test also with the `runs` it failed in; `broken` the runs where a step failed 5 or more tests, with the step, commit, environment, count and first error                 |
+| `flaky`, `machine`, `broken`                  | the tests of the Now items, with their step, the commits and `error`, the first line of the latest error (or `null`); a flaky test also with the `runs` it failed in; `broken` the runs where a step failed 5 or more tests, with when, the step, commit, environment, count and first error           |
+| `flakyRuns`, `waiting`, `leftovers`           | the red CI runs with no test named that went green on the same commit (`steps`, `commit`, `seconds`, `run`), the open pull requests waiting for a yes on their proof (`number`, `since`), and `leftovers.merged` and `leftovers.unopened` (`what`, `name`, `remote`, `pull`, `since`)                  |
 | `cost`, `work`, `rounds`, `asked`, `parallel` | questions 1 to 5; `cost.pulls` has every merged pull request the numbers come from                                                                                                                                                                                                                     |
 | `structure`, `findings`, `exceptions`         | questions 6 to 8                                                                                                                                                                                                                                                                                       |
 | `breakouts`                                   | every number that grows faster than its trend: question, row, column and the number itself                                                                                                                                                                                                             |

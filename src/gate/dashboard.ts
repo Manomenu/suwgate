@@ -32,6 +32,21 @@ import type { RuleException, RuleExceptions } from "./ruleExceptions.ts";
 import type { TimingEvent, WorkKind } from "./timing.ts";
 import { lastWorkedAt } from "./timing.ts";
 import type { Figure } from "./trend.ts";
+import {
+    brokenItem,
+    flakyRuns,
+    flakyRunsItem,
+    leftoverItems,
+    leftovers,
+    waitingItem,
+    waitingPulls,
+    type BranchRef,
+    type FlakyRun,
+    type Leftover,
+    type OpenPull,
+    type WaitingPull,
+    type Worktree,
+} from "./dashboardWaiting.ts";
 
 export type { MergedPull } from "./dashboardSpeed.ts";
 
@@ -77,9 +92,12 @@ export interface DashboardInput {
     commits: readonly Commit[];
     exceptions: RuleExceptions;
     gateChanges: readonly GateChange[];
+    open: readonly OpenPull[];
+    branches: readonly BranchRef[];
+    worktrees: readonly Worktree[];
 }
 
-type AttentionKind = "wall" | "hook" | "stuck" | "flaky" | "machine" | "unread" | "unseen" | "garden";
+type AttentionKind = "wall" | "hook" | "stuck" | "flaky" | "machine" | "broken" | "waiting" | "unread" | "unseen" | "garden" | "leftover";
 
 export interface AttentionItem {
     kind: AttentionKind;
@@ -100,6 +118,7 @@ export interface RerunTest extends FlakyTest {
 }
 
 export interface BrokenRun {
+    at: string;
     step: string;
     commit: string;
     environment: Environment;
@@ -148,6 +167,9 @@ export interface DashboardData {
     flaky: RerunTest[];
     machine: FlakyTest[];
     broken: BrokenRun[];
+    flakyRuns: FlakyRun[];
+    waiting: WaitingPull[];
+    leftovers: { merged: Leftover[]; unopened: Leftover[] };
     garden: GardenDue;
     cost: Cost;
     work: WorkRow[];
@@ -298,6 +320,7 @@ export function classifyTests(
         .sort(byCommits);
     const broken = evidence.flatMap((run) =>
         run.steps.filter(isBroken).map((step) => ({
+            at: run.at,
             step: step.id,
             commit: run.commit ?? "",
             environment: environmentOf(run),
@@ -587,6 +610,11 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         merged.filter((pull) => time(pull.mergedAt) >= since).length - pulls.filter((pull) => time(pull.mergedAt) >= since).length;
     const { flaky, machine, broken } = classifyTests(input.runs, since);
     const gardenTimes = gardens.map((garden) => garden.at);
+    const from = frame.garden === null ? since : time(frame.garden);
+    const period = frame.garden === null ? "in the period" : `since the garden of ${frame.garden.slice(0, 10)}`;
+    const ciFlaky = flakyRuns(input.runs, from);
+    const waiting = waitingPulls(input.open);
+    const left = leftovers(input.branches, input.worktrees, merged, input.open);
     const base = {
         name: input.name,
         days: input.days,
@@ -606,6 +634,9 @@ export function collectDashboard(input: DashboardInput): DashboardData {
                 machine,
                 workedAt: lastWorkedAt(events),
             }),
+            ...flakyRunsItem(ciFlaky, period),
+            ...brokenItem(broken, from, period),
+            ...waitingItem(waiting, now),
             ...unseen(merged, events, frame),
             ...unread("CI runs", input.ci.state, input.ci.reason, input.ci.syncedTo),
             ...unread("pull requests", input.pulls.state, input.pulls.reason, null),
@@ -614,6 +645,9 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         flaky,
         machine,
         broken,
+        flakyRuns: ciFlaky,
+        waiting,
+        leftovers: left,
         cost: cost(pulls, sizes, withoutRuns, frame),
         work: work(pulls, frame),
         rounds: rounds(pulls, local, frame),
@@ -627,7 +661,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
     const questions = [...new Set(breakouts.map((one) => one.question))].sort((a, b) => a - b);
     const queue = queueOf(base, input.gateChanges, frame.garden);
     const garden: GardenDue = { due, ...sum, since: frame.garden, breakouts: breakouts.length, questions, queue };
-    return { ...base, breakouts, garden, later: due ? [gardenItem(garden, last)] : [] };
+    return { ...base, breakouts, garden, later: [...(due ? [gardenItem(garden, last)] : []), ...leftoverItems(left, now)] };
 }
 
 function queueOf(

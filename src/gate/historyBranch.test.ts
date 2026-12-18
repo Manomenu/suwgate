@@ -209,6 +209,7 @@ describe("the suwgate-history branch", () => {
                 exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
                 gateChanges: () => [],
                 fetchHistory: fetchHistoryBranch,
+                open: () => Promise.resolve([]),
             });
             const pull = (JSON.parse(result.text) as { cost: { pulls: Record<string, unknown>[] } }).cost.pulls[0] ?? {};
             return [pull["number"], pull["environment"], pull["kind"], pull["rounds"], (pull["stops"] as unknown[] | undefined)?.length];
