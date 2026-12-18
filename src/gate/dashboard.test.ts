@@ -455,17 +455,52 @@ describe("the panel", () => {
         ]);
     });
 
-    it("AC-dashboard-9: an environment with nothing before the garden compares with its own first measurements", () => {
+    it("AC-dashboard-9: an environment with nothing before the garden compares with its own first five measurements, and has no reference before them", () => {
         const before = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
         const cleaning = shipped(6, "chore/garden-2026-09-16", 6, { kind: "refactor", lines: 50, workMinutes: 20 });
-        const cloud = [10, 11].map((offset) =>
-            shipped(offset, `feature/c${offset}`, offset, { kind: "feature", lines: 50, workMinutes: 60, cloud: true }),
+        const cloud = (minutes: number[]) =>
+            minutes.map((work, index) =>
+                shipped(10 + index, `feature/c${index}`, 10 + index, { kind: "feature", lines: 50, workMinutes: work, cloud: true }),
+            );
+
+        const few = collected(withPulls([...before, cleaning, ...cloud([60, 60])]));
+        const five = collected(withPulls([...before, cleaning, ...cloud([60, 60, 60, 60, 60, 120])]));
+
+        expect(few.garden.countedPulls.map((pull) => [pull.environment, pull.usualMs, pull.adds])).toEqual([
+            ["cloud", null, null],
+            ["cloud", null, null],
+        ]);
+        expect([few.garden.excessPulls, few.garden.due]).toEqual([0, false]);
+        expect(five.garden.excessPulls).toBe(1);
+    });
+
+    it("AC-dashboard-9: compares a PR with fewer than five PRs nowhere, so it adds nothing, and never borrows a smaller group's mean", () => {
+        const before = [
+            ...many(3, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
+            shipped(5, "feature/one-refactor", 5, { kind: "refactor", lines: 50, workMinutes: 10 }),
+        ];
+        const cleaning = shipped(8, "chore/garden-2026-09-18", 8, { kind: "refactor", lines: 50, workMinutes: 20 });
+        const refactor = shipped(12, "feature/refactor", 12, { kind: "refactor", lines: 50, workMinutes: 40 });
+
+        const { garden } = collected(withPulls([...before, cleaning, refactor]));
+
+        expect(garden.countedPulls.map((pull) => [pull.number, pull.usualMs, pull.adds])).toEqual([[12, null, null]]);
+        expect(garden.excessPulls).toBe(0);
+    });
+
+    it("AC-dashboard-9: prices the last garden only from work recorded on all its pull requests, and without that says nothing is due", () => {
+        const before = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
+        const recorded = shipped(8, "chore/garden-2026-09-18", 8, { kind: "refactor", lines: 50, workMinutes: 20 });
+        const blind = { number: 9, branch: "chore/garden-2026-09-18-2", createdAt: day(8.5), mergedAt: day(8.6), bugFix: false };
+        const after = [20, 20, 20, 20, 20, 60].map((minutes, index) =>
+            shipped(20 + index, `feature/a${index}`, 20 + index, { kind: "feature", lines: 50, workMinutes: minutes }),
         );
 
-        const data = collected(withPulls([...before, cleaning, ...cloud]));
+        const data = collected(withPulls([...before, recorded, ...after], [blind]));
+        const priced = collected(withPulls([...before, recorded, ...after]));
 
-        expect(data.garden.excessPulls).toBe(0);
-        expect(data.garden.countedPulls.map((pull) => pull.environment)).toEqual(["cloud", "cloud"]);
+        expect([data.garden.costPulls, data.garden.excessPulls, data.garden.due, data.later]).toEqual([null, 2, false, []]);
+        expect([priced.garden.costPulls, priced.garden.excessPulls, priced.garden.due]).toEqual([1, 2, true]);
     });
 
     it("AC-dashboard-9: before the first garden compares with the first measurements and prices the garden at one PR", () => {
@@ -1080,14 +1115,28 @@ describe("question 8, exceptions to the rules", () => {
             exceptions: { workarounds: [item], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] },
         });
 
-        expect(exceptions.groups.map((group) => [group.group, group.count.value, group.items.length])).toEqual([
+        expect(exceptions.groups.map((group) => [group.group, group.count?.value, group.items.length])).toEqual([
             ["workarounds", 1, 1],
             ["disabledGuards", 0, 0],
             ["unbackedNumbers", 0, 0],
             ["unguardedPromises", 0, 0],
         ]);
-        expect(exceptions.groups[0]?.count.trend.points.find((point) => point.at.startsWith("2026-10-31"))?.value).toBe(0);
-        expect(exceptions.groups[0]?.count.trend.points.find((point) => point.at.startsWith("2026-11-01"))?.value).toBe(1);
+        expect(exceptions.groups[0]?.count?.trend.points.find((point) => point.at.startsWith("2026-10-31"))?.value).toBe(0);
+        expect(exceptions.groups[0]?.count?.trend.points.find((point) => point.at.startsWith("2026-11-01"))?.value).toBe(1);
+    });
+
+    it("AC-dashboard-56: has no count, change or line for a group of garden's registry that was never checked, and raises no ⚠ for it", () => {
+        const { exceptions, breakouts } = collected({
+            exceptions: { workarounds: null, disabledGuards: [], unbackedNumbers: null, unguardedPromises: null },
+        });
+
+        expect(exceptions.groups.map((group) => [group.group, group.count?.value ?? "not checked"])).toEqual([
+            ["workarounds", "not checked"],
+            ["disabledGuards", 0],
+            ["unbackedNumbers", "not checked"],
+            ["unguardedPromises", "not checked"],
+        ]);
+        expect(breakouts.filter((one) => one.section === "exceptions")).toEqual([]);
     });
 });
 
@@ -1173,16 +1222,16 @@ describe("question 9, what waits for garden", () => {
 
         const { garden } = collected(gardened(withPulls([...before, ...after]), 30));
 
-        expect(garden.countedPulls.map((pull) => [pull.number, pull.kind, pull.workMs / 60_000, pull.usualMs / 60_000, pull.adds])).toEqual(
-            [
-                [40, "feature", 10, 10, 0],
-                [41, "feature", 10, 10, 0],
-                [42, "feature", 10, 10, 0],
-                [43, "feature", 10, 10, 0],
-                [44, "feature", 10, 10, 0],
-                [45, "feature", 30, 10, 2],
-            ],
-        );
+        expect(
+            garden.countedPulls.map((pull) => [pull.number, pull.kind, pull.workMs / 60_000, (pull.usualMs ?? 0) / 60_000, pull.adds]),
+        ).toEqual([
+            [40, "feature", 10, 10, 0],
+            [41, "feature", 10, 10, 0],
+            [42, "feature", 10, 10, 0],
+            [43, "feature", 10, 10, 0],
+            [44, "feature", 10, 10, 0],
+            [45, "feature", 30, 10, 2],
+        ]);
         expect(garden.excessPulls).toBe(2);
     });
 });

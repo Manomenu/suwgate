@@ -293,7 +293,7 @@ describe("suwgate dashboard", () => {
         ]);
     });
 
-    it("AC-dashboard-49: lists in --json the files of a part by commits on master since the last garden times reach, and AC-dashboard-58 the pairs changed together that do not depend on each other", () => {
+    it("AC-dashboard-49: lists in --json the files of a part by commits on master since the last garden times reach, leaving out one changed once that reaches no other file, and AC-dashboard-58 the pairs changed together that do not depend on each other", () => {
         const root = repository("structure");
         const commit = (files: Record<string, string>) => {
             for (const [file, content] of Object.entries(files)) {
@@ -326,7 +326,6 @@ describe("suwgate dashboard", () => {
             ["src/busy.ts", 10, 1, []],
             ["src/core.ts", 3, 2, ["src/lone.ts"]],
             ["src/lone.ts", 3, 1, ["src/core.ts"]],
-            ["src/user.ts", 1, 1, []],
         ]);
     });
 
@@ -433,7 +432,7 @@ describe("suwgate dashboard", () => {
 
         expect(result.exitCode).toBe(0);
         const json = JSON.parse(result.out) as { schemaVersion: number; days: number };
-        expect([json.schemaVersion, json.days]).toEqual([6, 7]);
+        expect([json.schemaVersion, json.days]).toEqual([7, 7]);
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
         expect(readFileSync(history, "utf8")).toBe(before);
         expect(suwgate(root, "dashboard", "--json", "--out", path.join(parent, "x.html")).exitCode).toBe(2);

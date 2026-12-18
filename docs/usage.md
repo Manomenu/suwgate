@@ -320,7 +320,7 @@ tests with the first line of their latest error, the broken runs, the findings o
 
 | Field                                         | What it holds                                                                                                                                                                                                                                                                                                                                                                 |
 | :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`                               | `6`; it changes when a field is renamed, removed or changes its shape                                                                                                                                                                                                                                                                                                         |
+| `schemaVersion`                               | `7`; it changes when a field is renamed, removed or changes its shape                                                                                                                                                                                                                                                                                                         |
 | `repository`, `days`, `generated`, `sources`  | the repository's name, the period, when the data was read, what was read from GitHub or why not                                                                                                                                                                                                                                                                               |
 | `now`, `later`                                | the panel: `kind`, `text`, `fix` and, for an item with a list behind ▸, `list`                                                                                                                                                                                                                                                                                                |
 | `garden`                                      | question 9: the extra cost since the last cleaning and its cost, in pull requests, whether it is due, `calledByPulls` the extra cost that called the last cleaning, `countedPulls` each pull request of the sum (kind, size, work, usual work, what it adds) and `queue` every item waiting for garden                                                                        |
@@ -332,6 +332,10 @@ tests with the first line of their latest error, the broken runs, the findings o
 
 A number is `{unit, value, change, samples, trend}`, and `trend` has its daily `points`, the counts `before` and `after` the last
 cleaning, the fitted `channel` (or `null` when too few) and `off` (`worse`, `better` or `null`).
+
+What was not measured is `null`, never a default: `garden.costPulls` when a pull request of the last cleaning has no work record or
+no usual work to compare with (and then `due` is false), `usualMs` and `adds` of a counted pull request with fewer than 5 to compare
+with, and `count` of an exceptions group that only `suwgate-garden.yml` knows, in a repository without it.
 
 A cleaning is the pull requests of `chore/garden-<date>` and `chore/garden-<date>-<n>` branches merged on GitHub, one cleaning per
 `<date>`; the newest of them merged is the date of that cleaning. The dashboard and `suwgate context` read them from the same list of
@@ -477,7 +481,9 @@ field is required:
 
 - `workarounds`: code that goes around a rule, each `symbol` (the one function or class it lives in, so no comment is needed), `file`,
   `reason` in plain words, `since` and `checked` (garden's last look, days as YYYY-MM-DD). Its status is "yes, at garden" with that day
-  until a commit after it touches the file, then "its code changed: garden checks".
+  until a commit after it touches the file, then "its code changed: garden checks". Without the file, question 8 says its three
+  groups are "not checked yet". A switched-off guard that no commit touched since the last cleaning is "not changed since the garden",
+  never "yes, at garden", since garden records no try for it.
 - `numbers`: a number in the code that shapes what the product shows or does and has no reason written down: `number` as the code has
   it, `file`, `context` (what changes if it goes up or down), `since` and `proposal`, one of `ask`, `remove`, `back`.
 - `promises`: a promise of a spec that nothing guards yet: `promise`, `file`, `context`, `since` and `waitsFor`, the guard it waits for.

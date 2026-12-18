@@ -8,7 +8,7 @@ describe("suwgate dashboard --json", () => {
     it("AC-dashboard-21: is one object with a schema version, the sources, the panel and every question", () => {
         const json = JSON.parse(JSON.stringify(dashboardJson(collected()))) as Record<string, unknown>;
 
-        expect(json["schemaVersion"]).toBe(6);
+        expect(json["schemaVersion"]).toBe(7);
         expect(json["generated"]).toBe("2026-12-02T10:40:00.000Z");
         for (const key of [
             "sources",
