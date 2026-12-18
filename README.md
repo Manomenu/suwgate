@@ -203,8 +203,8 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
-                           stdout (schemaVersion 3, repository, days, generated, sources, now, later, garden, cost, work, rounds,
-                           asked, parallel, structure, findings, exceptions, breakouts), no file
+                           stdout (schemaVersion 7, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           asked, parallel, structure, findings, exceptions, breakouts, flaky, machine, broken), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
