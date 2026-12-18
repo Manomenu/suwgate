@@ -15,6 +15,7 @@ const SECTION = "## Review findings";
 const SEPARATOR = " · ";
 const FIXED = "fixed";
 const LEFT = /^left:\s*(.+)$/;
+const BUG_FIX = /^[^\w\n]*(?:behaviour unchanged|kind)[^\w\n]*:[^\w\n]*bug fix\b/im;
 
 export interface ReviewFinding {
     kind: string;
@@ -105,7 +106,7 @@ function readCache(root: string): Cache {
         const parsed = JSON.parse(readFileSync(file, "utf8")) as { syncedTo?: unknown; pulls?: unknown };
         const pulls = typeof parsed.pulls === "object" && parsed.pulls !== null ? (parsed.pulls as Cache["pulls"]) : {};
         const to = typeof parsed.syncedTo === "string" && !Number.isNaN(Date.parse(parsed.syncedTo)) ? parsed.syncedTo : null;
-        const current = Object.values(pulls).every((pull) => Array.isArray(pull.files));
+        const current = Object.values(pulls).every((pull) => Array.isArray(pull.files) && typeof pull.bugFix === "boolean");
         return current ? { syncedTo: to, pulls } : { syncedTo: null, pulls: {} };
     } catch {
         return { syncedTo: null, pulls: {} };
@@ -145,6 +146,7 @@ function listedPull(value: unknown): (MergedPull & { body: string; files: string
         branch: item.headRefName,
         createdAt: item.createdAt,
         mergedAt: item.mergedAt,
+        bugFix: typeof item.body === "string" && BUG_FIX.test(item.body),
         body: typeof item.body === "string" ? item.body : "",
         files,
     };

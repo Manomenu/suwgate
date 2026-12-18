@@ -258,7 +258,13 @@ function crowded(): DashboardData {
     const data = collected({
         ...withPulls(
             [
-                ...many(12, 0, { kind: "feature", lines: 50, workMinutes: 20, kinds: [{ step: "gate: suwgate ship", minutes: 5 }] }),
+                ...many(12, 0, {
+                    kind: "feature",
+                    lines: 50,
+                    workMinutes: 20,
+                    wobble: 2,
+                    kinds: [{ step: "gate: suwgate ship", minutes: 5 }],
+                }),
                 ...[20, 25, 18, 40, 60, 30].map((minutes, index) =>
                     shipped(40 + index, `feature/q${index}`, 40 + index, { kind: "feature", lines: 50, workMinutes: minutes }),
                 ),

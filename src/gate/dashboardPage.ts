@@ -296,7 +296,7 @@ function costBody(data: DashboardData, charts: Charts): string {
 }
 
 function workBody(data: DashboardData, charts: Charts): string {
-    if (data.work.length === 0) return empty("No data: no merged pull request has the agent's work recorded on its branch.");
+    if (data.work.length === 0) return empty("No data: no merged pull request has a run or the agent's work recorded on its branch.");
     return table([
         headRow("kind of work", groupHead("per pull request")),
         ...data.work.map(
@@ -319,25 +319,29 @@ function roundsBody(data: DashboardData, charts: Charts): string {
 }
 
 function askedBody(data: DashboardData, charts: Charts): string {
-    if (data.asked.rows.length === 0) return empty("No data: no stop for your yes was recorded on the branch of a merged pull request.");
+    if (data.asked.rows.length === 0) return empty("No data: no stop for your yes was recorded in the period.");
     return table([
-        headRow("what stopped the agent", `${groupHead("per pull request")}<th class="num">fix</th>`),
+        headRow("what stopped the agent", `<th class="num">in the period</th>${groupHead("per pull request")}<th class="num">fix</th>`),
         ...data.asked.rows.map(
             (row) =>
-                `<tr><td class="name">${escapeHtml(row.asked)}</td>${figureCells(row.stops, charts, `Stops per pull request · ${row.asked}`)}<td class="num">${escapeHtml(row.fix)}</td></tr>`,
+                `<tr><td class="name">${escapeHtml(row.asked)}</td><td class="num">${row.inPeriod}</td>${figureCells(row.stops, charts, `Stops per pull request · ${row.asked}`)}<td class="num">${escapeHtml(row.fix)}</td></tr>`,
         ),
     ]);
 }
 
 function parallelBody(data: DashboardData): string {
     const { step, rows } = data.parallel;
-    if (step === null) return empty("No data: no step has five runs yet.");
+    if (step === null) {
+        return empty(
+            "No data: runs at once are compared on the same work, and no test step has five runs of one work alone and five at one number of runs at once.",
+        );
+    }
     const top = Math.max(0, ...rows.map((row) => row.work ?? 0));
     return table([
-        `<tr class="head"><th class="name">runs at once</th><th class="num">${escapeHtml(step)}, median</th><th class="num">work done</th><th class="trackcell"></th></tr>`,
+        `<tr class="head"><th class="name">runs at once</th><th class="num">${escapeHtml(step)}, time vs alone</th><th class="num">work done</th><th class="trackcell"></th></tr>`,
         ...rows.map((row) => {
             const share = row.work === null || top === 0 ? 0 : Math.round((row.work / top) * 100);
-            return `<tr><td class="name">${escapeHtml(row.level)} at once</td><td class="num">${row.medianSeconds === null ? "–" : escapeHtml(duration(row.medianSeconds))}</td><td class="num">${row.work === null ? "–" : `${row.work.toFixed(1)}×`}</td><td class="trackcell">${row.work === null ? "" : `<span class="track"><span class="fill" style="width:${Math.max(1, share)}%"></span></span>`}</td></tr>`;
+            return `<tr><td class="name">${escapeHtml(row.level)} at once</td><td class="num">${row.slower === null ? "–" : `${row.slower.toFixed(2)}×`}</td><td class="num">${row.work === null ? "–" : `${row.work.toFixed(1)}×`}</td><td class="trackcell">${row.work === null ? "" : `<span class="track"><span class="fill" style="width:${Math.max(1, share)}%"></span></span>`}</td></tr>`;
         }),
     ]);
 }

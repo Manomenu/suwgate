@@ -25,6 +25,7 @@ export interface Trend {
     before: number;
     after: number;
     channel: Channel | null;
+    flat: boolean;
     off: "worse" | "better" | null;
 }
 
@@ -72,13 +73,16 @@ export function fitChannel(points: readonly TrendPoint[]): Channel | null {
 }
 
 export function trendOf(points: readonly TrendPoint[], garden: string | null, before: number, after: number): Trend {
-    const enough = garden !== null && before >= FIT_BEFORE && after >= FIT_AFTER;
-    const channel = enough ? fitChannel(points.filter((point) => point.at < garden)) : null;
+    const fitted = garden === null ? [] : points.filter((point) => point.at < garden);
+    const varies = new Set(fitted.map((point) => point.value)).size > 1;
+    const enough = before >= FIT_BEFORE && after >= FIT_AFTER;
+    const flat = enough && fitted.length > 0 && !varies;
+    const channel = enough && varies ? fitChannel(fitted) : null;
     const last = points.at(-1);
-    if (channel === null || last === undefined) return { points: [...points], before, after, channel: null, off: null };
+    if (channel === null || last === undefined) return { points: [...points], before, after, channel: null, flat, off: null };
     const band = channelAt(channel, last.at);
     const off = last.value > band.high ? "worse" : last.value < band.low ? "better" : null;
-    return { points: [...points], before, after, channel, off };
+    return { points: [...points], before, after, channel, flat: false, off };
 }
 
 export function figure(unit: Unit, value: number | null, reference: number | null, samples: number, trend: Trend): Figure {
