@@ -24,4 +24,22 @@ describe("hidden coupling", () => {
 
         expect(hiddenCoupling(commits, graph, "2026-12-31")).toEqual([{ files: ["a.ts", "b.ts"], commits: 3 }]);
     });
+
+    it("leaves a commit that only creates files out of the commits the chance is taken over", () => {
+        const born = Array.from({ length: 30 }, (_, index) => `new${index}.ts`);
+        const wide = new Map(["a.ts", "b.ts", "busy.ts", ...born].map((file) => [file, []]));
+        const pairOf = (between: string[][]) =>
+            hiddenCoupling(
+                [
+                    { at: "2026-11-01", files: ["a.ts", "b.ts", "busy.ts"] },
+                    ...between.map((files) => ({ at: "2026-11-02", files })),
+                    ...times(3, 1, ["a.ts", "b.ts"]),
+                ],
+                wide,
+                "2026-12-31",
+            );
+
+        expect(pairOf(born.map((file) => [file]))).toEqual([]);
+        expect(pairOf(born.map(() => ["busy.ts"]))).toEqual([{ files: ["a.ts", "b.ts"], commits: 3 }]);
+    });
 });
