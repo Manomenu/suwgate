@@ -66,12 +66,12 @@ svg .dot.flat{fill:var(--ink)}
 svg .point{fill:var(--ink)}
 svg .grid{stroke:var(--line)}
 svg .marker{stroke:var(--muted);stroke-dasharray:3 3}
-svg .event .hit{fill:transparent}
+svg .event .hit{stroke:transparent;stroke-width:44px;vector-effect:non-scaling-stroke;pointer-events:stroke}
 svg .event{cursor:pointer;outline:none}
 svg .event text{display:none;paint-order:stroke;stroke:var(--surface);stroke-width:4px}
 svg .event.on text,svg .event:focus-visible text{display:block}
 svg .event.on .marker,svg .event:focus-visible .marker{stroke:var(--text)}
-@media (hover:hover){svg .event:hover text{display:block}svg .event:hover .marker{stroke:var(--text)}}
+@media (hover:hover){body:not(:has(.event.on)) svg .event:hover text{display:block}body:not(:has(.event.on)) svg .event:hover .marker{stroke:var(--text)}}
 svg .label{fill:var(--muted);font-size:11px}
 svg.chart{width:100%;height:auto;display:block}
 .pickin{position:absolute;opacity:0;pointer-events:none}

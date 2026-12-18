@@ -13,6 +13,7 @@ const PHONE = 375;
 const TABLET = 768;
 const WIDE = 1440;
 const HEIGHT = 900;
+const TOUCH = 44;
 const DAY = 24 * 3_600_000;
 const CHROMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
 const PLAYWRIGHT_BINARIES = ["chrome-headless-shell-linux64/chrome-headless-shell", "chrome-linux64/chrome", "chrome-linux/chrome"];
@@ -89,6 +90,7 @@ const OWN_SIGN = `{ ".info": "ⓘ", ".crclose": "✕" }`;
 
 const CUES = `
 (() => {
+    const TOUCH = ${TOUCH};
     const OWN_SIGN = ${OWN_SIGN};
     const problems = [];
     const pointer = (element) => element !== null && getComputedStyle(element).cursor === "pointer";
@@ -140,7 +142,7 @@ const CUES = `
     };
     const tapInfo = tapped(".info", ".tip", "ⓘ");
     const tapEvent = tapped(".event", "text", "the event line");
-    const events = { lines: 0 };
+    const events = { lines: 0, focused: new Set() };
     const met = { opens: 0, jumps: 0 };
     const tried = new Set();
     for (const element of clickables) {
@@ -148,6 +150,8 @@ const CUES = `
         if (element.matches(".event")) {
             if (element.querySelector("line.marker") === null) problems.push(name(element) + " is an event with no line to tap");
             if (getComputedStyle(element.querySelector("text")).display !== "none") problems.push(name(element) + " shows its text before a tap");
+            const band = getComputedStyle(element.querySelector(".hit"));
+            if (band.vectorEffect !== "non-scaling-stroke" || parseFloat(band.strokeWidth) < TOUCH) problems.push(name(element) + " catches a tap in a band narrower than " + TOUCH + "px");
             tapEvent(element);
             events.lines++;
             continue;
@@ -173,7 +177,14 @@ const CUES = `
         if (down(closed)) problems.push(name(element) + " points down before anything is open");
         const before = shown();
         element.click();
-        const opened = [...shown()].some((one) => !before.has(one));
+        const fresh = [...shown()].filter((one) => !before.has(one));
+        const opened = fresh.length > 0;
+        for (const event of fresh.filter((one) => one.matches(".event"))) {
+            event.focus({ focusVisible: true });
+            if (getComputedStyle(event.querySelector("text")).display === "none") problems.push(name(event) + " shows no text on keyboard focus");
+            else events.focused.add(event);
+            event.blur();
+        }
         const open = chevron(element);
         if (!opened) problems.push(name(element) + " shows › but opens nothing");
         else if (open === null || !down(open)) problems.push(name(element) + " opened something but its › did not turn down");
@@ -190,7 +201,7 @@ const CUES = `
         input.blur();
     }
     if (document.querySelector("form, button") !== null) problems.push("a click left a form or a button on the page");
-    parent.document.getElementById("out").textContent = JSON.stringify({ problems, met, events });
+    parent.document.getElementById("out").textContent = JSON.stringify({ problems, met, events: { lines: events.lines, focused: events.focused.size } });
 })();
 `;
 
@@ -292,16 +303,17 @@ describe("the dashboard page in a browser", () => {
         },
     );
 
-    it("AC-dashboard-64, AC-dashboard-65: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus; a tap opens and closes ⓘ, a tap outside or Esc closes it, one open at a time; AC-dashboard-68 the same for the text of every event line, hidden before a tap", () => {
+    it("AC-dashboard-64, AC-dashboard-65: every element you can click shows what it does: › before what opens in place, turning down once open, ↓ after a jump to a section, ⓘ and ✕ their own sign, each with a visible keyboard focus; a tap opens and closes ⓘ, a tap outside or Esc closes it, one open at a time; AC-dashboard-68 the same for the text of every event line, hidden before a tap, shown on keyboard focus, caught in a 44px band", () => {
         const result = measured(renderDashboard(crowded()), PHONE, CUES) as {
             problems: string[];
             met: { opens: number; jumps: number };
-            events: { lines: number };
+            events: { lines: number; focused: number };
         };
 
         expect(result.problems).toEqual([]);
         expect(result.met.opens).toBeGreaterThan(0);
         expect(result.met.jumps).toBeGreaterThan(0);
         expect(result.events.lines).toBeGreaterThan(0);
+        expect(result.events.focused).toBe(result.events.lines);
     });
 });

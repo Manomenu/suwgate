@@ -11,7 +11,6 @@ const RIGHT = 16;
 const TOP = 16;
 const BOTTOM = 28;
 const LABELS = 6;
-const MARKER_HIT = 8;
 
 const DAILY: ReadonlySet<Unit> = new Set(["%", "files", "pairs", "items"]);
 
@@ -183,7 +182,7 @@ export function bigChart(figure: Figure, title: string, garden: string | null, m
         .map((marker) => {
             const x = scale.x(marker.at);
             const left = x > (box.left + box.right) / 2;
-            return `<g class="event" tabindex="0" aria-label="${escapeHtml(marker.label)}"><rect class="hit" x="${(x - MARKER_HIT).toFixed(1)}" y="0" width="${MARKER_HIT * 2}" height="${box.bottom}"/><line class="marker" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${TOP}" y2="${box.bottom}"/><text class="label" x="${(left ? x - 4 : x + 4).toFixed(1)}" y="${TOP - 4}" text-anchor="${left ? "end" : "start"}">${escapeHtml(marker.label)}</text></g>`;
+            return `<g class="event" tabindex="0" aria-label="${escapeHtml(marker.label)}"><line class="hit" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="0" y2="${box.bottom}"/><line class="marker" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${TOP}" y2="${box.bottom}"/><text class="label" x="${(left ? x - 4 : x + 4).toFixed(1)}" y="${TOP - 4}" text-anchor="${left ? "end" : "start"}">${escapeHtml(marker.label)}</text></g>`;
         })
         .join("");
     const dots = points

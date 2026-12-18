@@ -719,6 +719,7 @@ describe("question 6, the structure of the code", () => {
         expect(kept?.pairs).toEqual([{ files: ["c.ts", "d.ts"], commits: 3 }]);
         expect([onDay(kept, 9), onDay(kept, 12), kept?.coupling.value, kept?.coupling.change]).toEqual([1, 1, 1, 0]);
         expect(coupling(linked, times(1, 11, ["busy.ts"]))?.coupling.value).toBe(0);
+        expect(coupling(new Map([...apart].filter(([file]) => file !== "d.ts")), times(1, 11, ["busy.ts"]))?.coupling.value).toBe(0);
         expect([onDay(changedApart, 9), changedApart?.coupling.value]).toEqual([1, 0]);
     });
 
