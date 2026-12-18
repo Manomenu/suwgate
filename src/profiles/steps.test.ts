@@ -195,7 +195,9 @@ describe("lint", () => {
         const plain = repository({ "src/main.tsx": "", "package.json": "{}" });
         const rule = "better-tailwindcss/no-unknown-classes";
 
-        expect(lint(context(app), "web")).toContain(`verdict eslint 'src/main.tsx' suwgate/no-comments boundaries/dependencies ${rule}`);
+        expect(lint(context(app), "web")).toContain(
+            `verdict eslint 'src/main.tsx' suwgate/no-comments suwgate/no-effects boundaries/dependencies ${rule}`,
+        );
         expect(lint(context(app), "library")).not.toContain(rule);
         expect(lint(context(plain), "web")).not.toContain(rule);
     });
