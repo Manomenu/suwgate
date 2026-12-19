@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs
 import { homedir } from "node:os";
 import path from "node:path";
 
-import { CRITERIA_FILE, type Profile, type Skip, type Step, type StepContext } from "../gate/contract.ts";
+import { CRITERIA_FILE, REWORDED_FILE, type Profile, type Skip, type Step, type StepContext } from "../gate/contract.ts";
 import { CONSUMER, VISUAL_CONFIG } from "./library.ts";
 import { onPath, quoted, read, script, tracked } from "./shell.ts";
 
@@ -163,7 +163,7 @@ export function criteriaExtras(text: string | null): Extras {
 export function criteriaConfig(context: StepContext, extras: Extras): CriteriaConfig {
     return {
         specs: extras.specs ?? "docs/visual/spec",
-        prose: extras.prose ?? ["docs/**", "**/*.md"],
+        prose: [...(extras.prose ?? ["docs/**", "**/*.md"]), REWORDED_FILE],
         kinds: merged([...(extras.kinds ?? []), ...defaultKinds(context)]),
     };
 }

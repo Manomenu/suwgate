@@ -25,6 +25,8 @@ export function isProductCode(file: string, layout: CodeLayout): boolean {
 
 export const CRITERIA_FILE = "criteria.json";
 
+export const REWORDED_FILE = "criteria-reworded.json";
+
 export function specsFolderOf(criteria: string | null): string {
     try {
         const specs = criteria === null ? undefined : (JSON.parse(criteria) as { specs?: unknown }).specs;
