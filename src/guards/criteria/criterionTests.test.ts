@@ -6,7 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { criteriaOf, type Finding } from "../../gate/contract.ts";
-import { confirmReworded, criterionTests, REWORDED_FILE, testLines } from "./criterionTests.ts";
+import { REWORDED_FILE } from "../../gate/contract.ts";
+import { confirmReworded, criterionTests, testLines } from "./criterionTests.ts";
 
 const id = (feature: string, number: number): string => ["AC", feature, String(number)].join("-");
 const NOTES_1 = id("notes", 1);

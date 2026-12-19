@@ -706,6 +706,20 @@ describe("criteria", () => {
         ]);
     });
 
+    it("reads the confirmations of suwgate reworded as prose, so the file it asks to commit is never an unguarded mention", () => {
+        const root = repository({});
+
+        expect(criteriaConfig(context(root, { profiles: ["library"] }), {}).prose).toEqual([
+            "docs/**",
+            "**/*.md",
+            "criteria-reworded.json",
+        ]);
+        expect(criteriaConfig(context(root, { profiles: ["library"] }), { prose: ["notes/**"] }).prose).toEqual([
+            "notes/**",
+            "criteria-reworded.json",
+        ]);
+    });
+
     it("runs the pinned vdoc.py over the repository with the kinds it wrote", () => {
         const { cache, pin } = tool();
         const root = repository({ "criteria.json": '{ "specs": "specs" }' });

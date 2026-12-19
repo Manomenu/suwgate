@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.47.1
+
+### Patch Changes
+
+- The `criteria` step reads `criteria-reworded.json` as prose: the file `suwgate reworded` asks to commit was refused as an unguarded mention of the criteria it confirms, so a reworded criterion could never be shipped.
+
 ## 0.47.0
 
 ### Minor Changes

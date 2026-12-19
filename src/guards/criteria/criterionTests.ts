@@ -8,13 +8,12 @@ import {
     CRITERION_ID,
     criteriaOf,
     git,
+    REWORDED_FILE,
     specsFolderOf,
     type Finding,
     type Guard,
     type GuardContext,
 } from "../../gate/contract.ts";
-
-export const REWORDED_FILE = "criteria-reworded.json";
 
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
 
