@@ -77,6 +77,24 @@ describe("the gate-changes guard", () => {
         expect(await findings(root)).toEqual([]);
     });
 
+    it("does not count a gate change that an unfinished merge of master brings in as the branch's", async () => {
+        const root = branchOf({ "web/src/app.ts": "export const app = 6;\n" });
+        git(root, "commit", "-q", "-am", "product");
+        git(root, "switch", "-q", "master");
+        writeFileSync(path.join(root, "suwgate.yml"), "profiles: [web]\nguards:\n  skip: []\n");
+        writeFileSync(path.join(root, "web/src/app.ts"), "export const app = 7;\n");
+        git(root, "commit", "-q", "-am", "gate and product");
+        git(root, "switch", "-q", "feature/change");
+        try {
+            git(root, "merge", "-q", "master");
+        } catch {
+            writeFileSync(path.join(root, "web/src/app.ts"), "export const app = 8;\n");
+            git(root, "add", "web/src/app.ts");
+        }
+
+        expect(await findings(root)).toEqual([]);
+    });
+
     it("finds nothing without a master to compare with", async () => {
         const root = gitRepository({ "suwgate.yml": "x\n", "web/src/app.ts": "x\n" });
         roots.push(root);

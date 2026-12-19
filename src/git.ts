@@ -17,9 +17,14 @@ export function git(root: string, args: readonly string[], timeout?: number): st
 
 export const MAIN_BRANCHES = ["master", "origin/master"] as const;
 
+function isAncestor(root: string, older: string, newer: string): boolean {
+    return git(root, ["merge-base", "--is-ancestor", older, newer]) !== null;
+}
+
 export function branchPoint(root: string): string | null {
     const mains = MAIN_BRANCHES.filter((branch) => git(root, ["rev-parse", "--verify", "-q", branch]) !== null);
     if (mains.length === 0) return null;
-    const base = git(root, ["merge-base", "HEAD", ...mains])?.trim() ?? "";
-    return base === "" ? null : base;
+    const tips = ["HEAD", "MERGE_HEAD"].filter((tip) => git(root, ["rev-parse", "--verify", "-q", tip]) !== null);
+    const bases = tips.map((tip) => git(root, ["merge-base", tip, ...mains])?.trim() ?? "").filter((base) => base !== "");
+    return bases.find((base) => bases.every((other) => isAncestor(root, other, base))) ?? bases[0] ?? null;
 }

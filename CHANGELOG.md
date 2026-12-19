@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.47.2
+
+### Patch Changes
+
+- During an unfinished merge of `master` into a branch (a conflict being resolved), the guards that compare with the branch point (`gate-changes` among them) take `MERGE_HEAD` into account, so the files the merge brings from `master` no longer count as the branch's own changes and the merge commit is no longer refused.
+
 ## 0.47.1
 
 ### Patch Changes
