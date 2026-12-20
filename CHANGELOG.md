@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.47.3
+
+### Patch Changes
+
+- Garden is no longer switched off without a word when the last garden's cost was not measured: the threshold is then 1 PR, as before the first garden, and the dashboard and the "time for garden" line say the cost was not measured. A pull request is compared only with pull requests of its own kind, never with the mean of every pull request of its environment, so a fresh environment no longer measures each pull request against "no code" ones.
+
 ## 0.47.2
 
 ### Patch Changes

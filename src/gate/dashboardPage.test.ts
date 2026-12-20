@@ -263,7 +263,7 @@ describe("the dashboard page", () => {
         expect(own).not.toContain("yes, at garden");
     });
 
-    it("AC-dashboard-61: says no measured garden cost instead of a threshold, and no reference for a pull request with fewer than five to compare with", () => {
+    it("AC-dashboard-61: counts an unmeasured garden cost as 1 PR and says so, and says no reference for a pull request with fewer than five to compare with", () => {
         const own = section(
             page(
                 withPulls(
@@ -277,8 +277,8 @@ describe("the dashboard page", () => {
             "garden",
         );
 
-        expect(text(own)).toContain("sum toward garden – · no measured garden cost");
-        expect(own).not.toContain('class="threshold"');
+        expect(text(own)).toContain("sum toward garden – of 1 PR");
+        expect(own).toContain("a last garden with a PR that has no work record or no usual work to compare is not measured, and counts as 1 PR");
         expect(text(own)).toContain("#20 feature laptop 20 min no reference –");
     });
 

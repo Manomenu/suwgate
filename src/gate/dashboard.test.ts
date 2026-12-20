@@ -483,6 +483,16 @@ describe("the panel", () => {
         expect(five.garden.excessPulls).toBe(1);
     });
 
+    it("AC-dashboard-9: compares a pull request only with pull requests of its own kind, never with another kind's mean", () => {
+        const docs = many(5, 0, { kind: "no code", workMinutes: 10 });
+        const feature = shipped(10, "feature/first", 10, { kind: "feature", lines: 50, workMinutes: 60 });
+
+        const { garden } = collected(withPulls([...docs, feature]));
+
+        expect(garden.countedPulls.filter((pull) => pull.number === 10).map((pull) => [pull.usualMs, pull.adds])).toEqual([[null, null]]);
+        expect([garden.excessPulls, garden.due]).toEqual([0, false]);
+    });
+
     it("AC-dashboard-9: compares a PR with fewer than five PRs nowhere, so it adds nothing, and never borrows a smaller group's mean", () => {
         const before = [
             ...many(3, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
@@ -497,7 +507,7 @@ describe("the panel", () => {
         expect(garden.excessPulls).toBe(0);
     });
 
-    it("AC-dashboard-9: prices the last garden only from work recorded on all its pull requests, and without that says nothing is due", () => {
+    it("AC-dashboard-9: prices the last garden only from work recorded on all its pull requests, and without that counts it as 1 PR", () => {
         const before = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
         const recorded = shipped(8, "chore/garden-2026-09-18", 8, { kind: "refactor", lines: 50, workMinutes: 20 });
         const blind = { number: 9, branch: "chore/garden-2026-09-18-2", createdAt: day(8.5), mergedAt: day(8.6), bugFix: false };
@@ -508,8 +518,9 @@ describe("the panel", () => {
         const data = collected(withPulls([...before, recorded, ...after], [blind]));
         const priced = collected(withPulls([...before, recorded, ...after]));
 
-        expect([data.garden.costPulls, data.garden.excessPulls, data.garden.due, data.later]).toEqual([null, 2, false, []]);
-        expect([priced.garden.costPulls, priced.garden.excessPulls, priced.garden.due]).toEqual([1, 2, true]);
+        expect([data.garden.costPulls, data.garden.costMeasured, data.garden.excessPulls, data.garden.due]).toEqual([1, false, 2, true]);
+        expect(data.later[0]?.text).toContain("that garden's cost was not measured, so a garden counts as 1 PR");
+        expect([priced.garden.costPulls, priced.garden.costMeasured, priced.garden.excessPulls, priced.garden.due]).toEqual([1, true, 2, true]);
     });
 
     it("AC-dashboard-9: before the first garden compares with the first measurements and prices the garden at one PR", () => {
@@ -545,19 +556,19 @@ describe("the panel", () => {
     });
 
     it("AC-garden-trigger-7: gives the extra cost that called the last cleaning and the work its pull requests used so far", () => {
-        const usual = many(5, 0, { kind: "refactor", workMinutes: 20 });
-        const dear = shipped(5, "feature/dear", 5, { kind: "feature", workMinutes: 60 });
+        const usual = [...many(5, 0, { kind: "refactor", workMinutes: 20 }), ...many(5, 5, { kind: "feature", workMinutes: 20 })];
+        const dear = shipped(10, "feature/dear", 10, { kind: "feature", workMinutes: 60 });
         const cleaningPull = (offset: number, branch: string) => shipped(offset, branch, offset, { kind: "refactor", workMinutes: 20 });
-        const first = cleaningPull(10, "chore/garden-2026-09-20");
-        const second = cleaningPull(11, "chore/garden-2026-09-20-2");
+        const first = cleaningPull(12, "chore/garden-2026-09-20");
+        const second = cleaningPull(13, "chore/garden-2026-09-20-2");
 
         const calling = collected(withPulls([...usual, dear]));
         const halfway = collected(withPulls([...usual, dear, first]));
         const done = collected(withPulls([...usual, dear, first, second]));
 
         expect([calling.garden.excessPulls, calling.garden.due]).toEqual([2, true]);
-        expect([halfway.garden.calledByPulls, halfway.garden.costPulls, halfway.garden.gardenPulls]).toEqual([2, 1, [10]]);
-        expect([done.garden.calledByPulls, done.garden.costPulls, done.garden.gardenPulls]).toEqual([2, 2, [10, 11]]);
+        expect([halfway.garden.calledByPulls, halfway.garden.costPulls, halfway.garden.gardenPulls]).toEqual([2, 1, [12]]);
+        expect([done.garden.calledByPulls, done.garden.costPulls, done.garden.gardenPulls]).toEqual([2, 2, [12, 13]]);
     });
 
     it("AC-dashboard-73: raises a red CI run with no test named that went green on a later run of the same commit, with the minutes it cost, and leaves out one followed by another commit", () => {
