@@ -471,7 +471,11 @@ function gardenBody(data: DashboardData, charts: Charts, css: string[]): string 
     const since = garden.since === null ? "since the first measurements" : `since the garden of ${day(garden.since)}`;
     const title = `Sum toward garden · each pull request ${since}`;
     const source =
-        garden.since === null ? "a garden before the first one" : garden.costMeasured ? "the last garden's cost" : "the last garden's cost was not measured";
+        garden.since === null
+            ? "a garden before the first one"
+            : garden.costMeasured
+              ? "the last garden's cost"
+              : "the last garden's cost was not measured";
     const threshold = `threshold ${pullsText(garden.costPulls)} · ${source}`;
     const details = table([
         `<tr class="head"><th class="lead">PR</th><th class="name">kind · size</th><th>where</th><th class="num">work</th><th class="num">usual</th><th class="num">adds</th></tr>`,

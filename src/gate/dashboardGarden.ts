@@ -91,7 +91,14 @@ export function gardenSum(pulls: readonly Pull[], gardens: readonly GardenView[]
     const last = gardens.at(-1) ?? null;
     const now = excessSince(work, last?.at ?? null);
     if (last === null) {
-        return { excessPulls: now.excess, costPulls: FIRST_GARDEN_COST, costMeasured: false, calledByPulls: null, countedPulls: now.counted, gardenPulls: [] };
+        return {
+            excessPulls: now.excess,
+            costPulls: FIRST_GARDEN_COST,
+            costMeasured: false,
+            calledByPulls: null,
+            countedPulls: now.counted,
+            gardenPulls: [],
+        };
     }
     const own = pulls.filter((pull) => pull.workMs !== null && isGarden(pull) && last.pulls.includes(pull.number));
     const before = work.filter((pull) => pull.mergedAt < last.at);

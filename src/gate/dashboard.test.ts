@@ -520,7 +520,12 @@ describe("the panel", () => {
 
         expect([data.garden.costPulls, data.garden.costMeasured, data.garden.excessPulls, data.garden.due]).toEqual([1, false, 2, true]);
         expect(data.later[0]?.text).toContain("that garden's cost was not measured, so a garden counts as 1 PR");
-        expect([priced.garden.costPulls, priced.garden.costMeasured, priced.garden.excessPulls, priced.garden.due]).toEqual([1, true, 2, true]);
+        expect([priced.garden.costPulls, priced.garden.costMeasured, priced.garden.excessPulls, priced.garden.due]).toEqual([
+            1,
+            true,
+            2,
+            true,
+        ]);
     });
 
     it("AC-dashboard-9: before the first garden compares with the first measurements and prices the garden at one PR", () => {

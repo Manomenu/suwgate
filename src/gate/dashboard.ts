@@ -725,7 +725,12 @@ function list(numbers: readonly (number | string)[]): string {
 function gardenItem(garden: GardenDue, last: GardenView | null): AttentionItem {
     const pulls = (value: number) => `${Number(value.toFixed(1))} ${Number(value.toFixed(1)) === 1 ? "PR" : "PRs"}`;
     const reference = last === null ? "than at the first measurements" : `than right after the garden of ${last.at.slice(0, 10)}`;
-    const price = last === null ? "a garden costs" : garden.costMeasured ? "that garden cost" : "that garden's cost was not measured, so a garden counts as";
+    const price =
+        last === null
+            ? "a garden costs"
+            : garden.costMeasured
+              ? "that garden cost"
+              : "that garden's cost was not measured, so a garden counts as";
     const grows =
         garden.breakouts === 0
             ? ""
