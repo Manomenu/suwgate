@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.47.3
+
+### Patch Changes
+
+- `AGENTS.shared.md` no longer names what is gone: `suwgate dashboard --serve` (it is `--open` now) and the `/suwagent:visual-guardrails` skill. Run `suwgate agents-shared` to write the current copy.
+
 ## 0.47.2
 
 ### Patch Changes
