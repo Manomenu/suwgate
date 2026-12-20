@@ -42,7 +42,7 @@ repository's own `AGENTS.md` adds what is only its own, and wins where it says o
 - `suwgate dashboard` writes one read-only page with what the gate caught, the wall, the criteria and the cleaning: run it to show the
   owner the state of the repository, never to check it (it is not a gate run).
   An agent answers questions about the gate's state from `suwgate dashboard --json`; the suwgate plugin's `insights` skill says how to read it.
-  Plain `suwgate dashboard` ends; `suwgate dashboard --serve` does not, so an agent starts it only in the background and only when the owner asks.
+  `suwgate dashboard --open` also opens the page in the browser, only when the owner asks.
 
 ## Git
 
@@ -81,8 +81,6 @@ cannot see:
   docs/visual/spec/ when its feature is built, together with the tests that guard its criteria.
 - No test promises speed, in milliseconds or in steps counted instead of them: a timing guard catches the clock, not a count, so
   a speed promise is dropped from its spec.
-- Before merging a spec'd feature, run `/suwagent:visual-guardrails`: the `criteria` step sees that an id is named, not that the
-  test would fail.
 
 ## Review
 
