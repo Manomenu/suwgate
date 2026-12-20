@@ -1,4 +1,4 @@
-import { branchPoint, CRITERIA_FILE, git, specsFolderOf, type Finding, type Guard } from "../../gate/contract.ts";
+import { changedOnBranch, CRITERIA_FILE, specsFolderOf, type Finding, type Guard } from "../../gate/contract.ts";
 
 const DRAFTS = "docs/draft/spec";
 
@@ -40,13 +40,6 @@ export function authorProblems(html: string, built: boolean): string[] {
     });
 }
 
-function changedOnBranch(root: string): string[] {
-    const base = branchPoint(root);
-    if (base === null) return [];
-    const changed = [git(root, ["diff", "--name-only", "--no-renames", base]), git(root, ["ls-files", "--others", "--exclude-standard"])];
-    return [...new Set(changed.flatMap((output) => (output ?? "").split("\n").filter((line) => line !== "")))];
-}
-
 export const specAuthors: Guard = {
     id: "spec-authors",
     description:
@@ -57,7 +50,6 @@ export const specAuthors: Guard = {
         const inFolder = (file: string, folder: string) => file.startsWith(folder) && file.endsWith(".html");
         return changedOnBranch(context.root)
             .filter((file) => context.files.includes(file) && (inFolder(file, built) || inFolder(file, `${DRAFTS}/`)))
-            .sort()
             .flatMap((file) => authorProblems(context.read(file), inFolder(file, built)).map((message) => ({ target: file, message })));
     },
 };

@@ -28,3 +28,10 @@ export function branchPoint(root: string): string | null {
     const bases = tips.map((tip) => git(root, ["merge-base", tip, ...mains])?.trim() ?? "").filter((base) => base !== "");
     return bases.find((base) => bases.every((other) => isAncestor(root, other, base))) ?? bases[0] ?? null;
 }
+
+export function changedOnBranch(root: string): string[] {
+    const base = branchPoint(root);
+    if (base === null) return [];
+    const changed = [git(root, ["diff", "--name-only", "--no-renames", base]), git(root, ["ls-files", "--others", "--exclude-standard"])];
+    return [...new Set(changed.flatMap((output) => (output ?? "").split("\n").filter((line) => line !== "")))].sort();
+}
