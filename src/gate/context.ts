@@ -138,7 +138,7 @@ async function gardenOf(
 ): Promise<GardenLine> {
     const [merged, open] = await Promise.all([request.merged(root), request.openGardens(root)]);
     const { due, sum } = gardenState(merged.pulls, runs, events);
-    if (!due || sum.costPulls === null) return { state: "none" };
+    if (!due) return { state: "none" };
     const [first] = open ?? [];
     if (first !== undefined) return { state: "open", ...first };
     return { state: "due", excessPulls: sum.excessPulls, costPulls: sum.costPulls, openUnknown: open === null };

@@ -625,7 +625,7 @@ export function gardenState(merged: readonly MergedPull[], runs: readonly RunRec
         pulls,
         sizes,
         sum,
-        due: sum.costPulls !== null && sum.countedPulls.some((pull) => pull.adds !== null) && sum.excessPulls >= sum.costPulls,
+        due: sum.countedPulls.some((pull) => pull.adds !== null) && sum.excessPulls >= sum.costPulls,
     };
 }
 
@@ -694,7 +694,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         ...base,
         breakouts,
         garden,
-        later: [...(due && sum.costPulls !== null ? [gardenItem(garden, sum.costPulls, last)] : []), ...leftoverItems(left, now)],
+        later: [...(due ? [gardenItem(garden, last)] : []), ...leftoverItems(left, now)],
     };
 }
 
@@ -722,17 +722,22 @@ function list(numbers: readonly (number | string)[]): string {
     return numbers.length < 2 ? numbers.join("") : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
 }
 
-function gardenItem(garden: GardenDue, cost: number, last: GardenView | null): AttentionItem {
+function gardenItem(garden: GardenDue, last: GardenView | null): AttentionItem {
     const pulls = (value: number) => `${Number(value.toFixed(1))} ${Number(value.toFixed(1)) === 1 ? "PR" : "PRs"}`;
     const reference = last === null ? "than at the first measurements" : `than right after the garden of ${last.at.slice(0, 10)}`;
-    const price = last === null ? "a garden costs" : "that garden cost";
+    const price =
+        last === null
+            ? "a garden costs"
+            : garden.costMeasured
+              ? "that garden cost"
+              : "that garden's cost was not measured, so a garden counts as";
     const grows =
         garden.breakouts === 0
             ? ""
             : ` · ${plural(garden.breakouts, "number grows", "numbers grow")} faster than ${garden.breakouts === 1 ? "its" : "their"} trend, in ${garden.questions.length === 1 ? "question" : "questions"} ${list(garden.questions)}`;
     return {
         kind: "garden",
-        text: `time for garden: pull requests cost ${pulls(garden.excessPulls)} more ${reference}, and ${price} ${pulls(cost)}${grows}`,
+        text: `time for garden: pull requests cost ${pulls(garden.excessPulls)} more ${reference}, and ${price} ${pulls(garden.costPulls)}${grows}`,
         fix: "run /suwgate:garden",
     };
 }

@@ -470,10 +470,13 @@ function gardenBody(data: DashboardData, charts: Charts, css: string[]): string 
     const sums = garden.countedPulls.flatMap((pull) => (pull.adds === null ? [] : [(sum += pull.adds)]));
     const since = garden.since === null ? "since the first measurements" : `since the garden of ${day(garden.since)}`;
     const title = `Sum toward garden · each pull request ${since}`;
-    const threshold =
-        garden.costPulls === null
-            ? "no measured garden cost"
-            : `threshold ${pullsText(garden.costPulls)} · ${garden.since === null ? "a garden before the first one" : "the last garden's cost"}`;
+    const source =
+        garden.since === null
+            ? "a garden before the first one"
+            : garden.costMeasured
+              ? "the last garden's cost"
+              : "the last garden's cost was not measured";
+    const threshold = `threshold ${pullsText(garden.costPulls)} · ${source}`;
     const details = table([
         `<tr class="head"><th class="lead">PR</th><th class="name">kind · size</th><th>where</th><th class="num">work</th><th class="num">usual</th><th class="num">adds</th></tr>`,
         ...garden.countedPulls.map(
@@ -489,8 +492,9 @@ function gardenBody(data: DashboardData, charts: Charts, css: string[]): string 
     const keys = Object.keys(QUEUE_ROWS) as (keyof GardenQueue)[];
     const rows = keys.flatMap((key) => queueRows(key, garden.queue[key], css));
     const total = garden.countedPulls.length > 0 && sums.length === 0 ? "–" : pullsText(garden.excessPulls);
-    const cost = garden.costPulls === null ? null : pullsText(garden.costPulls);
-    const of = cost === null ? ` · ${threshold}` : ` of ${cost} ${cost === "1" ? "PR" : "PRs"}`;
+    const cost = pullsText(garden.costPulls);
+    const unmeasured = garden.since !== null && !garden.costMeasured ? ` · ${source}` : "";
+    const of = ` of ${cost} ${cost === "1" ? "PR" : "PRs"}${unmeasured}`;
     const sumLine = `<div class="sumline"><b>sum toward garden</b><span class="num"><span class="sum">${total}</span>${escapeHtml(of)}</span>${line}</div>`;
     return rows.length === 0
         ? sumLine

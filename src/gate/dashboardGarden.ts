@@ -24,7 +24,8 @@ interface CountedPull {
 
 export interface GardenSum {
     excessPulls: number;
-    costPulls: number | null;
+    costPulls: number;
+    costMeasured: boolean;
     calledByPulls: number | null;
     countedPulls: CountedPull[];
     gardenPulls: number[];
@@ -61,8 +62,8 @@ function reference(pull: Pull, before: readonly Pull[], after: readonly Pull[]):
     const same = (one: Pull) => kind(one) && one.size === pull.size;
     const justAfter = after.filter(same).slice(0, SMALLEST_SAMPLE);
     if (justAfter.length === SMALLEST_SAMPLE) return usual([justAfter]);
-    if (!before.some(here)) return usual([after.filter(kind).slice(0, SMALLEST_SAMPLE), after.filter(here).slice(0, SMALLEST_SAMPLE)]);
-    return usual([before.filter(same), before.filter(kind), before.filter(here)]);
+    if (!before.some(here)) return usual([after.filter(kind).slice(0, SMALLEST_SAMPLE)]);
+    return usual([before.filter(same), before.filter(kind)]);
 }
 
 function excessSince(work: readonly Pull[], garden: string | null): { excess: number; counted: CountedPull[] } {
@@ -90,7 +91,14 @@ export function gardenSum(pulls: readonly Pull[], gardens: readonly GardenView[]
     const last = gardens.at(-1) ?? null;
     const now = excessSince(work, last?.at ?? null);
     if (last === null) {
-        return { excessPulls: now.excess, costPulls: FIRST_GARDEN_COST, calledByPulls: null, countedPulls: now.counted, gardenPulls: [] };
+        return {
+            excessPulls: now.excess,
+            costPulls: FIRST_GARDEN_COST,
+            costMeasured: false,
+            calledByPulls: null,
+            countedPulls: now.counted,
+            gardenPulls: [],
+        };
     }
     const own = pulls.filter((pull) => pull.workMs !== null && isGarden(pull) && last.pulls.includes(pull.number));
     const before = work.filter((pull) => pull.mergedAt < last.at);
@@ -104,7 +112,8 @@ export function gardenSum(pulls: readonly Pull[], gardens: readonly GardenView[]
     const unmeasured = own.length < last.pulls.length || costs.includes(null);
     return {
         excessPulls: now.excess,
-        costPulls: unmeasured ? null : costs.reduce<number>((sum, cost) => sum + (cost ?? 0), 0),
+        costPulls: unmeasured ? FIRST_GARDEN_COST : costs.reduce<number>((sum, cost) => sum + (cost ?? 0), 0),
+        costMeasured: !unmeasured,
         calledByPulls: excessSince(
             work.filter((pull) => pull.mergedAt < last.from),
             gardens.at(-2)?.at ?? null,

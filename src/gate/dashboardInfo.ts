@@ -221,7 +221,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 ]),
                 counts(["threshold", "what the last garden cost, in the same PRs"]),
                 small(
-                    "no measured garden cost: a PR of the last garden has no work record or no usual work to compare · no reference: fewer than 5 PRs to compare with, so the PR adds nothing",
+                    "a last garden with a PR that has no work record or no usual work to compare is not measured, and counts as 1 PR · no reference: fewer than 5 PRs of the same kind to compare with, so the PR adds nothing",
                 ),
                 small("like renting skis until the rent paid equals the price: never more than twice the best possible"),
                 grows([["sum reaches the threshold", "garden starts by itself in the next agent session"]]),
