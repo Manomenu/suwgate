@@ -277,7 +277,7 @@ describe("the dashboard page", () => {
             "garden",
         );
 
-        expect(text(own)).toContain("sum toward garden – of 1 PR");
+        expect(text(own)).toContain("sum toward garden – of 1 PR · the last garden's cost was not measured");
         expect(own).toContain("a last garden with a PR that has no work record or no usual work to compare is not measured, and counts as 1 PR");
         expect(text(own)).toContain("#20 feature laptop 20 min no reference –");
     });

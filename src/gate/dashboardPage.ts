@@ -489,7 +489,8 @@ function gardenBody(data: DashboardData, charts: Charts, css: string[]): string 
     const rows = keys.flatMap((key) => queueRows(key, garden.queue[key], css));
     const total = garden.countedPulls.length > 0 && sums.length === 0 ? "–" : pullsText(garden.excessPulls);
     const cost = pullsText(garden.costPulls);
-    const of = ` of ${cost} ${cost === "1" ? "PR" : "PRs"}`;
+    const unmeasured = garden.since !== null && !garden.costMeasured ? ` · ${source}` : "";
+    const of = ` of ${cost} ${cost === "1" ? "PR" : "PRs"}${unmeasured}`;
     const sumLine = `<div class="sumline"><b>sum toward garden</b><span class="num"><span class="sum">${total}</span>${escapeHtml(of)}</span>${line}</div>`;
     return rows.length === 0
         ? sumLine
