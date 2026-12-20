@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.48.0
+
+### Minor Changes
+
+- New core guard `spec-authors`: in every spec changed on the branch (the built ones in the folder `criteria.json` names, and the drafts in `docs/draft/spec/`), each fact of the "Cel i fakty" section is a lead whose grey note opens with its author (`Fakt:`, `Twoja decyzja`, `Założenie:`, `Propozycja agenta:`, or their English forms), and a built spec holds no agent's proposal. A spec that is not changed on the branch is not read, so a repository needs no change until it edits a spec; one that does follows the goal part of the suwagent visual pages.
+
 ## 0.47.4
 
 ### Patch Changes

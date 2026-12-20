@@ -421,6 +421,7 @@ source. Every guard of this table is listed, with its set:
 | `docs-paths`                         | core  | every file and folder the Markdown docs name, in backticks or as a link, exists                                                                   |
 | `criteria-kinds`                     | core  | a repository's own kinds of guardrail are explained                                                                                               |
 | `criterion-tests`                    | core  | a criterion whose text changed on the branch has a changed test that names its id, or a confirmation of `suwgate reworded <id>`                   |
+| `spec-authors`                       | core  | every fact of the "Cel i fakty" section of a spec changed on the branch names its author first; a built spec holds no agent's proposal            |
 | `migrations-unchanged`               | core  | a migration on master is never changed                                                                                                            |
 | `test-timing`                        | core  | no test measures, sleeps on, waits for or limits real time: tests drive a fake clock, so the quick gate keeps its budget                          |
 | `garden-registry`                    | core  | `suwgate-garden.yml` follows its schema and every workaround it names is still in its file (below)                                                |

@@ -1,4 +1,4 @@
-import { branchPoint, git, isProductCode, type CodeLayout, type Finding, type Guard, type Profile } from "../../gate/contract.ts";
+import { changedOnBranch, isProductCode, type CodeLayout, type Finding, type Guard, type Profile } from "../../gate/contract.ts";
 import { isRecord, matchesAny, stringList } from "./text.ts";
 
 const NODE_GATE = [
@@ -36,15 +36,8 @@ export function isGate(file: string, layout: GateLayout): boolean {
     return matchesAny(file, [...GATE_FILES.every, ...layout.profiles.flatMap((profile) => GATE_FILES[profile]), ...layout.files]);
 }
 
-function branchChanges(root: string): string[] {
-    const base = branchPoint(root);
-    if (base === null) return [];
-    const changed = [git(root, ["diff", "--name-only", "--no-renames", base]), git(root, ["ls-files", "--others", "--exclude-standard"])];
-    return [...new Set(changed.flatMap((output) => (output ?? "").split("\n").filter((line) => line !== "")))].sort();
-}
-
 function branchMix(root: string, layout: GateLayout): BranchMix {
-    const files = branchChanges(root);
+    const files = changedOnBranch(root);
     const gate = files.filter((file) => isGate(file, layout));
     return { gate, product: files.filter((file) => !gate.includes(file) && isProductCode(file, layout)) };
 }
