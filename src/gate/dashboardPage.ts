@@ -362,7 +362,7 @@ function subRows(rows: readonly string[]): string[] {
 }
 
 function findingsBody(data: DashboardData, charts: Charts): string {
-    const { caught, noise, fresh } = data.findings;
+    const { caught, noise, fresh, silent } = data.findings;
     const kindRow = (name: string, figure: Figure) =>
         `<tr><td class="name">${escapeHtml(name)}</td>${figureCells(figure, charts, `Findings since the last garden · ${name}`)}</tr>`;
     return table([
@@ -375,6 +375,8 @@ function findingsBody(data: DashboardData, charts: Charts): string {
         ...subRows([kindRow("left without a change", noise)]),
         `<tr class="grp"><td class="name"><b>got past the review</b></td><td></td><td></td><td></td></tr>`,
         ...subRows([kindRow("fixes of fresh code", fresh)]),
+        `<tr class="grp"><td class="name"><b>missing from these numbers</b></td><td></td><td></td><td></td></tr>`,
+        ...subRows([kindRow("pull requests that do not say what the review found", silent)]),
     ]);
 }
 

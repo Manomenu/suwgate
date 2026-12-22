@@ -271,7 +271,8 @@ The header is the repository's name; its ⓘ gives the period, when the page was
   data that could not be read (CI, pull requests, review findings), with why and how far the data reaches; the pull requests merged
   since the last cleaning with no record of agent work (unseen), which the garden sum cannot count, with its cause: the
   agent work of that time was recorded under master instead, or none was recorded at all; the pull requests with agent work but no
-  recorded ship (uncounted), whose kind is unknown, so the garden sum leaves them out; and, when master uses a newer suwgate than the one
+  recorded ship (uncounted), whose kind is unknown, so the garden sum leaves them out; the pull requests whose description neither lists
+  what the review found nor says that no review ran (silent), whose mistakes question 7 misses; and, when master uses a newer suwgate than the one
   that counted the page (outdated), both versions.
 - **Keep in mind**: "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
   cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1);

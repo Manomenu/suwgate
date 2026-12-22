@@ -134,13 +134,14 @@ needs neither goes through without suwagent.
    push. `suwgate check` is for CI, not for you (the rules for an agent in the `suwgate` skill).
 6. **Push and open the pull request** with the repository's tools (`gh pr create` or what
    `AGENTS.md` names). Every new commit needs `suwgate ship` again before the next push.
-   When step 4 ran, write the findings of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
+   Always, also when the pull request is opened through `gh api`, write the findings of the review into the pull request description (`gh pr edit <number> --body-file <file>`),
    under the heading `## Review findings`, for every finding fixed or not: one line
    `- <kind> · <severity> · <guard> · <finding> (<file:line>) · fixed` per finding this pull request fixed, and
    `- <kind> · <severity> · <guard> · <finding> (<file:line>) · left: <why>` per finding it left without a change of
    code, with the reason in a few words; or the single line `none` when the review found nothing. A finding left
    counts as review noise, not as a mistake caught. `/suwgate:garden` and the dashboard read this section of the merged pull requests with `gh`, so it
-   stays in the description, in this format, and nowhere else. A change that had no review gets no section.
+   stays in the description, in this format, and nowhere else. A change that had no review gets the section too,
+   with the single line `no review: <the size line>`: without the section nobody can tell a clean review from a missing one, and the dashboard counts the pull request as missing.
 7. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
    The same failure twice after a real fix: stop and report with the log lines.

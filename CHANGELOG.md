@@ -14,6 +14,7 @@
   - A pull request whose title, or whose commit on `master`, starts with `fix:` is a bug fix.
   - The structure, hidden coupling and exceptions are read from the newest `master` on GitHub, fetched into `refs/suwgate/master`.
   - A flaky test leaves Now once a merged bug fix changed its file and it has not failed on code with that fix; `flaky[].fixedBy` names the pull request.
+  - A merged pull request that neither lists its review findings nor says that no review ran is no longer taken for one without mistakes: question 7 counts them, the Now item `silent` names them, and `/suwgate:ship` writes `## Review findings` always, with `no review: <why>` when none ran.
   - New Now items: `uncounted` (merged pull requests with agent work but no recorded ship, which the garden sum leaves out) and `outdated` (the page was counted by an older suwgate than `master` uses).
   
   Nothing to change in a repository. `suwgate dashboard --json` has `schemaVersion` 8: `cost.pulls[].commit` is now `mergeCommit`, the commit on `master`. New records make the numbers complete: old openings through `gh api` and the machines of old cloud runs cannot be recovered.

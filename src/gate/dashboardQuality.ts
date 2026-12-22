@@ -146,6 +146,7 @@ export interface Findings {
     noisy: ReviewFinding[];
     fresh: Figure;
     freshFixes: number[];
+    silent: Figure;
 }
 
 export function findings(
@@ -183,6 +184,7 @@ export function findings(
             noise.trend.off === "worse" ? left.filter((finding) => frame.garden === null || finding.at >= frame.garden).map(undated) : [],
         fresh: countFigure("fixes", fixes, allDates, gardens, frame),
         freshFixes: fixes.map((fix) => fix.number),
+        silent: countFigure("items", view.silent, pullDates, gardens, frame),
     };
 }
 

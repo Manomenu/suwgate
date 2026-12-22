@@ -446,6 +446,23 @@ describe("the panel", () => {
         expect(uncounted(gardened(withPulls(items), 45))).toEqual([]);
     });
 
+    it("AC-dashboard-79, AC-dashboard-12: names the pull requests since the last garden that do not say what the review found, and counts them in question 7", () => {
+        const items = [20, 40, 41].map((day) => shipped(day, `feature/${day}`, day, { workMinutes: 30, kind: "feature" }));
+        const silent = [20, 41].map((number) => ({
+            number,
+            at: items.find((item) => item.pull.number === number)?.pull.mergedAt ?? "",
+        }));
+        const input = gardened(withPulls(items), 30);
+        const since = items[0]?.pull.createdAt ?? null;
+        const missing = collected({ ...input, findings: { state: "read", reason: "", since, silent, findings: [] } });
+
+        expect(missing.now.filter((item) => item.kind === "silent").map((item) => [item.text, item.list])).toEqual([
+            ["1 of 2 merged pull requests does not say what the review found, so the mistakes of question 7 are too low", ["#41"]],
+        ]);
+        expect(missing.findings.silent.value).toBe(1);
+        expect(collected(input).now.filter((item) => item.kind === "silent")).toEqual([]);
+    });
+
     it("AC-dashboard-77, AC-dashboard-12: says when the page was counted by an older suwgate than master uses", () => {
         expect(collected({ outdated: { running: "0.47.0", main: "0.47.4" } }).now).toEqual([
             {
@@ -1324,7 +1341,9 @@ describe("question 7, mistakes", () => {
     it("AC-dashboard-54: has a row for every kind with a finding since the first record, counted since the last garden, with its change against the cycle before", () => {
         const found = [finding("weak test", 1, 1), finding("weak test", 2, 12), finding("weak test", 3, 13), finding("loose type", 4, 2)];
 
-        const { findings } = collected(gardened({ findings: { state: "read", reason: "", since: day(0), findings: found } }, 10));
+        const { findings } = collected(
+            gardened({ findings: { state: "read", reason: "", since: day(0), silent: [], findings: found } }, 10),
+        );
 
         expect(findings.caught.map((row) => [row.kind, row.count.value, row.count.change])).toEqual([
             ["weak test", 2, 1],
@@ -1335,7 +1354,7 @@ describe("question 7, mistakes", () => {
     it("AC-dashboard-57: lists every finding of other with its pull request and guard", () => {
         const found = [finding("other", 7, 1), finding("weak test", 8, 1)];
 
-        const { findings } = collected({ findings: { state: "read", reason: "", since: day(0), findings: found } });
+        const { findings } = collected({ findings: { state: "read", reason: "", since: day(0), silent: [], findings: found } });
 
         expect(findings.caught.find((row) => row.kind === "other")?.findings.map((one) => [one.pull, one.guard])).toEqual([[7, "a test"]]);
         expect(findings.caught.find((row) => row.kind === "weak test")?.findings).toEqual([]);
@@ -1352,7 +1371,13 @@ describe("question 7, mistakes", () => {
         const found = [finding("weak test", 1, 1), left(3, 3), left(7, 7), ...after.map((one) => left(one.pull.number, one.pull.number))];
 
         const { findings, breakouts } = collected(
-            gardened({ ...withPulls([...steady, ...after]), findings: { state: "read", reason: "", since: day(0), findings: found } }, 30),
+            gardened(
+                {
+                    ...withPulls([...steady, ...after]),
+                    findings: { state: "read", reason: "", since: day(0), silent: [], findings: found },
+                },
+                30,
+            ),
         );
 
         expect(findings.caught.map((row) => [row.kind, row.count.value])).toEqual([["weak test", 0]]);
@@ -1368,7 +1393,7 @@ describe("question 7, mistakes", () => {
 
         const { findings } = collected({
             ...withPulls([...older, ...recorded]),
-            findings: { state: "read", reason: "", since: day(20), findings: [finding("weak test", 21, 21)] },
+            findings: { state: "read", reason: "", since: day(20), silent: [], findings: [finding("weak test", 21, 21)] },
         });
 
         expect(findings.caught[0]?.count.trend.points.at(-1)?.value).toBe(1);
@@ -1493,8 +1518,12 @@ describe("question 9, what waits for garden", () => {
             ...after.flatMap((one) => [finding("other", one.pull.number, true), finding("weak test", one.pull.number, false)]),
         ];
 
-        const calm = collected(gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), findings: quiet } }, 30));
-        const busy = collected(gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), findings: growing } }, 30));
+        const calm = collected(
+            gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), silent: [], findings: quiet } }, 30),
+        );
+        const busy = collected(
+            gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), silent: [], findings: growing } }, 30),
+        );
 
         expect([calm.garden.queue.noise, calm.garden.queue.other]).toEqual([[], []]);
         expect(busy.garden.queue.noise.map((one) => one.pull)).toEqual(after.map((one) => one.pull.number));

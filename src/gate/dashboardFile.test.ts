@@ -42,7 +42,15 @@ function request(root: string, now: number, merged: readonly MergedPull[]): Dash
             Promise.resolve({
                 state: "read",
                 reason: "",
-                pulls: merged.map((pull) => ({ ...pull, reviewed: false, findings: [], files: [], gateSection: false, gateReason: null })),
+                pulls: merged.map((pull) => ({
+                    ...pull,
+                    reviewed: false,
+                    saysNoReview: false,
+                    findings: [],
+                    files: [],
+                    gateSection: false,
+                    gateReason: null,
+                })),
             }),
         exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
         gateChanges: () => [],

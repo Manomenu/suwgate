@@ -111,6 +111,7 @@ export interface Outdated {
 type AttentionKind =
     | "outdated"
     | "uncounted"
+    | "silent"
     | "wall"
     | "hook"
     | "stuck"
@@ -187,7 +188,7 @@ export interface DashboardData {
     generated: Date;
     ci: CiView;
     pulls: Omit<PullsView, "pulls">;
-    findingsSource: Omit<FindingsView, "findings" | "since">;
+    findingsSource: Omit<FindingsView, "findings" | "since" | "silent">;
     gardens: GardenView[];
     versions: { at: string; version: string }[];
     now: AttentionItem[];
@@ -509,6 +510,21 @@ function uncounted(merged: readonly MergedPull[], pulls: readonly Pull[], events
     ];
 }
 
+function silentItem(silent: FindingsView["silent"], merged: readonly MergedPull[], frame: Frame): AttentionItem[] {
+    const from = Math.max(frame.since, frame.garden === null ? 0 : time(frame.garden));
+    const missing = silent.filter((pull) => time(pull.at) > from);
+    if (missing.length === 0) return [];
+    const all = merged.filter((pull) => time(pull.mergedAt) > from).length;
+    return [
+        {
+            kind: "silent",
+            text: `${missing.length} of ${plural(all, "merged pull request")} ${missing.length === 1 ? "does" : "do"} not say what the review found, so the mistakes of question 7 are too low`,
+            fix: "take a change to its pull request through /suwgate:ship: it writes ## Review findings into the description, also when nothing was found or no review ran",
+            list: missing.map((pull) => `#${pull.number}`),
+        },
+    ];
+}
+
 function outdatedItem(outdated: Outdated | null): AttentionItem[] {
     if (outdated === null) return [];
     return [
@@ -749,6 +765,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
             ...waitingItem(waiting, now),
             ...unseen(merged, events, frame),
             ...uncounted(merged, pulls, events, frame),
+            ...silentItem(input.findings.silent, merged, frame),
             ...unread("CI runs", input.ci.state, input.ci.reason, input.ci.syncedTo),
             ...unread("pull requests", input.pulls.state, input.pulls.reason, null),
             ...unread("review findings", input.findings.state, input.findings.reason, input.findings.findings.at(-1)?.mergedAt ?? null),

@@ -184,6 +184,10 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                     ...REVIEW_KINDS.map((kind) => [escapeHtml(kind.kind), escapeHtml(kind.meaning)] as const),
                     ["left without a change", "a finding the pull request did not fix, with the reason ship wrote: review noise"],
                     ["fixes of fresh code", "a bug fix of code written since the last garden: the mistake reached master"],
+                    [
+                        "missing from these numbers",
+                        "a pull request that does not say what the review found, or that none ran: its mistakes are not counted",
+                    ],
                 ]),
                 grows([
                     ["a kind", "garden makes it impossible: a guard or a fixed one"],
@@ -250,6 +254,7 @@ export function panelInfo(): string[] {
                 "uncounted",
                 "a merged pull request with agent work but no recorded ship: its kind is unknown, so the garden sum leaves it out",
             ],
+            ["silent", "merged pull requests that do not say what the review found, or that none ran: question 7 misses them"],
             ["older suwgate", "this page follows older rules than the suwgate of master: update this folder"],
             ["flaky CI run", "a red CI run with no test named whose commit went green on a later run"],
             ["broken", "5 or more tests of one step failed at once: one shared cause"],

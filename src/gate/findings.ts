@@ -21,7 +21,8 @@ const LEFT = /^left:\s*(.+)$/;
 const LEFT_IN_TEXT = /\bleft unfixed\b[^:\n]*:[ \t]*(.*)$/i;
 const NONE = /^none\b/i;
 const NOTHING_LEFT = /\bnothing\b[^:\n]*\bleft unfixed\b/i;
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4;
+const NO_REVIEW = /\bno review\b/i;
 const BUG_FIX = /^[^\w\n]*(?:behaviour unchanged|kind)[^\w\n]*:[^\w\n]*bug fix\b/im;
 const FIX_TITLE = /^fix(?:\([^)]*\))?!?:/i;
 
@@ -39,6 +40,7 @@ export interface ReviewFinding {
 
 interface KeptPull extends MergedPull {
     reviewed: boolean;
+    saysNoReview: boolean;
     findings: ReviewFinding[];
     files: string[];
     gateSection: boolean;
@@ -55,6 +57,7 @@ export interface FindingsView {
     state: "read" | "unavailable" | "off";
     reason: string;
     since: string | null;
+    silent: { number: number; at: string }[];
     findings: ReviewFinding[];
 }
 
@@ -237,6 +240,7 @@ export async function readMergedPulls(root: string, run: Gh = gh): Promise<Merge
         cache.pulls[String(pull.number)] ??= {
             ...pull,
             ...parseFindings(body, pull.number, pull.mergedAt),
+            saysNoReview: NO_REVIEW.test(body),
             gateSection: hasGateChanges(body),
             gateReason: gateChangeReason(body),
         };
@@ -247,11 +251,14 @@ export async function readMergedPulls(root: string, run: Gh = gh): Promise<Merge
 }
 
 export function findingsOf(view: MergedView): FindingsView {
-    const reviewed = view.pulls.filter((pull) => pull.reviewed);
+    const since = view.pulls.find((pull) => pull.reviewed)?.mergedAt ?? null;
     return {
         state: view.state,
         reason: view.reason,
-        since: reviewed[0]?.mergedAt ?? null,
+        since,
+        silent: view.pulls
+            .filter((pull) => since !== null && Date.parse(pull.mergedAt) > Date.parse(since) && !pull.reviewed && !pull.saysNoReview)
+            .map((pull) => ({ number: pull.number, at: pull.mergedAt })),
         findings: view.pulls.flatMap((pull) => pull.findings),
     };
 }

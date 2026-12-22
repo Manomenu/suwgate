@@ -180,6 +180,23 @@ describe("readMergedPulls", () => {
         ]);
     });
 
+    it("AC-dashboard-54, AC-dashboard-79: takes a pull request with no findings and no word of a skipped review for a missing one, from the first recorded on", async () => {
+        const pull = (number: number, body: string) => ({ number, mergedAt: `2026-12-1${number}T10:00:00Z`, body });
+        const read = await readMergedPulls(
+            repository(),
+            github([
+                pull(0, "before the first record"),
+                pull(1, "## Review findings\n- weak test · nit · none · a (x:1) · fixed"),
+                pull(2, "Reviewed by a separate agent, all fixed."),
+                pull(3, "## Review findings\nno review: small change (12 lines of code, no spec)"),
+                pull(4, "Small change (3 lines of code, no spec): no simplify, no review"),
+                pull(5, "## Review findings\nnone"),
+            ]).run,
+        );
+
+        expect(findingsOf(read).silent).toEqual([{ number: 2, at: "2026-12-12T10:00:00Z" }]);
+    });
+
     it("AC-dashboard-51: marks a pull request a bug fix when its description says so on a line of its own, or its title or its commit on master starts with fix:", async () => {
         const root = repository();
         const at = "2026-12-10T10:00:00Z";

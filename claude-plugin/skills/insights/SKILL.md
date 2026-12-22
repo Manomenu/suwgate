@@ -47,6 +47,7 @@ Questions 1 to 5 (speed) are `cost`, `work`, `rounds`, `asked` and `parallel`; 6
 - `garden`, question 9: `due` true means garden starts by itself at the next session start (`excessPulls` has reached `costPulls`). `costPulls` `null` means the last cleaning's cost was not measured, so nothing can be due. `countedPulls[]` shows which PRs made the extra cost; one with `usualMs` `null` had fewer than 5 PRs to compare with and adds nothing. `queue` is what garden takes next: `gateChanges`, `exceptions`, `untangle`, `noise`, `other`. An empty queue with `due` true means the cost is speed, not quality.
 - A `now` item of kind `unseen` is a merged PR with no record of agent work: garden cannot count it, so `garden.excessPulls` may be too low. Its `fix` names the cause: that time's work was recorded under master instead, or nothing was recorded.
 - A `now` item of kind `uncounted` is a merged PR with agent work but no recorded ship: its kind is unknown, so the garden sum leaves it out too. One of kind `outdated` means a suwgate older than that of master counted the page: say so before any number, and update the checkout first.
+- A `now` item of kind `silent` lists merged PRs that do not say what the review found: `findings.caught` and `findings.noise` are too low by whatever they hold. Say it with every answer about mistakes; `findings.silent` is their count.
 - `structure` and `exceptions` describe the newest master on GitHub, not the files of the checkout.
 
 Other fields: `schemaVersion` (8), `repository`, `days`, `generated`, `gardens`, `versions`.

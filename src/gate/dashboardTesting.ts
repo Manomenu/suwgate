@@ -83,7 +83,7 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         hooks: wiredHooks,
         events: [],
         askRules: [],
-        findings: { state: "read", reason: "", since: null, findings: [] },
+        findings: { state: "read", reason: "", since: null, silent: [], findings: [] },
         fresh: () => false,
         code: [],
         past: [],

@@ -205,7 +205,16 @@ describe("the suwgate-history branch", () => {
                         state: "read",
                         reason: "",
                         pulls: [
-                            { ...merged, reviewed: false, findings: [], files: [], gateSection: false, gateReason: null, bugFix: false },
+                            {
+                                ...merged,
+                                reviewed: false,
+                                saysNoReview: false,
+                                findings: [],
+                                files: [],
+                                gateSection: false,
+                                gateReason: null,
+                                bugFix: false,
+                            },
                         ],
                     }),
                 exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
