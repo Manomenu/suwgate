@@ -17,7 +17,7 @@ import { fixedBy } from "./fixedTests.ts";
 import { inCommonDir, suwgateVersion } from "./history.ts";
 import { allRecords } from "./historyBranch.ts";
 import { git } from "../git.ts";
-import { filesAt, mainRef, textsAt } from "./mainCode.ts";
+import { filesAt, MAIN_BRANCH, mainRef, textsAt } from "./mainCode.ts";
 import { repositoryRoot } from "./repository.ts";
 import type { GateChange } from "./mergedGateChanges.ts";
 import type { RuleExceptions } from "./ruleExceptions.ts";
@@ -25,7 +25,6 @@ import { graphsAt, pastStructure } from "./structureHistory.ts";
 import type { BranchRef, OpenPull, Worktree } from "./dashboardWaiting.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
-const MAIN_BRANCH = "master";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const COMMIT_MARK = "\u0001";
 

@@ -31,6 +31,8 @@ interface Listed extends CiWait {
 
 const time = (iso: string): number => Date.parse(iso);
 
+const keyOf = ({ run, attempt }: Pick<CiWait, "run" | "attempt">): string => `${run}/${attempt}`;
+
 export const isRedWait = (wait: CiWait): boolean => RED.has(wait.conclusion);
 
 function readCache(root: string): Cache {
@@ -92,10 +94,10 @@ async function listSince(root: string, since: number, run: Gh): Promise<Listed[]
     return found;
 }
 
-async function withEarlierAttempts(root: string, last: Listed, known: ReadonlySet<string>, run: Gh): Promise<Listed[] | string> {
+async function withEarlierAttempts(root: string, last: Listed, known: ReadonlyMap<string, CiWait>, run: Gh): Promise<Listed[] | string> {
     const found = [last];
     for (let attempt = 1; attempt < last.attempt; attempt += 1) {
-        if (known.has(`${last.run}/${attempt}`)) continue;
+        if (known.has(keyOf({ run: last.run, attempt }))) continue;
         const asked = await ask(root, `runs/${last.run}/attempts/${attempt}`, run);
         if (typeof asked === "string") return asked;
         const earlier = listedRun(asked.answer);
@@ -104,8 +106,6 @@ async function withEarlierAttempts(root: string, last: Listed, known: ReadonlySe
     return found;
 }
 
-const keyOf = (wait: CiWait): string => `${wait.run}/${wait.attempt}`;
-
 export async function syncCiWaits(root: string, now: Date, run: Gh = gh): Promise<string> {
     const floor = now.getTime() - RETENTION_DAYS * DAY_MS;
     const cache = readCache(root);
@@ -113,9 +113,8 @@ export async function syncCiWaits(root: string, now: Date, run: Gh = gh): Promis
     const listed = await listSince(root, since, run);
     if (typeof listed === "string") return listed;
     const kept = new Map(cache.waits.filter((wait) => time(wait.to) >= floor).map((wait) => [keyOf(wait), wait]));
-    const known = new Set(kept.keys());
     for (const last of listed) {
-        const attempts = await withEarlierAttempts(root, last, known, run);
+        const attempts = await withEarlierAttempts(root, last, kept, run);
         if (typeof attempts === "string") return attempts;
         for (const { createdAt: _createdAt, finished, ...wait } of attempts) if (finished) kept.set(keyOf(wait), wait);
     }

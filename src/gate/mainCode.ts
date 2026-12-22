@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 
 import { git, isAncestor } from "../git.ts";
 
-const MAIN_BRANCH = "master";
+export const MAIN_BRANCH = "master";
 const FETCHED = "refs/suwgate/master";
 const ORIGIN = `refs/remotes/origin/${MAIN_BRANCH}`;
 const NETWORK_TIMEOUT_MS = 30_000;
