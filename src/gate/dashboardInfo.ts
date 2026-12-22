@@ -82,11 +82,11 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 watch("which work to speed up first?"),
                 counts(["minutes of one kind of work on a branch", "median over merged PRs"]),
                 small(
-                    "the gate: seconds of the ship runs on its branch · waiting for CI: from the start of a CI run of its branch to its end, the queue included, runs at once counted once · the rest: the timing hook",
+                    "the gate: seconds of the ship runs on its branch · CI running: the time its machines worked on the runs of its branch, without the queue for a machine, jobs at once counted once · the rest: the timing hook",
                 ),
                 grows([
                     ["the gate", "speed up its slowest step"],
-                    ["waiting for CI", "speed up CI's slowest step"],
+                    ["CI running", "the tests or the machines got slower: look at CI's slowest step"],
                     ["the agent's own work", "question 6: does the code tangle?"],
                 ]),
                 small("waiting for your yes: question 4"),

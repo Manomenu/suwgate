@@ -602,7 +602,7 @@ const QUESTION: Readonly<Record<SectionId, number>> = {
 
 export const WORK_LABEL: Record<WorkKind, string> = {
     gate: "the gate",
-    ci: "waiting for CI",
+    ci: "CI running",
     review: "the review",
     "pull request and proof": "the pull request and its proof",
     "commit and push": "commit and push",

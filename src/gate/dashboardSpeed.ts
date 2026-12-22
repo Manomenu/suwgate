@@ -1,5 +1,5 @@
 import { stoppersOf } from "./breakdown.ts";
-import { isRedWait, waitedMs, type CiWait } from "./ciWaits.ts";
+import { isRedWait, workedMs, type CiWait } from "./ciWaits.ts";
 import { environmentOf, type ChangeKind, type Environment, type RunRecord, type ShipReason } from "./history.ts";
 import { GUARDS_STEP } from "./plan.ts";
 import { PROOF_RECORD, PROOF_SKILL, PULL_OPEN, REVIEWER, workOf, type TimingEvent, type WorkKind } from "./timing.ts";
@@ -158,6 +158,7 @@ export function pullOf(
     const reasoned = ships.length > 0 && ships.every((run) => run.reason !== undefined);
     const shipRuns = runs.filter((run) => run.mode === "ship");
     const branchWaits = waits.filter((wait) => wait.branch === pull.branch && time(wait.from) > from && time(wait.from) <= to);
+    const ciMs = branchWaits.length === 0 ? null : workedMs(branchWaits, to);
     const hookKinds = HOOK_KINDS.filter((kind) => kind !== "pull request and proof" || own.some((event) => event.step === PULL_OPEN));
     const redSteps: Record<string, number> = {};
     for (const run of ships) for (const { id } of stoppersOf(run)) redSteps[id] = (redSteps[id] ?? 0) + 1;
@@ -175,7 +176,7 @@ export function pullOf(
         minutes: {
             ...(work === null ? {} : Object.fromEntries(hookKinds.map((kind) => [kind, work.kinds[kind] / MINUTE_MS]))),
             ...(shipRuns.length === 0 ? {} : { gate: total(shipRuns) / MINUTE_S }),
-            ...(branchWaits.length === 0 ? {} : { ci: waitedMs(branchWaits, to) / MINUTE_MS }),
+            ...(ciMs === null ? {} : { ci: ciMs / MINUTE_MS }),
         },
         timed: work !== null,
         rounds: reasoned ? measuredRounds(ships, { waits: branchWaits, ci: ci.filter(inWindow), events: own }) : {},

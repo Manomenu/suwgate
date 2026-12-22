@@ -21,6 +21,7 @@ function ciWait(item: Shipped, fromMinutesBeforeMerge: number, toMinutesBeforeMe
         from: before(fromMinutesBeforeMerge),
         to: before(toMinutesBeforeMerge),
         conclusion: "success",
+        jobs: [{ from: before(fromMinutesBeforeMerge), to: before(toMinutesBeforeMerge) }],
         ...more,
     };
 }
@@ -921,7 +922,7 @@ describe("question 2, where the agent's time goes", () => {
         ]);
     });
 
-    it("AC-dashboard-40: gives no wait for CI from the timing hook when the branch has no CI run", () => {
+    it("AC-dashboard-40: gives no time of CI from the timing hook when the branch has no CI run", () => {
         const pulls = many(5, 0, { kind: "feature", workMinutes: 60, kinds: [{ step: "ci: wait", minutes: 10 }] });
 
         const { work } = collected(withPulls(pulls));
@@ -929,7 +930,24 @@ describe("question 2, where the agent's time goes", () => {
         expect(work.map((row) => row.kind)).not.toContain("ci");
     });
 
-    it("AC-dashboard-40: counts the wait for CI from the start of a run to its end, runs at once in time once, and nothing after the merge", () => {
+    it("AC-dashboard-40: leaves the queue for a machine out of CI, and has no value when the jobs of a run are not known", () => {
+        const pulls = many(5, 0, { kind: "feature" });
+        const ofCi = (jobs: (item: Shipped) => Partial<CiWait>) =>
+            collected({ ...withPulls(pulls), ciWaits: pulls.map((item) => ciWait(item, 60, 20, jobs(item))) }).work.find(
+                (row) => row.kind === "ci",
+            )?.minutes.value;
+
+        const unread = (item: Shipped): CiWait => {
+            const { jobs: _jobs, ...wait } = ciWait(item, 60, 20);
+            return wait;
+        };
+        const ran = (item: Shipped) => [ciWait(item, 58, 57), ciWait(item, 40, 25)].flatMap((wait) => wait.jobs ?? []);
+
+        expect(ofCi((item) => ({ jobs: ran(item) }))).toBe(16);
+        expect(collected({ ...withPulls(pulls), ciWaits: pulls.map(unread) }).work.map((row) => row.kind)).not.toContain("ci");
+    });
+
+    it("AC-dashboard-40: counts the jobs of CI at once in time once, and nothing after the merge", () => {
         const pulls = many(5, 0, { kind: "feature" });
         const ciWaits = pulls.flatMap((item) => [ciWait(item, 60, 40), ciWait(item, 50, 35), ciWait(item, 10, -5)]);
 

@@ -38,15 +38,34 @@ function ciRun(id: number, created: string, more: Record<string, unknown> = {}) 
     };
 }
 
-function github(runs: readonly ReturnType<typeof ciRun>[], attempts: Record<string, unknown> = {}) {
+const JOBS = [
+    {
+        name: "gate",
+        runner_name: "r1",
+        created_at: "2026-12-01T10:00:00Z",
+        started_at: "2026-12-01T10:04:00Z",
+        completed_at: "2026-12-01T10:09:00Z",
+    },
+    {
+        name: "skipped",
+        runner_name: "",
+        created_at: "2026-12-01T10:00:00Z",
+        started_at: "2026-12-01T10:00:00Z",
+        completed_at: "2026-12-01T10:03:00Z",
+    },
+];
+
+function github(runs: readonly ReturnType<typeof ciRun>[], attempts: Record<string, unknown> = {}, jobs: readonly unknown[] = JOBS) {
     const calls: string[] = [];
     const run: Gh = (_root, args) => {
         const address = args[1] ?? "";
         calls.push(address);
         const page = Number(/&page=(\d+)/.exec(address)?.[1]);
-        const answer = address.includes("/attempts/")
-            ? attempts[address.slice(address.indexOf("runs/"))]
-            : { workflow_runs: runs.slice((page - 1) * 100, page * 100) };
+        const answer = address.includes("/jobs?")
+            ? { jobs }
+            : address.includes("/attempts/")
+              ? attempts[address.slice(address.indexOf("runs/"))]
+              : { workflow_runs: runs.slice((page - 1) * 100, page * 100) };
         return Promise.resolve({
             ok: answer !== undefined,
             stdout: JSON.stringify(answer ?? null),
@@ -57,7 +76,7 @@ function github(runs: readonly ReturnType<typeof ciRun>[], attempts: Record<stri
 }
 
 describe("how long a branch waited for CI", () => {
-    it("AC-dashboard-40: keeps each finished run with its branch, start, end and conclusion, and reads one still running again the next time", async () => {
+    it("AC-dashboard-40: keeps each finished run with its branch, start, end, conclusion and the time its machines worked, and reads one still running again the next time", async () => {
         const root = repository();
         const running = ciRun(2, "2026-12-02T10:00:00Z", { status: "in_progress", conclusion: null });
 
@@ -72,6 +91,7 @@ describe("how long a branch waited for CI", () => {
                 from: "2026-12-01T10:00:00Z",
                 to: "2026-12-01T10:10:00.000Z",
                 conclusion: "success",
+                jobs: [{ from: "2026-12-01T10:04:00Z", to: "2026-12-01T10:09:00Z" }],
             },
         ]);
 
@@ -99,7 +119,7 @@ describe("how long a branch waited for CI", () => {
         ]);
     });
 
-    it("AC-dashboard-23: asks only for the pages newer than what it read, and drops what is older than 90 days", async () => {
+    it("AC-dashboard-23: asks only for the pages newer than what it read and the jobs it does not have, and drops what is older than 90 days", async () => {
         const root = repository();
         const old = Array.from({ length: 150 }, (_, index) =>
             ciRun(1000 - index, new Date(Date.parse("2026-11-20T00:00:00Z") - index * 3_600_000).toISOString()),
@@ -111,7 +131,11 @@ describe("how long a branch waited for CI", () => {
         const kept = readCiWaits(root).length;
         await syncCiWaits(root, new Date("2027-02-25T00:00:00Z"), github([]).run);
 
-        expect([first.calls.length, second.calls.length, kept]).toEqual([2, 1, 151]);
+        expect([first, second].map(({ calls }) => [calls.filter((call) => call.includes("&page=")).length, calls.length])).toEqual([
+            [2, 152],
+            [1, 2],
+        ]);
+        expect(kept).toBe(151);
         expect(readCiWaits(root).map((wait) => wait.run)).toEqual([2000]);
     });
 

@@ -7,7 +7,13 @@ const WAITS_FILE = "suwgate-ci-waits.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
+const AT_ONCE = 8;
 const RED: ReadonlySet<string> = new Set(["failure", "timed_out", "startup_failure"]);
+
+interface Span {
+    from: string;
+    to: string;
+}
 
 export interface CiWait {
     workflow: number;
@@ -18,6 +24,7 @@ export interface CiWait {
     from: string;
     to: string;
     conclusion: string;
+    jobs?: Span[];
 }
 
 interface Cache {
@@ -33,6 +40,9 @@ interface Listed extends CiWait {
 const time = (iso: string): number => Date.parse(iso);
 
 const keyOf = ({ run, attempt }: Pick<CiWait, "run" | "attempt">): string => `${run}/${attempt}`;
+
+const jobsOf = (known: CiWait | undefined, wait: CiWait): Pick<CiWait, "jobs"> =>
+    known?.jobs !== undefined && known.to === wait.to ? { jobs: known.jobs } : {};
 
 export const isRedWait = (wait: CiWait): boolean => RED.has(wait.conclusion);
 
@@ -109,6 +119,31 @@ async function withEarlierAttempts(root: string, last: Listed, known: ReadonlyMa
     return found;
 }
 
+function spanOf(value: unknown): Span[] {
+    const { runner_name: runner, started_at: from, completed_at: to } = value as Record<string, unknown>;
+    if (typeof runner !== "string" || runner === "" || typeof from !== "string" || typeof to !== "string") return [];
+    return Number.isNaN(time(from)) || Number.isNaN(time(to)) ? [] : [{ from, to }];
+}
+
+async function readJobs(root: string, wait: CiWait, run: Gh): Promise<string> {
+    const asked = await ask(root, `runs/${wait.run}/attempts/${wait.attempt}/jobs?per_page=${PAGE_SIZE}`, run);
+    if (typeof asked === "string") return asked;
+    const items = (asked.answer as { jobs?: unknown } | null)?.jobs;
+    if (!Array.isArray(items)) return "GitHub's answer about the jobs of CI is not a list";
+    wait.jobs = items.flatMap(spanOf);
+    return "";
+}
+
+async function readMissingJobs(root: string, waits: readonly CiWait[], run: Gh): Promise<string> {
+    const missing = waits.filter((wait) => wait.jobs === undefined);
+    for (let index = 0; index < missing.length; index += AT_ONCE) {
+        const reasons = await Promise.all(missing.slice(index, index + AT_ONCE).map((wait) => readJobs(root, wait, run)));
+        const failed = reasons.find((reason) => reason !== "");
+        if (failed !== undefined) return failed;
+    }
+    return "";
+}
+
 export async function syncCiWaits(root: string, now: Date, run: Gh = gh): Promise<string> {
     const floor = now.getTime() - RETENTION_DAYS * DAY_MS;
     const cache = readCache(root);
@@ -119,8 +154,10 @@ export async function syncCiWaits(root: string, now: Date, run: Gh = gh): Promis
     for (const last of listed) {
         const attempts = await withEarlierAttempts(root, last, kept, run);
         if (typeof attempts === "string") return attempts;
-        for (const { createdAt: _createdAt, finished, ...wait } of attempts) if (finished) kept.set(keyOf(wait), wait);
+        for (const { createdAt: _createdAt, finished, ...wait } of attempts)
+            if (finished) kept.set(keyOf(wait), { ...wait, ...jobsOf(kept.get(keyOf(wait)), wait) });
     }
+    const reason = await readMissingJobs(root, [...kept.values()], run);
     const unfinished = listed.filter((one) => !one.finished).map((one) => time(one.createdAt));
     const newest = listed.map((one) => time(one.createdAt));
     const readFrom = unfinished.length > 0 ? Math.min(...unfinished) : Math.max(since, ...newest);
@@ -130,15 +167,17 @@ export async function syncCiWaits(root: string, now: Date, run: Gh = gh): Promis
     } catch {
         return "the runs of CI could not be written to the git directory";
     }
-    return "";
+    return reason;
 }
 
-export function waitedMs(waits: readonly CiWait[], until: number): number {
+export function workedMs(waits: readonly CiWait[], until: number): number | null {
+    const jobs = waits.flatMap((wait) => wait.jobs ?? []);
+    if (waits.some((wait) => wait.jobs === undefined)) return null;
     let total = 0;
     let covered = Number.NEGATIVE_INFINITY;
-    for (const wait of waits.toSorted((a, b) => time(a.from) - time(b.from))) {
-        const from = Math.max(time(wait.from), covered);
-        const to = Math.min(time(wait.to), until);
+    for (const job of jobs.toSorted((a, b) => time(a.from) - time(b.from))) {
+        const from = Math.max(time(job.from), covered);
+        const to = Math.min(time(job.to), until);
         if (to <= from) continue;
         total += to - from;
         covered = to;

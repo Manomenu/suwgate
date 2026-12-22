@@ -224,10 +224,10 @@ a prompt, the end of a turn) takes the branch of the same agent's last event in 
 folder. So a session started in the main checkout whose agent works in a git worktree records its work under the worktree's
 branch, and the dashboard can join it to the pull request; records written before suwgate did this stay under the branch they name.
 
-The dashboard's answer Where the time goes groups the steps into kinds: the gate, waiting for CI, the review, the pull request and its
-proof, commit and push, and the agent's own work for the rest; the gate and waiting for CI come from the run records of the pull
-request's branch and from the runs of its workflows on GitHub (from the start of a run to its end, the queue included, runs at the
-same time counted once), so they are there also when the timing hook missed the branch. In a cloud session the end of a turn is often not
+The dashboard's answer Where the time goes groups the steps into kinds: the gate, CI running, the review, the pull request and its
+proof, commit and push, and the agent's own work for the rest; the gate and CI running come from the run records of the pull
+request's branch and from the runs of its workflows on GitHub (the time its jobs ran on a machine, without the queue for one, jobs at
+the same time counted once), so they are there also when the timing hook missed the branch. In a cloud session the end of a turn is often not
 recorded: the next prompt then records when the agent last wrote (`quietSince`, read from the transcript), and the turn ends there; without
 it, at the agent's last event, so the person's break is never counted as work. A permission prompt waits from the prompt until the tool it asked for
 starts (the hook's `duration_ms` counts the tool alone), or, when it was refused, until the next thing that agent did. A command

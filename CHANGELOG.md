@@ -7,7 +7,7 @@
 - The dashboard's numbers now say what happened, and describe the newest `master` instead of the checkout the command runs in. After the update the values and their trends change for past pull requests too:
   
   - Agent work ends where the agent last wrote when the end of its turn was not recorded (a cloud session often misses it), so the night before the person's next message is no longer work. The cost of a change and the garden sum drop with it.
-  - Waiting for CI is the time from the start of a run on GitHub to its end, the queue included, every attempt counted and runs at the same time counted once.
+  - "Waiting for CI" is "CI running" now: the time its machines worked, every job and attempt counted and jobs at the same time counted once, without the queue for a machine, so it grows only when CI itself gets slower. The first dashboard after the update asks GitHub once for the jobs of every run of the last 90 days.
   - Why ship runs again is worked out by the dashboard from every machine's records, so "red CI" and "review found something" are no longer always 0; each round has one cause, a red ship, red CI, review or PR proof before "main branch moved". Ship itself records only first, main and change.
   - Runs at once are those of one machine: a cloud session counts as its own, and an older cloud run that does not name its machine is left out.
   - Opening and merging a pull request through `gh api` counts as "pull request and proof"; with no recorded opening the kind has no value instead of 0.
