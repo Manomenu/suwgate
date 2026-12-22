@@ -176,13 +176,14 @@ export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: st
 }
 
 const PACKAGE = "@maniumek/suwgate";
+const PINNED = /^[\^~]?(\d.*)$/;
 const MANIFEST = /^(?:[^/]+\/)?package\.json$/;
 
 function pinOf(manifest: string): string | null {
     try {
         const parsed = JSON.parse(manifest) as Record<string, Record<string, unknown> | undefined>;
         const pin = parsed["devDependencies"]?.[PACKAGE] ?? parsed["dependencies"]?.[PACKAGE];
-        return typeof pin === "string" ? pin.replace(/^[\^~]/, "") : null;
+        return typeof pin === "string" ? (PINNED.exec(pin)?.[1] ?? null) : null;
     } catch {
         return null;
     }

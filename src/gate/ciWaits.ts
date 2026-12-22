@@ -10,6 +10,7 @@ const MAX_PAGES = 100;
 const RED: ReadonlySet<string> = new Set(["failure", "timed_out", "startup_failure"]);
 
 export interface CiWait {
+    workflow: number;
     run: number;
     attempt: number;
     branch: string;
@@ -55,10 +56,12 @@ export function readCiWaits(root: string): CiWait[] {
 function listedRun(value: unknown): Listed | null {
     const item = value as Record<string, unknown>;
     const texts = [item["head_branch"], item["head_sha"], item["created_at"], item["run_started_at"], item["updated_at"]];
-    if (typeof item["id"] !== "number" || !texts.every((text) => typeof text === "string")) return null;
+    if (typeof item["id"] !== "number" || typeof item["workflow_id"] !== "number" || !texts.every((text) => typeof text === "string"))
+        return null;
     const [branch = "", commit = "", createdAt = "", from = "", to = ""] = texts;
     if ([createdAt, from, to].some((at) => Number.isNaN(time(at)))) return null;
     return {
+        workflow: item["workflow_id"],
         run: item["id"],
         attempt: typeof item["run_attempt"] === "number" ? item["run_attempt"] : 1,
         branch,

@@ -25,6 +25,7 @@ function repository(): string {
 function ciRun(id: number, created: string, more: Record<string, unknown> = {}) {
     return {
         id,
+        workflow_id: 5,
         head_branch: "feature/a",
         head_sha: `sha-${id}`,
         status: "completed",
@@ -63,6 +64,7 @@ describe("how long a branch waited for CI", () => {
         expect(await syncCiWaits(root, NOW, github([running, ciRun(1, "2026-12-01T10:00:00Z")]).run)).toBe("");
         expect(readCiWaits(root)).toEqual([
             {
+                workflow: 5,
                 run: 1,
                 attempt: 1,
                 branch: "feature/a",

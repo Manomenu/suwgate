@@ -105,7 +105,13 @@ function wentGreenUnchanged(red: CiWait, { waits, ci }: Between): boolean {
     const record = ci.find((run) => run.run?.endsWith(`/${red.run}`) === true && run.verdict === "red");
     return (
         (record !== undefined && passedOnRerun(record)) ||
-        waits.some((wait) => wait.commit === red.commit && wait.conclusion === "success" && time(wait.to) > time(red.to))
+        waits.some(
+            (wait) =>
+                wait.workflow === red.workflow &&
+                wait.commit === red.commit &&
+                wait.conclusion === "success" &&
+                time(wait.to) > time(red.to),
+        )
     );
 }
 

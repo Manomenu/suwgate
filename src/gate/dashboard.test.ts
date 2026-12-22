@@ -13,6 +13,7 @@ const day = (offset: number): string => new Date(START + offset * DAY).toISOStri
 function ciWait(item: Shipped, fromMinutesBeforeMerge: number, toMinutesBeforeMerge: number, more: Partial<CiWait> = {}): CiWait {
     const before = (minutes: number) => new Date(Date.parse(item.pull.mergedAt) - minutes * 60_000).toISOString();
     return {
+        workflow: 1,
         run: fromMinutesBeforeMerge,
         attempt: 1,
         branch: item.pull.branch,
@@ -1013,6 +1014,7 @@ describe("question 3, why ship runs again", () => {
         const green = ciWait(item, 20, 12, { commit: "red" });
 
         expect(reasonsOf(item, { ciWaits: [redCi(item, 0), green] })).toEqual({ flaky: 1 });
+        expect(reasonsOf(item, { ciWaits: [redCi(item, 0), { ...green, workflow: 2 }] })).toEqual({ ci: 1 });
         expect(reasonsOf(item, { ciWaits: [redCi(item, 0)], runs: [...item.runs, record(["a", "b"])] })).toEqual({ flaky: 1 });
         expect(reasonsOf(item, { ciWaits: [redCi(item, 0)], runs: [...item.runs, record(["a"])] })).toEqual({ ci: 1 });
         expect(reasonsOf(item, { ciWaits: [redCi(item, 0, { conclusion: "cancelled" })] })).toEqual({ change: 1 });

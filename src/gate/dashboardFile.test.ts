@@ -324,6 +324,64 @@ describe("suwgate dashboard", () => {
         ]);
     });
 
+    it("AC-dashboard-77: compares the suwgate that counts the page with the version master pins, in the root or one folder down, and says nothing when master names no version", async () => {
+        const root = repository("pinned");
+        const kindsWith = async (file: string, pin: string) => {
+            mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+            writeFileSync(path.join(root, file), JSON.stringify({ devDependencies: { "@maniumek/suwgate": pin } }));
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", pin], { cwd: root });
+            const json = JSON.parse((await dashboardAsJson(request(root, Date.now(), []))).text) as { now: { kind: string }[] };
+            return json.now.map((item) => item.kind).filter((kind) => kind === "outdated");
+        };
+
+        expect(await kindsWith("Web/package.json", "^999.0.0")).toEqual(["outdated"]);
+        expect(await kindsWith("Web/package.json", "0.0.1")).toEqual([]);
+        expect(await kindsWith("Web/package.json", "catalog:")).toEqual([]);
+        expect(await kindsWith("Web/package.json", "workspace:*")).toEqual([]);
+        expect(await kindsWith("package.json", "999.0.0")).toEqual(["outdated"]);
+    });
+
+    it("AC-dashboard-78: takes the structure, the pairs and the exceptions from master whatever branch and files the folder has", () => {
+        const root = repository("master-not-folder");
+        const save = (files: Record<string, string>) => {
+            for (const [file, content] of Object.entries(files)) {
+                mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+                writeFileSync(path.join(root, file), content);
+            }
+        };
+        const commit = (files: Record<string, string>) => {
+            save(files);
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "change"], { cwd: root });
+        };
+        const registry = (number: string) =>
+            JSON.stringify({ numbers: [{ number, file: "src/a.ts", context: "a limit", since: "2026-12-01", proposal: "remove" }] });
+        const counted = () => {
+            const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as {
+                structure: { files: number; reach: { value: number }; worst: { file: string }[] }[];
+                exceptions: { groups: { items: { what: string }[] }[] };
+            };
+            return {
+                parts: json.structure.map((part) => [part.files, part.reach.value, part.worst.map((worst) => worst.file)]),
+                exceptions: json.exceptions.groups.flatMap((group) => group.items.map((item) => item.what)),
+            };
+        };
+        commit({
+            "src/a.ts": 'import { b } from "./b.ts";\nexport const a = b;\n',
+            "src/b.ts": "export const b = 1;\n",
+            "suwgate-garden.yml": registry("on master"),
+        });
+        execFileSync("git", ["checkout", "-q", "-b", "feature/x"], { cwd: root });
+        commit({ "src/b.ts": 'import { a } from "./a.ts";\nexport const b = a;\n', "suwgate-garden.yml": registry("on the branch") });
+        save({
+            "src/c.ts": 'import { a } from "./a.ts";\nexport const c = a;\n',
+            "suwgate.yml": "profiles: [library]\nguards:\n  skip: []\n",
+        });
+
+        expect(counted()).toEqual({ parts: [[2, 75, ["src/b.ts"]]], exceptions: ["on master"] });
+    });
+
     it("AC-dashboard-49: lists in --json the files of a part by commits on master since the last garden times reach, leaving out one changed once that reaches no other file, and AC-dashboard-58 the pairs changed together that do not depend on each other", () => {
         const root = repository("structure");
         const commit = (files: Record<string, string>) => {
