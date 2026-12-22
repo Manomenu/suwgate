@@ -672,13 +672,18 @@ describe("the run history", () => {
         });
     });
 
-    it("AC-dashboard-9: marks a run in a Claude Code cloud session, and leaves a laptop run without the mark", async () => {
+    it("AC-dashboard-9: marks a run in a Claude Code cloud session, with the machine it ran on, and leaves a laptop run without either", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
 
+        await run(root, true, { CLAUDE_CODE_REMOTE: "true", CLAUDE_CODE_REMOTE_SESSION_ID: "cse_1" });
         await run(root, true, { CLAUDE_CODE_REMOTE: "true" });
-        await run(root, true);
+        await run(root, true, { CLAUDE_CODE_REMOTE_SESSION_ID: "cse_1" });
 
-        expect(history(root).map((line) => line["cloud"])).toEqual([true, undefined]);
+        expect(history(root).map((line) => [line["cloud"], line["machine"]])).toEqual([
+            [true, "cse_1"],
+            [true, undefined],
+            [undefined, undefined],
+        ]);
     });
 
     it("records a quick run over its budget as green and over budget", async () => {

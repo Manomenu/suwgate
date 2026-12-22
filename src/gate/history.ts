@@ -40,6 +40,7 @@ export interface RunRecord {
     excepted: Record<string, number>;
     ci: boolean;
     cloud?: boolean;
+    machine?: string;
     commit?: string;
     clean?: boolean;
     version?: string;

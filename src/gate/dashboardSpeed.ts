@@ -1,7 +1,8 @@
 import { stoppersOf } from "./breakdown.ts";
+import { isRedWait, waitedMs, type CiWait } from "./ciWaits.ts";
 import { environmentOf, type ChangeKind, type Environment, type RunRecord, type ShipReason } from "./history.ts";
 import { GUARDS_STEP } from "./plan.ts";
-import { workOf, type TimingEvent, type WorkKind } from "./timing.ts";
+import { PROOF_RECORD, PROOF_SKILL, PULL_OPEN, REVIEWER, workOf, type TimingEvent, type WorkKind } from "./timing.ts";
 import { figure, middle, rolling, SMALLEST_SAMPLE, trendOf, type Figure, type Unit } from "./trend.ts";
 
 const MINUTE_MS = 60_000;
@@ -11,18 +12,8 @@ const E2E_ONLY = new Set(["e2e", "pnpm-install", "dotnet-build", "database-up"])
 const SELF_FIXING = new Set(["format", "dotnet-format"]);
 const KIND_FROM = "0.40.4";
 const FIX_BRANCH = "fix/";
-const REASON_FROM: Readonly<Record<ShipReason, string | null>> = {
-    first: null,
-    main: null,
-    ship: "0.36.0",
-    review: "0.36.0",
-    proof: "0.36.0",
-    ci: "0.36.0",
-    flaky: "0.36.0",
-    change: "0.36.0",
-};
 
-const AGAIN: readonly ShipReason[] = ["main", "ship", "review", "proof", "ci", "flaky", "change"];
+const AGAIN: readonly ShipReason[] = ["ship", "flaky", "ci", "review", "proof", "main", "change"];
 const WORK_KINDS: readonly WorkKind[] = ["gate", "ci", "review", "pull request and proof", "commit and push", "own work"];
 const HOOK_KINDS = WORK_KINDS.filter((kind) => kind !== "gate" && kind !== "ci");
 
@@ -33,6 +24,7 @@ export interface MergedPull {
     branch: string;
     createdAt: string;
     mergedAt: string;
+    mergeCommit?: string;
     bugFix: boolean;
 }
 
@@ -49,7 +41,7 @@ export interface Pull {
     kind: ChangeKind | null;
     lines: number | null;
     size: Size | null;
-    commit: string | null;
+    mergeCommit: string | null;
     environment: Environment;
     workMs: number | null;
     minutes: Partial<Record<WorkKind, number>>;
@@ -98,15 +90,45 @@ function kindOf(pull: MergedPull, recorded: ChangeKind | null): ChangeKind | nul
     return pull.bugFix || pull.branch.startsWith(FIX_BRANCH) ? "bug fix" : recorded;
 }
 
-function measuredRounds(ships: readonly RunRecord[]): Partial<Record<ShipReason, number>> {
-    const rounds: Partial<Record<ShipReason, number>> = {};
-    for (const reason of Object.keys(REASON_FROM) as ShipReason[]) {
-        const from = REASON_FROM[reason];
-        if (from === null || ships.every((run) => atLeast(run.version, from))) {
-            rounds[reason] = ships.filter((run) => run.reason === reason).length;
-        }
-    }
-    return rounds;
+interface Between {
+    waits: readonly CiWait[];
+    ci: readonly RunRecord[];
+    events: readonly TimingEvent[];
+}
+
+function passedOnRerun(run: RunRecord): boolean {
+    const failed = run.steps.filter((step) => step.verdict === "fail");
+    return failed.length > 0 && failed.every((step) => step.failed?.every((test) => step.passedOnRerun?.includes(test) === true) === true);
+}
+
+function wentGreenUnchanged(red: CiWait, { waits, ci }: Between): boolean {
+    const record = ci.find((run) => run.run?.endsWith(`/${red.run}`) === true && run.verdict === "red");
+    return (
+        (record !== undefined && passedOnRerun(record)) ||
+        waits.some((wait) => wait.commit === red.commit && wait.conclusion === "success" && time(wait.to) > time(red.to))
+    );
+}
+
+function reasonOf(run: RunRecord, previous: RunRecord | undefined, between: Between): ShipReason {
+    if (previous === undefined) return "first";
+    if (previous.verdict === "red") return "ship";
+    const since = (at: string): boolean => time(at) > time(previous.at) && time(at) <= startOf(run);
+    const red = between.waits.filter((wait) => isRedWait(wait) && since(wait.to));
+    if (red.length > 0) return red.every((wait) => wentGreenUnchanged(wait, between)) ? "flaky" : "ci";
+    const worked = between.events.filter((event) => since(event.at));
+    if (worked.some((event) => event.agentType === REVIEWER)) return "review";
+    if (worked.some((event) => event.step === PROOF_RECORD || event.skill === PROOF_SKILL)) return "proof";
+    return run.reason === "main" ? "main" : "change";
+}
+
+function measuredRounds(ships: readonly RunRecord[], between: Between): Partial<Record<ShipReason, number>> {
+    const reasons = ships.map((run, index) => reasonOf(run, ships[index - 1], between));
+    const unmeasured: readonly ShipReason[] = between.waits.length === 0 ? ["ci", "flaky"] : [];
+    return Object.fromEntries(
+        ["first" as const, ...AGAIN]
+            .filter((reason) => !unmeasured.includes(reason))
+            .map((reason) => [reason, reasons.filter((one) => one === reason).length]),
+    );
 }
 
 export function pullOf(
@@ -115,6 +137,7 @@ export function pullOf(
     local: readonly RunRecord[],
     ci: readonly RunRecord[],
     events: readonly TimingEvent[],
+    waits: readonly CiWait[],
 ): Pull | null {
     const { from, to } = windowOf(pull, all);
     const inWindow = (run: RunRecord) => run.branch === pull.branch && time(run.at) > from && time(run.at) <= to;
@@ -123,11 +146,13 @@ export function pullOf(
     if (first === undefined) return null;
     const ships = runs.filter(isShipGate);
     const facts = ships.findLast((run) => run.kind !== undefined && atLeast(run.version, KIND_FROM));
-    const own = events.filter((event) => event.branch === pull.branch && time(event.at) >= startOf(first) && time(event.at) <= to);
-    const work = own.length === 0 ? null : workOf(own);
+    const during = events.filter((event) => time(event.at) >= startOf(first) && time(event.at) <= to);
+    const own = during.filter((event) => event.branch === pull.branch);
+    const work = own.length === 0 ? null : workOf(during, pull.branch);
     const reasoned = ships.length > 0 && ships.every((run) => run.reason !== undefined);
     const shipRuns = runs.filter((run) => run.mode === "ship");
-    const ciRuns = ci.filter(inWindow);
+    const branchWaits = waits.filter((wait) => wait.branch === pull.branch && time(wait.from) > from && time(wait.from) <= to);
+    const hookKinds = HOOK_KINDS.filter((kind) => kind !== "pull request and proof" || own.some((event) => event.step === PULL_OPEN));
     const redSteps: Record<string, number> = {};
     for (const run of ships) for (const { id } of stoppersOf(run)) redSteps[id] = (redSteps[id] ?? 0) + 1;
     return {
@@ -138,16 +163,16 @@ export function pullOf(
         kind: kindOf(pull, facts?.kind ?? null),
         lines: facts?.productLines ?? null,
         size: null,
-        commit: ships.at(-1)?.commit ?? runs.at(-1)?.commit ?? null,
+        mergeCommit: pull.mergeCommit ?? null,
         environment: environmentOf(ships.at(-1) ?? first),
         workMs: work?.activeMs ?? null,
         minutes: {
-            ...(work === null ? {} : Object.fromEntries(HOOK_KINDS.map((kind) => [kind, work.kinds[kind] / MINUTE_MS]))),
+            ...(work === null ? {} : Object.fromEntries(hookKinds.map((kind) => [kind, work.kinds[kind] / MINUTE_MS]))),
             ...(shipRuns.length === 0 ? {} : { gate: total(shipRuns) / MINUTE_S }),
-            ...(ciRuns.length === 0 ? {} : { ci: total(ciRuns) / MINUTE_S }),
+            ...(branchWaits.length === 0 ? {} : { ci: waitedMs(branchWaits, to) / MINUTE_MS }),
         },
         timed: work !== null,
-        rounds: reasoned ? measuredRounds(ships) : {},
+        rounds: reasoned ? measuredRounds(ships, { waits: branchWaits, ci: ci.filter(inWindow), events: own }) : {},
         shipRounds: reasoned ? ships.length : null,
         redSteps,
         stops: stopsOf(own),
@@ -390,10 +415,17 @@ interface Sample {
     level: number;
 }
 
+const onKnownMachine = (run: RunRecord): boolean => run.cloud !== true || run.machine !== undefined;
+
+const onOneMachine = (a: RunRecord, b: RunRecord): boolean => a.cloud === b.cloud && a.machine === b.machine;
+
 function samplesOf(inPeriod: readonly RunRecord[], local: readonly RunRecord[]): Sample[] {
     return inPeriod.flatMap((run) => {
         const level = Math.min(
-            1 + local.filter((other) => other !== run && startOf(other) < time(run.at) && time(other.at) > startOf(run)).length,
+            1 +
+                local.filter(
+                    (other) => other !== run && onOneMachine(run, other) && startOf(other) < time(run.at) && time(other.at) > startOf(run),
+                ).length,
             PARALLEL_LEVELS.length,
         );
         return run.steps.flatMap((step) =>
@@ -414,7 +446,8 @@ function slowestStep(samples: readonly Sample[]): string | null {
     return ranked[0]?.id ?? null;
 }
 
-export function parallel(local: readonly RunRecord[], frame: Frame): Parallel {
+export function parallel(runs: readonly RunRecord[], frame: Frame): Parallel {
+    const local = runs.filter(onKnownMachine);
     const all = samplesOf(
         local.filter((run) => time(run.at) >= frame.since),
         local,

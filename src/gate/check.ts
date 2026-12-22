@@ -188,6 +188,7 @@ async function run(
                 overBudget: quickLimit !== null && totalSeconds > quickLimit && results.every((result) => result.status !== "fail"),
                 ci: (options.env["CI"] ?? "") !== "",
                 cloud: inCloud(options.env),
+                machine: options.env["CLAUDE_CODE_REMOTE_SESSION_ID"],
                 ...(options.recorded.mode === "full" ? measured(root, config, files) : {}),
             }),
         );
@@ -210,6 +211,7 @@ function runRecord(input: {
     overBudget: boolean;
     ci: boolean;
     cloud: boolean;
+    machine: string | undefined;
     structure?: PartStructure[];
 }): RunRecord {
     const tally = input.results.find((result) => result.guards !== undefined)?.guards;
@@ -245,7 +247,7 @@ function runRecord(input: {
         guards: tally?.failed ?? {},
         excepted: tally?.excepted ?? {},
         ci: input.ci,
-        ...(input.cloud ? { cloud: true } : {}),
+        ...(input.cloud ? { cloud: true, ...(input.machine === undefined ? {} : { machine: input.machine }) } : {}),
         ...headOf(input.root),
         version: suwgateVersion(),
         ...input.ship,

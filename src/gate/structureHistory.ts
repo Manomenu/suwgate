@@ -1,16 +1,15 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { isProductCode, type CodeLayout } from "./contract.ts";
 import { inCommonDir } from "./history.ts";
+import { filesAt, textsAt } from "./mainCode.ts";
 import { git } from "../git.ts";
-import { partGraphs, structureOf, type Graph, type MeasuredProfile } from "./structure.ts";
+import { partGraphs, structureOf, type Graph, type MeasuredProfile, type PartGraph } from "./structure.ts";
 import { days } from "./trend.ts";
 
 const CACHE_FILE = "suwgate-structure-history.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
-const READ_BUFFER_BYTES = 1024 * 1024 * 1024;
 
 interface PastPart {
     profile: MeasuredProfile;
@@ -61,29 +60,9 @@ function writeCache(file: string | null, cache: Cache): void {
     renameSync(`${file}.tmp`, file);
 }
 
-function blobs(root: string, commit: string, files: readonly string[]): Map<string, string> {
-    const output = execFileSync("git", ["cat-file", "--batch"], {
-        cwd: root,
-        input: files.map((file) => `${commit}:${file}\n`).join(""),
-        maxBuffer: READ_BUFFER_BYTES,
-        stdio: ["pipe", "pipe", "ignore"],
-    });
-    const found = new Map<string, string>();
-    let offset = 0;
-    for (const file of files) {
-        const end = output.indexOf(10, offset);
-        const size = Number(/^\S+ blob (\d+)$/.exec(output.toString("utf8", offset, end))?.[1] ?? -1);
-        offset = end + 1;
-        if (size < 0) continue;
-        found.set(file, output.toString("utf8", offset, offset + size));
-        offset += size + 1;
-    }
-    return found;
-}
-
-function measuredAt(root: string, commit: string, layout: CodeLayout): CachedPart[] {
-    const files = (git(root, ["ls-tree", "-r", "-z", "--name-only", commit]) ?? "").split("\0").filter((file) => file !== "");
-    const read = blobs(
+export function graphsAt(root: string, commit: string, layout: CodeLayout): PartGraph[] {
+    const files = filesAt(root, commit);
+    const read = textsAt(
         root,
         commit,
         files.filter((file) => isProductCode(file, layout) || path.posix.basename(file) === "tsconfig.json"),
@@ -97,7 +76,11 @@ function measuredAt(root: string, commit: string, layout: CodeLayout): CachedPar
         layout.profiles,
         layout.directories,
         files,
-    )
+    );
+}
+
+function measuredAt(root: string, commit: string, layout: CodeLayout): CachedPart[] {
+    return graphsAt(root, commit, layout)
         .filter(({ graph }) => graph.size > 0)
         .map(({ profile, graph }) => packed(profile, graph));
 }

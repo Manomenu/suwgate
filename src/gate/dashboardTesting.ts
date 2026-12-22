@@ -76,6 +76,7 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         now: NOW,
         runs: history,
         ci: { state: "off", syncedTo: null, reason: "" },
+        ciWaits: [],
         pulls: { state: "read", reason: "", pulls: [] },
         liveBranches: new Set(),
         wall: [],
@@ -92,6 +93,8 @@ function dashboardInput(overrides: Partial<DashboardInput> = {}): DashboardInput
         open: [],
         branches: [],
         worktrees: [],
+        fixedBy: () => null,
+        outdated: null,
         ...overrides,
     };
 }

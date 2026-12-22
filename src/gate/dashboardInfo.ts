@@ -63,11 +63,12 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 map([
                     ["new criterion", "new feature"],
                     ["changed criterion", "behaviour change"],
-                    ["fix/ branch, “bug fix” in its description, or a test red before", "bug fix"],
+                    ["fix/ branch, “fix:” title, “bug fix” in its description, or a test red before", "bug fix"],
                     ["no product code", "no code"],
                     ["anything else", "refactor"],
                 ]),
                 fewer(data),
+                small("a turn with no recorded end counts up to where the agent last wrote, so your breaks are never work"),
                 grows([
                     ["agent work", "question 2: which work grew"],
                     ["rounds", "question 3: why ship ran again"],
@@ -81,7 +82,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 watch("which work to speed up first?"),
                 counts(["minutes of one kind of work on a branch", "median over merged PRs"]),
                 small(
-                    "the gate: seconds of the ship runs on its branch · waiting for CI: seconds of the CI runs of its branch · the rest: the timing hook",
+                    "the gate: seconds of the ship runs on its branch · waiting for CI: from the start of a CI run of its branch to its end, the queue included, runs at once counted once · the rest: the timing hook",
                 ),
                 grows([
                     ["the gate", "speed up its slowest step"],
@@ -105,15 +106,15 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                           ),
                       ]),
                 small(
-                    "a reason counts from the suwgate version that gave it its meaning, 0.36.0 for all but the main branch: a PR with an older round has no value for it, not 0",
+                    "a round has one cause: the first in this list that was recorded since the round before · with no record of how CI ended, a PR has no value for the red CI rows, not 0",
                 ),
                 grows([
-                    ["main branch moved", "fewer or shorter branches"],
                     ["red ship", "garden: which step, from --json"],
+                    ["red CI, flaky", "Now names the test"],
+                    ["red CI", "CI caught what ship missed"],
                     ["review found something", "question 7"],
                     ["your look at the proof", "the spec was unclear"],
-                    ["red CI", "CI caught what ship missed"],
-                    ["red CI, flaky", "Now names the test"],
+                    ["main branch moved", "fewer or shorter branches"],
                     ["other change", "nothing above"],
                 ]),
                 noData("suwgate ship"),
@@ -144,6 +145,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
             return [
                 watch("how many runs at once pay off?"),
                 counts(["time vs alone", "a run's time ÷ the same work alone", "same step, mode and number of tests"]),
+                small("at once only on one machine: every cloud session is its own, and a cloud run that does not name it is left out"),
                 counts(["work done", "runs at once ÷ time vs alone"]),
                 small("2 at once, each 1.13× as long as alone → 2 ÷ 1.13 = 1.8× the work of one run"),
                 ...(data.parallel.step !== null
@@ -168,7 +170,9 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                     "with no dependency between them; the commit that creates a file is not a change of it",
                 ]),
                 grows([["any of the three", "garden untangles first where files change most × reach, from --json"]]),
-                small("one point a day: the code of master at the end of the day, measured when a full gate ran on it, otherwise from git"),
+                small(
+                    "the newest master from GitHub, not the files of this folder · one point a day: the code of master at the end of the day, measured when a full gate ran on it, otherwise from git",
+                ),
                 noData("the full gate on master"),
                 ...shared,
             ];
@@ -208,6 +212,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                     ["waits for", "the guard that would hold the promise"],
                 ]),
                 grows([["a kind", "garden removes what it can and brings you the rest"]]),
+                small("read from the newest master on GitHub, not from the files of this folder"),
                 noData("/suwgate:garden in suwgate-garden.yml, and the skipped guards and tests in the code"),
                 ...shared,
             ];
@@ -237,10 +242,15 @@ export function panelInfo(): string[] {
             ["Keep in mind", "garden pays off, or something was left behind"],
             [
                 "flaky",
-                "a test both passed and failed on the same commit and machine, until its passes since its last failure cannot be luck",
+                "a test both passed and failed on the same commit and machine, until its passes since its last failure cannot be luck or a merged bug fix changed its file",
             ],
             ["machine", "a test failed twice or more on one machine and passed twice or more on another, on the same commit"],
             ["unseen", "a merged pull request with no record of agent work: the garden sum misses it"],
+            [
+                "uncounted",
+                "a merged pull request with agent work but no recorded ship: its kind is unknown, so the garden sum leaves it out",
+            ],
+            ["older suwgate", "this page follows older rules than the suwgate of master: update this folder"],
             ["flaky CI run", "a red CI run with no test named whose commit went green on a later run"],
             ["broken", "5 or more tests of one step failed at once: one shared cause"],
             ["waiting", "an open pull request with a PR proof and green CI waits for your yes"],

@@ -4,6 +4,8 @@ import { firstLine, gh, replace, type Gh } from "./ciHistory.ts";
 import { isGardenBranch } from "./dashboardGarden.ts";
 import type { MergedPull } from "./dashboardSpeed.ts";
 import { inCommonDir } from "./history.ts";
+import { mainRef } from "./mainCode.ts";
+import { git } from "../git.ts";
 import { gateChangeReason, hasGateChanges } from "./mergedGateChanges.ts";
 import { kindOf, OTHER_KIND } from "./reviewKinds.ts";
 import type { OpenPull } from "./dashboardWaiting.ts";
@@ -19,8 +21,9 @@ const LEFT = /^left:\s*(.+)$/;
 const LEFT_IN_TEXT = /\bleft unfixed\b[^:\n]*:[ \t]*(.*)$/i;
 const NONE = /^none\b/i;
 const NOTHING_LEFT = /\bnothing\b[^:\n]*\bleft unfixed\b/i;
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const BUG_FIX = /^[^\w\n]*(?:behaviour unchanged|kind)[^\w\n]*:[^\w\n]*bug fix\b/im;
+const FIX_TITLE = /^fix(?:\([^)]*\))?!?:/i;
 
 export interface ReviewFinding {
     kind: string;
@@ -155,8 +158,21 @@ function writeCache(root: string, cache: Cache): void {
     }
 }
 
-function kept(cache: Cache): KeptPull[] {
-    return Object.values(cache.pulls).sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
+function fixesOnMain(root: string): Set<string> {
+    const log = git(root, ["log", "--first-parent", "--format=%H %s", mainRef(root)]) ?? "";
+    return new Set(
+        log.split("\n").flatMap((line) => {
+            const [commit = "", ...subject] = line.split(" ");
+            return FIX_TITLE.test(subject.join(" ")) ? [commit] : [];
+        }),
+    );
+}
+
+function kept(root: string, cache: Cache): KeptPull[] {
+    const fixes = fixesOnMain(root);
+    return Object.values(cache.pulls)
+        .map((pull) => ({ ...pull, bugFix: pull.bugFix || fixes.has(pull.mergeCommit ?? "") }))
+        .sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
 }
 
 function listedPull(value: unknown): (MergedPull & { body: string; files: string[] }) | null {
@@ -165,27 +181,32 @@ function listedPull(value: unknown): (MergedPull & { body: string; files: string
         headRefName?: unknown;
         createdAt?: unknown;
         mergedAt?: unknown;
+        title?: unknown;
         body?: unknown;
         files?: unknown;
+        mergeCommit?: { oid?: unknown } | null;
     };
     if (typeof item.number !== "number" || typeof item.mergedAt !== "string" || Number.isNaN(Date.parse(item.mergedAt))) return null;
     if (typeof item.headRefName !== "string" || typeof item.createdAt !== "string") return null;
     const files = (Array.isArray(item.files) ? (item.files as { path?: unknown }[]) : []).flatMap((file) =>
         typeof file.path === "string" ? [file.path] : [],
     );
+    const mergeCommit = item.mergeCommit?.oid;
     return {
         number: item.number,
         branch: item.headRefName,
         createdAt: item.createdAt,
         mergedAt: item.mergedAt,
-        bugFix: typeof item.body === "string" && BUG_FIX.test(item.body),
+        ...(typeof mergeCommit === "string" ? { mergeCommit } : {}),
+        bugFix:
+            (typeof item.title === "string" && FIX_TITLE.test(item.title)) || (typeof item.body === "string" && BUG_FIX.test(item.body)),
         body: typeof item.body === "string" ? item.body : "",
         files,
     };
 }
 
 export function cachedPulls(root: string): MergedView {
-    return { state: "off", reason: "", pulls: kept(readCache(root)) };
+    return { state: "off", reason: "", pulls: kept(root, readCache(root)) };
 }
 
 export async function readMergedPulls(root: string, run: Gh = gh): Promise<MergedView> {
@@ -198,11 +219,11 @@ export async function readMergedPulls(root: string, run: Gh = gh): Promise<Merge
         "merged",
         ...(since.length === 0 ? [] : ["--search", ...since]),
         "--json",
-        "number,headRefName,createdAt,mergedAt,body,files",
+        "number,headRefName,createdAt,mergedAt,title,body,files,mergeCommit",
         "--limit",
         PULL_LIMIT,
     ]);
-    if (!result.ok) return { state: "unavailable", reason: firstLine(result.stderr), pulls: kept(cache) };
+    if (!result.ok) return { state: "unavailable", reason: firstLine(result.stderr), pulls: kept(root, cache) };
     let listed: unknown;
     try {
         listed = JSON.parse(result.stdout);
@@ -210,7 +231,7 @@ export async function readMergedPulls(root: string, run: Gh = gh): Promise<Merge
         listed = null;
     }
     if (!Array.isArray(listed)) {
-        return { state: "unavailable", reason: "gh answered something that is not a list of pull requests", pulls: kept(cache) };
+        return { state: "unavailable", reason: "gh answered something that is not a list of pull requests", pulls: kept(root, cache) };
     }
     for (const { body, ...pull } of listed.flatMap((item) => listedPull(item) ?? [])) {
         cache.pulls[String(pull.number)] ??= {
@@ -222,7 +243,7 @@ export async function readMergedPulls(root: string, run: Gh = gh): Promise<Merge
         if (cache.syncedTo === null || Date.parse(pull.mergedAt) > Date.parse(cache.syncedTo)) cache.syncedTo = pull.mergedAt;
     }
     writeCache(root, cache);
-    return { state: "read", reason: "", pulls: kept(cache) };
+    return { state: "read", reason: "", pulls: kept(root, cache) };
 }
 
 export function findingsOf(view: MergedView): FindingsView {

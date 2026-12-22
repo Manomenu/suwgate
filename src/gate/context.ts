@@ -7,10 +7,12 @@ import type { Catalog } from "./config.ts";
 import { attentionOf, classifyTests, gardenState, hookRows } from "./dashboard.ts";
 import { liveBranches } from "./dashboardFile.ts";
 import type { MergedView } from "./findings.ts";
+import { fixedBy } from "./fixedTests.ts";
 import { branchOf, type RunRecord } from "./history.ts";
 import { allRecords } from "./historyBranch.ts";
 import { lastWorkedAt, type TimingEvent } from "./timing.ts";
 import { git } from "../git.ts";
+import { mainRef } from "./mainCode.ts";
 import { repositoryRoot } from "./repository.ts";
 
 const MAX_CHARACTERS = 1800;
@@ -131,12 +133,12 @@ export interface ContextRequest {
 }
 
 async function gardenOf(
-    request: ContextRequest,
-    root: string,
+    merged: MergedView,
+    openGardens: Promise<{ number: number; branch: string }[] | null>,
     runs: readonly RunRecord[],
     events: readonly TimingEvent[],
 ): Promise<GardenLine> {
-    const [merged, open] = await Promise.all([request.merged(root), request.openGardens(root)]);
+    const open = await openGardens;
     const { due, sum } = gardenState(merged.pulls, runs, events);
     if (!due) return { state: "none" };
     const [first] = open ?? [];
@@ -157,11 +159,13 @@ export async function readContext(request: ContextRequest, version: string, entr
         }
     };
     const now = request.now();
+    const openGardens = request.openGardens(root);
+    const merged = await request.merged(root);
     const { runs, events } = allRecords(root);
     const branch = branchOf(root);
     const hooks = hookRows(read, git(root, ["config", "--get", "core.hooksPath"])?.trim() ?? "");
     const since = now.getTime() - PERIOD_DAYS * 24 * 60 * 60 * 1000;
-    const { flaky, machine } = classifyTests(runs, since);
+    const { flaky, machine } = classifyTests(runs, since, fixedBy(root, mainRef(root), merged.pulls, false));
     const attention = attentionOf({
         runs,
         liveBranches: liveBranches(root),
@@ -180,6 +184,6 @@ export async function readContext(request: ContextRequest, version: string, entr
         branch,
         branchRuns: runsInPeriod(runs, PERIOD_DAYS, now).filter((run) => run.branch === branch),
         attention: attention.map((item) => item.text),
-        garden: await gardenOf(request, root, runs, events),
+        garden: await gardenOf(merged, openGardens, runs, events),
     })}\n`;
 }

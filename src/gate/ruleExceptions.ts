@@ -1,12 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
-
 import { isMap, isSeq, LineCounter, parseDocument } from "yaml";
 
 import { CONFIG_FILE } from "./config.ts";
 import type { GardenRegistry, UnbackedNumber } from "./contract.ts";
+import { filesAt, textsAt } from "./mainCode.ts";
 import { git } from "../git.ts";
-import { repositoryFiles } from "./repository.ts";
 
 type RuleExceptionStatus =
     | { status: "yes, at garden"; at: string }
@@ -34,6 +31,7 @@ export interface RuleExceptions {
 
 export interface RuleExceptionsInput {
     root: string;
+    ref: string;
     registry: GardenRegistry | null;
     lastGarden: string | null;
     now: Date;
@@ -107,28 +105,33 @@ const PROPOSALS: Readonly<Record<UnbackedNumber["proposal"], RuleExceptionStatus
 };
 
 function day(time: Date): string {
-    const pad = (value: number) => String(value).padStart(2, "0");
-    return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
+    return time.toISOString().slice(0, 10);
 }
 
 function endOfDay(text: string): Date {
-    return new Date(`${text}T23:59:59.999`);
+    return new Date(`${text}T23:59:59.999Z`);
 }
 
-function lastCommitted(root: string, target: string): Date | null {
-    const seconds = git(root, ["log", "-1", "--format=%ct", "--", target])?.trim() ?? "";
+interface Main {
+    root: string;
+    ref: string;
+    files: readonly string[];
+}
+
+function lastCommitted({ root, ref }: Main, target: string): Date | null {
+    const seconds = git(root, ["log", "-1", "--format=%ct", ref, "--", target])?.trim() ?? "";
     return seconds === "" ? null : new Date(Number(seconds) * 1000);
 }
 
-function lineWritten(root: string, file: string, line: number, now: Date): Date {
-    const blame = git(root, ["blame", "--porcelain", "-L", `${line},${line}`, "--", file]) ?? "";
+function lineWritten({ root, ref }: Main, file: string, line: number, now: Date): Date {
+    const blame = git(root, ["blame", "--porcelain", "-L", `${line},${line}`, ref, "--", file]) ?? "";
     const seconds = /^committer-time (\d+)$/m.exec(blame)?.[1];
     return seconds === undefined ? now : new Date(Number(seconds) * 1000);
 }
 
-function sinceGarden(lastGarden: Date | null, written: Date, touched: readonly string[], root: string): RuleExceptionStatus {
+function sinceGarden(lastGarden: Date | null, written: Date, touched: readonly string[], main: Main): RuleExceptionStatus {
     if (lastGarden === null || written > lastGarden) return { status: "its code changed: garden checks" };
-    const changed = touched.some((target) => (lastCommitted(root, target) ?? new Date(0)) > lastGarden);
+    const changed = touched.some((target) => (lastCommitted(main, target) ?? new Date(0)) > lastGarden);
     return changed ? { status: "its code changed: garden checks" } : { status: "not changed since the garden", at: day(lastGarden) };
 }
 
@@ -139,11 +142,11 @@ interface ConfigEntry {
     target: string | null;
 }
 
-function configEntries(root: string): ConfigEntry[] {
-    const file = path.join(root, CONFIG_FILE);
-    if (!existsSync(file)) return [];
+function configEntries({ root, ref }: Main): ConfigEntry[] {
+    const source = textsAt(root, ref, [CONFIG_FILE]).get(CONFIG_FILE);
+    if (source === undefined) return [];
     const lineCounter = new LineCounter();
-    const document = parseDocument(readFileSync(file, "utf8"), { lineCounter });
+    const document = parseDocument(source, { lineCounter });
     const entries = (keys: readonly string[], describe: (entry: Record<string, unknown>) => string) => {
         const list = document.getIn(keys, true);
         if (!isSeq(list)) return [];
@@ -170,22 +173,28 @@ function configEntries(root: string): ConfigEntry[] {
     ];
 }
 
-function disabledGuards(root: string, lastGarden: Date | null, now: Date): RuleException[] {
-    const configured = configEntries(root).map((entry): RuleException => {
-        const written = lineWritten(root, CONFIG_FILE, entry.line, now);
-        const touched = entry.target !== null && existsSync(path.join(root, entry.target)) ? [entry.target] : [];
+const holds = ({ files }: Main, target: string): boolean => files.some((file) => file === target || file.startsWith(`${target}/`));
+
+function disabledGuards(main: Main, lastGarden: Date | null, now: Date): RuleException[] {
+    const configured = configEntries(main).map((entry): RuleException => {
+        const written = lineWritten(main, CONFIG_FILE, entry.line, now);
+        const touched = entry.target !== null && holds(main, entry.target) ? [entry.target] : [];
         return {
             what: entry.what,
             place: `${CONFIG_FILE}:${entry.line}`,
             reason: entry.reason,
             since: day(written),
-            status: sinceGarden(lastGarden, written, touched, root),
+            status: sinceGarden(lastGarden, written, touched, main),
         };
     });
-    const scanned = repositoryFiles(root).flatMap((file) => {
-        const directives = FIXTURE.test(file) ? [] : DIRECTIVES.filter((directive) => directive.files.test(file));
-        if (directives.length === 0) return [];
-        const source = readFileSync(path.join(root, file), "utf8");
+    const directivesOf = (file: string) => (FIXTURE.test(file) ? [] : DIRECTIVES.filter((directive) => directive.files.test(file)));
+    const sources = textsAt(
+        main.root,
+        main.ref,
+        main.files.filter((file) => directivesOf(file).length > 0),
+    );
+    const scanned = [...sources].flatMap(([file, source]) => {
+        const directives = directivesOf(file);
         const lines = source.split("\n");
         const code = directives.some((directive) => directive.outsideStrings) ? withoutStrings(source) : lines;
         const lineStarts = lines.reduce<number[]>((starts, line, index) => [...starts, (starts[index] ?? 0) + line.length + 1], [0]);
@@ -194,14 +203,14 @@ function disabledGuards(root: string, lastGarden: Date | null, now: Date): RuleE
             if (directive === undefined) return [];
             const matchAt = directive.pattern.exec(directive.outsideStrings ? (code[index] ?? "") : text)?.index ?? 0;
             const statement = argumentsFrom(source, (lineStarts[index] ?? 0) + matchAt);
-            const written = lineWritten(root, file, index + 1, now);
+            const written = lineWritten(main, file, index + 1, now);
             return [
                 {
                     what: text.trim(),
                     place: `${file}:${index + 1}`,
                     reason: directive.reason?.exec(statement)?.groups?.["reason"] ?? null,
                     since: day(written),
-                    status: sinceGarden(lastGarden, written, [file], root),
+                    status: sinceGarden(lastGarden, written, [file], main),
                 },
             ];
         });
@@ -210,13 +219,14 @@ function disabledGuards(root: string, lastGarden: Date | null, now: Date): RuleE
 }
 
 export function ruleExceptions(input: RuleExceptionsInput): RuleExceptions {
-    const { root, registry, now } = input;
+    const { root, ref, registry, now } = input;
+    const main: Main = { root, ref, files: filesAt(root, ref) };
     const lastGarden = input.lastGarden === null ? null : new Date(input.lastGarden);
     if (registry === null)
-        return { workarounds: null, disabledGuards: disabledGuards(root, lastGarden, now), unbackedNumbers: null, unguardedPromises: null };
+        return { workarounds: null, disabledGuards: disabledGuards(main, lastGarden, now), unbackedNumbers: null, unguardedPromises: null };
     return {
         workarounds: registry.workarounds.map((workaround) => {
-            const changed = (lastCommitted(root, workaround.file) ?? new Date(0)) > endOfDay(workaround.checked);
+            const changed = (lastCommitted(main, workaround.file) ?? new Date(0)) > endOfDay(workaround.checked);
             return {
                 what: workaround.symbol,
                 place: workaround.file,
@@ -225,7 +235,7 @@ export function ruleExceptions(input: RuleExceptionsInput): RuleExceptions {
                 status: changed ? { status: "its code changed: garden checks" } : { status: "yes, at garden", at: workaround.checked },
             };
         }),
-        disabledGuards: disabledGuards(root, lastGarden, now),
+        disabledGuards: disabledGuards(main, lastGarden, now),
         unbackedNumbers: registry.numbers.map((entry) => ({
             what: entry.number,
             place: entry.file,

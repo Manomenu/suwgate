@@ -1,5 +1,23 @@
 # @maniumek/suwgate
 
+## 0.49.0
+
+### Minor Changes
+
+- The dashboard's numbers now say what happened, and describe the newest `master` instead of the checkout the command runs in. After the update the values and their trends change for past pull requests too:
+  
+  - Agent work ends where the agent last wrote when the end of its turn was not recorded (a cloud session often misses it), so the night before the person's next message is no longer work. The cost of a change and the garden sum drop with it.
+  - Waiting for CI is the time from the start of a run on GitHub to its end, the queue included, every attempt counted and runs at the same time counted once.
+  - Why ship runs again is worked out by the dashboard from every machine's records, so "red CI" and "review found something" are no longer always 0; each round has one cause, a red ship, red CI, review or PR proof before "main branch moved". Ship itself records only first, main and change.
+  - Runs at once are those of one machine: a cloud session counts as its own, and an older cloud run that does not name its machine is left out.
+  - Opening and merging a pull request through `gh api` counts as "pull request and proof"; with no recorded opening the kind has no value instead of 0.
+  - A pull request whose title, or whose commit on `master`, starts with `fix:` is a bug fix.
+  - The structure, hidden coupling and exceptions are read from the newest `master` on GitHub, fetched into `refs/suwgate/master`.
+  - A flaky test leaves Now once a merged bug fix changed its file and it has not failed on code with that fix; `flaky[].fixedBy` names the pull request.
+  - New Now items: `uncounted` (merged pull requests with agent work but no recorded ship, which the garden sum leaves out) and `outdated` (the page was counted by an older suwgate than `master` uses).
+  
+  Nothing to change in a repository. `suwgate dashboard --json` has `schemaVersion` 8: `cost.pulls[].commit` is now `mergeCommit`, the commit on `master`. New records make the numbers complete: old openings through `gh api` and the machines of old cloud runs cannot be recovered.
+
 ## 0.48.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ import { Failure } from "./dev/process.ts";
 import { loadConfig, type Catalog, type Config } from "./gate/config.ts";
 import { allSteps } from "./gate/plan.ts";
 import { allRuns, ghWithin, RETENTION_DAYS, syncCi, type CiView } from "./gate/ciHistory.ts";
+import { syncCiWaits } from "./gate/ciWaits.ts";
 import { inCommonDir, suwgateVersion, type RunMode, type RunSource, type ShipFacts } from "./gate/history.ts";
 import { readContext } from "./gate/context.ts";
 import { dashboard, dashboardAsJson } from "./gate/dashboardFile.ts";
@@ -21,11 +22,13 @@ import { cachedPulls, openGardenPulls, readMergedPulls, readOpenPulls, type Merg
 import { gateChangesOf } from "./gate/mergedGateChanges.ts";
 import { ruleExceptions } from "./gate/ruleExceptions.ts";
 import { openInBrowser } from "./gate/openInBrowser.ts";
-import { readTiming, recordTiming, TIMING_FILE } from "./gate/timing.ts";
+import { fetchMain } from "./gate/mainCode.ts";
+import { recordTiming, TIMING_FILE } from "./gate/timing.ts";
 import { fetchHistoryBranch, sendHistory, sendNow } from "./gate/historyBranch.ts";
 import { formatStats, summarize } from "./gate/stats.ts";
 import { formatReviewKinds, REVIEW_KINDS } from "./gate/reviewKinds.ts";
 import { GARDEN_FILE, PROFILES } from "./gate/contract.ts";
+import { git } from "./git.ts";
 import { changedFiles, repositoryFiles, repositoryRoot } from "./gate/repository.ts";
 import {
     confirmReworded,
@@ -120,7 +123,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
-                           stdout (schemaVersion 7, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           stdout (schemaVersion 8, repository, days, generated, sources, now, later, garden, cost, work, rounds,
                            asked, parallel, structure, findings, exceptions, breakouts, flaky, machine, broken), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
@@ -372,20 +375,25 @@ async function main(argv: readonly string[]): Promise<number> {
             now: () => new Date(),
             catalog,
             wall: async (root: string) => (await runDoctor(root)).checks,
-            ci: (root: string, now: Date): Promise<CiView> =>
-                offline ? Promise.resolve({ state: "off", syncedTo: null, reason: "" }) : syncCi(root, now),
+            ci: async (root: string, now: Date): Promise<CiView> => {
+                if (offline) return { state: "off", syncedTo: null, reason: "" };
+                const [view, reason] = await Promise.all([syncCi(root, now), syncCiWaits(root, now)]);
+                return view.state === "synced" && reason !== "" ? { ...view, state: "unavailable", reason } : view;
+            },
             merged: (root: string) => (offline ? Promise.resolve(cachedPulls(root)) : readMergedPulls(root)),
-            exceptions: (root: string, lastGarden: string | null, now: Date) => {
-                const file = path.join(root, GARDEN_FILE);
-                const registry = existsSync(file) ? readGardenRegistry(readFileSync(file, "utf8")) : null;
-                return ruleExceptions({ root, registry, lastGarden, now });
+            exceptions: (root: string, ref: string, lastGarden: string | null, now: Date) => {
+                const file = git(root, ["show", `${ref}:${GARDEN_FILE}`]);
+                return ruleExceptions({ root, ref, registry: file === null ? null : readGardenRegistry(file), lastGarden, now });
             },
             gateChanges: (merged: MergedView, config: Config, since: Date) => {
                 const layout = gateLayout(config);
                 return gateChangesOf(merged, since, (file) => isGate(file, layout));
             },
-            fetchHistory: (root: string) => {
-                if (!offline) fetchHistoryBranch(root);
+            online: !offline,
+            fetch: (root: string) => {
+                if (offline) return;
+                fetchMain(root);
+                fetchHistoryBranch(root);
             },
             open: (root: string) => (offline ? Promise.resolve([]) : readOpenPulls(root)),
         };
@@ -459,7 +467,7 @@ async function main(argv: readonly string[]): Promise<number> {
         const runs = allRuns(root);
         const loaded = loadConfig(root, catalog);
         const change = "config" in loaded ? changeOf(root, loaded.config, runs) : null;
-        const facts = { reason: shipReason(root, runs, readTiming(inCommonDir(root, TIMING_FILE))), ...change };
+        const facts = { reason: shipReason(root, runs), ...change };
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
             gate: () => runCheck(root, false, false, { mode: "ship", ship: facts, without: LEFT_TO_CI }),

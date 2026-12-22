@@ -210,13 +210,14 @@ describe("the suwgate-history branch", () => {
                     }),
                 exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
                 gateChanges: () => [],
-                fetchHistory: fetchHistoryBranch,
+                online: false,
+                fetch: fetchHistoryBranch,
                 open: () => Promise.resolve([]),
             });
             const pull = (JSON.parse(result.text) as { cost: { pulls: Record<string, unknown>[] } }).cost.pulls[0] ?? {};
             return [pull["number"], pull["environment"], pull["kind"], pull["rounds"], (pull["stops"] as unknown[] | undefined)?.length];
         };
-        const expected = [7, "cloud", "feature", { first: 1, main: 0, ship: 0, review: 0, proof: 0, ci: 0, flaky: 0, change: 0 }, 1];
+        const expected = [7, "cloud", "feature", { first: 1, main: 0, ship: 0, review: 0, proof: 0, change: 0 }, 1];
 
         expect(await pullIn(laptop)).toEqual(expected);
         expect(await pullIn(cloud)).toEqual(expected);

@@ -18,7 +18,7 @@ const collectedPull: Pull = {
     kind: "bug fix",
     lines: 1,
     size: null,
-    commit: null,
+    mergeCommit: null,
     environment: "laptop",
     workMs: null,
     minutes: {},
@@ -46,7 +46,8 @@ function request(root: string, now: number, merged: readonly MergedPull[]): Dash
             }),
         exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
         gateChanges: () => [],
-        fetchHistory: () => undefined,
+        online: false,
+        fetch: () => undefined,
         open: () => Promise.resolve([]),
     };
 }
@@ -426,7 +427,7 @@ describe("suwgate dashboard", () => {
         execFileSync("git", ["checkout", "-q", "-b", "fix/b"], { cwd: root });
         const fixOld = write("export const old = 2;\nexport const fresh = 2;\n", "fix old", "2026-11-25T10:00:00Z");
         const layout = { profiles: ["library" as const], directories: {} };
-        const pull = (commit: string) => ({ ...collectedPull, commit });
+        const pull = (commit: string) => ({ ...collectedPull, mergeCommit: commit });
 
         expect(freshFix(root, layout, pull(fixFresh), "2026-11-10T00:00:00.000Z")).toBe(true);
         expect(freshFix(root, layout, pull(fixOld), "2026-11-10T00:00:00.000Z")).toBe(false);
@@ -451,7 +452,7 @@ describe("suwgate dashboard", () => {
         const fix = write([...rest, moving.replace("= 1", "= 2")], "fix the moved line", "2026-11-25T10:00:00Z");
         const layout = { profiles: ["library" as const], directories: {} };
 
-        expect(freshFix(root, layout, { ...collectedPull, commit: fix }, "2026-11-10T00:00:00.000Z")).toBe(false);
+        expect(freshFix(root, layout, { ...collectedPull, mergeCommit: fix }, "2026-11-10T00:00:00.000Z")).toBe(false);
     });
 
     it("AC-dashboard-21: dashboard --json prints the data as one object, writes no file and keeps the history as it was", () => {
@@ -463,7 +464,7 @@ describe("suwgate dashboard", () => {
 
         expect(result.exitCode).toBe(0);
         const json = JSON.parse(result.out) as { schemaVersion: number; days: number };
-        expect([json.schemaVersion, json.days]).toEqual([7, 7]);
+        expect([json.schemaVersion, json.days]).toEqual([8, 7]);
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
         expect(readFileSync(history, "utf8")).toBe(before);
         expect(suwgate(root, "dashboard", "--json", "--out", path.join(parent, "x.html")).exitCode).toBe(2);
