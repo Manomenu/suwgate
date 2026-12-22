@@ -86,7 +86,7 @@ describe("the gate changes merged into master", () => {
             { pull: 13, mergedAt: "2026-12-12T10:00:00Z", files: [".github/workflows/ci.yml"], reason: null },
         ]);
         expect(calls).toHaveLength(1);
-        expect(calls[0]?.join(" ")).toContain("number,headRefName,createdAt,mergedAt,body,files");
+        expect(calls[0]?.join(" ")).toContain("number,headRefName,createdAt,mergedAt,title,body,files,mergeCommit");
     });
 
     it("reads from the cache what it read before and asks GitHub only from the last merge on", async () => {

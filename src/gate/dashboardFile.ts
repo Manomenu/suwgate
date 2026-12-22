@@ -4,26 +4,27 @@ import path from "node:path";
 
 import { isProductCode, type CodeLayout } from "./contract.ts";
 import type { CiView } from "./ciHistory.ts";
+import { readCiWaits } from "./ciWaits.ts";
 import { loadConfig, type Catalog, type Config } from "./config.ts";
 import type { Commit } from "./coupling.ts";
-import { collectDashboard, hookRows, type DashboardData, type WallCheck } from "./dashboard.ts";
+import { collectDashboard, hookRows, type DashboardData, type Outdated, type WallCheck } from "./dashboard.ts";
 import { dashboardJson } from "./dashboardJson.ts";
 import { gardensOf } from "./dashboardGarden.ts";
 import { renderDashboard } from "./dashboardPage.ts";
 import type { Pull } from "./dashboardSpeed.ts";
 import { findingsOf, type MergedView } from "./findings.ts";
-import { inCommonDir } from "./history.ts";
+import { fixedBy } from "./fixedTests.ts";
+import { inCommonDir, suwgateVersion } from "./history.ts";
 import { allRecords } from "./historyBranch.ts";
 import { git } from "../git.ts";
-import { repositoryFiles, repositoryRoot } from "./repository.ts";
+import { filesAt, MAIN_BRANCH, mainRef, textsAt } from "./mainCode.ts";
+import { repositoryRoot } from "./repository.ts";
 import type { GateChange } from "./mergedGateChanges.ts";
 import type { RuleExceptions } from "./ruleExceptions.ts";
-import { partGraphs } from "./structure.ts";
-import { pastStructure } from "./structureHistory.ts";
+import { graphsAt, pastStructure } from "./structureHistory.ts";
 import type { BranchRef, OpenPull, Worktree } from "./dashboardWaiting.ts";
 
 const DASHBOARD_FILE = "suwgate-dashboard.html";
-const MAIN_BRANCH = "master";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const COMMIT_MARK = "\u0001";
 
@@ -36,9 +37,10 @@ export interface DashboardRequest {
     wall: (root: string) => Promise<readonly WallCheck[]>;
     ci: (root: string, now: Date) => Promise<CiView>;
     merged: (root: string) => Promise<MergedView>;
-    exceptions: (root: string, lastGarden: string | null, now: Date) => RuleExceptions;
+    exceptions: (root: string, ref: string, lastGarden: string | null, now: Date) => RuleExceptions;
     gateChanges: (merged: MergedView, config: Config, since: Date) => readonly GateChange[];
-    fetchHistory: (root: string) => void;
+    online: boolean;
+    fetch: (root: string) => void;
     open: (root: string) => Promise<readonly OpenPull[]>;
 }
 
@@ -73,15 +75,9 @@ function prepare(request: DashboardRequest): Prepared {
     return { root, config: loaded.config };
 }
 
-function mainRef(root: string): string {
-    return git(root, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${MAIN_BRANCH}`]) === null
-        ? MAIN_BRANCH
-        : `origin/${MAIN_BRANCH}`;
-}
-
 export function liveBranches(root: string): Set<string> {
     const listed =
-        git(root, ["for-each-ref", "--no-merged", MAIN_BRANCH, "--format=%(refname)", "refs/heads", "refs/remotes/origin"]) ?? "";
+        git(root, ["for-each-ref", "--no-merged", mainRef(root), "--format=%(refname)", "refs/heads", "refs/remotes/origin"]) ?? "";
     return new Set(
         listed
             .split("\n")
@@ -166,18 +162,10 @@ function removedLines(diff: string): Map<string, string[]> {
 }
 
 export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: string): boolean {
-    if (pull.commit === null) return false;
-    const before = git(root, [
-        "rev-list",
-        "-1",
-        "--first-parent",
-        `--before=${new Date(Date.parse(pull.mergedAt) - 1000).toISOString()}`,
-        mainRef(root),
-    ])?.trim();
-    const base = before === undefined || before === "" ? null : git(root, ["merge-base", before, pull.commit])?.trim();
-    if (base === undefined || base === null || base === "") return false;
+    if (pull.mergeCommit === null) return false;
+    const base = `${pull.mergeCommit}^1`;
     const changed = removedLines(
-        git(root, ["diff", "-U0", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", base, pull.commit]) ?? "",
+        git(root, ["diff", "-U0", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", base, pull.mergeCommit]) ?? "",
     );
     const limit = Date.parse(since) / 1000;
     return [...changed].some(([file, ranges]) => {
@@ -187,10 +175,36 @@ export function freshFix(root: string, layout: CodeLayout, pull: Pull, since: st
     });
 }
 
+const PACKAGE = "@maniumek/suwgate";
+const PINNED = /^[\^~]?(\d.*)$/;
+const MANIFEST = /^(?:[^/]+\/)?package\.json$/;
+
+function pinOf(manifest: string): string | null {
+    try {
+        const parsed = JSON.parse(manifest) as Record<string, Record<string, unknown> | undefined>;
+        const pin = parsed["devDependencies"]?.[PACKAGE] ?? parsed["dependencies"]?.[PACKAGE];
+        return typeof pin === "string" ? (PINNED.exec(pin)?.[1] ?? null) : null;
+    } catch {
+        return null;
+    }
+}
+
+function outdated(root: string, ref: string): Outdated | null {
+    const manifests = textsAt(
+        root,
+        ref,
+        filesAt(root, ref).filter((file) => MANIFEST.test(file)),
+    );
+    const main = [...manifests.values()].map(pinOf).find((pin) => pin !== null) ?? null;
+    const running = suwgateVersion();
+    return main !== null && running.localeCompare(main, "en", { numeric: true }) < 0 ? { running, main } : null;
+}
+
 async function collect(request: DashboardRequest, root: string, config: Config): Promise<DashboardData> {
     const now = request.now();
     const ci = await request.ci(root, now);
-    request.fetchHistory(root);
+    request.fetch(root);
+    const ref = mainRef(root);
     const { runs, events } = allRecords(root);
     const merged = await request.merged(root);
     const gardens = gardensOf(merged.pulls);
@@ -205,6 +219,7 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         now,
         runs,
         ci,
+        ciWaits: readCiWaits(root),
         pulls: { state: merged.state, reason: merged.reason, pulls: merged.pulls },
         liveBranches: liveBranches(root),
         wall: await request.wall(root),
@@ -213,14 +228,16 @@ async function collect(request: DashboardRequest, root: string, config: Config):
         askRules: askRules(root),
         findings: findingsOf(merged),
         fresh: (pull, since) => freshFix(root, config, pull, since),
-        code: partGraphs((file) => readFileSync(path.join(root, file), "utf8"), config.profiles, config.directories, repositoryFiles(root)),
-        past: pastStructure(root, mainRef(root), config, since, Math.min(now.getTime(), firstMeasured - DAY_MS)),
+        code: graphsAt(root, ref, config),
+        past: pastStructure(root, ref, config, since, Math.min(now.getTime(), firstMeasured - DAY_MS)),
         commits: masterCommits(root),
-        exceptions: request.exceptions(root, lastGarden, now),
+        exceptions: request.exceptions(root, ref, lastGarden, now),
         gateChanges: request.gateChanges(merged, config, new Date(lastGarden ?? since)),
         open: await request.open(root),
         branches: branchRefs(root),
         worktrees: worktrees(root),
+        fixedBy: fixedBy(root, ref, merged.pulls, request.online),
+        outdated: outdated(root, ref),
     });
 }
 

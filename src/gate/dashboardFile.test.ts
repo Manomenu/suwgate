@@ -18,7 +18,7 @@ const collectedPull: Pull = {
     kind: "bug fix",
     lines: 1,
     size: null,
-    commit: null,
+    mergeCommit: null,
     environment: "laptop",
     workMs: null,
     minutes: {},
@@ -42,11 +42,20 @@ function request(root: string, now: number, merged: readonly MergedPull[]): Dash
             Promise.resolve({
                 state: "read",
                 reason: "",
-                pulls: merged.map((pull) => ({ ...pull, reviewed: false, findings: [], files: [], gateSection: false, gateReason: null })),
+                pulls: merged.map((pull) => ({
+                    ...pull,
+                    reviewed: false,
+                    saysNoReview: false,
+                    findings: [],
+                    files: [],
+                    gateSection: false,
+                    gateReason: null,
+                })),
             }),
         exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
         gateChanges: () => [],
-        fetchHistory: () => undefined,
+        online: false,
+        fetch: () => undefined,
         open: () => Promise.resolve([]),
     };
 }
@@ -97,7 +106,7 @@ describe("suwgate dashboard", () => {
         expect(result.exitCode).toBe(0);
         expect(result.out).toBe(path.join(root, ".git", "suwgate-dashboard.html"));
         const html = readFileSync(result.out, "utf8");
-        for (const id of ["attention", "cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions"])
+        for (const id of ["attention", "cost", "work", "rounds", "asked", "structure", "findings", "exceptions"])
             expect(html).toContain(`<section id="${id}"`);
         expect(html).toContain("last 90 days");
     });
@@ -128,7 +137,7 @@ describe("suwgate dashboard", () => {
 
         const html = readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8");
 
-        expect(html.match(/No data/g)?.length).toBeGreaterThanOrEqual(6);
+        expect(html.match(/No data/g)?.length).toBeGreaterThanOrEqual(5);
     });
 
     it("AC-dashboard-25: makes the page when GitHub cannot be asked and says why, and asks GitHub nothing with --no-ci", () => {
@@ -323,6 +332,64 @@ describe("suwgate dashboard", () => {
         ]);
     });
 
+    it("AC-dashboard-77: compares the suwgate that counts the page with the version master pins, in the root or one folder down, and says nothing when master names no version", async () => {
+        const root = repository("pinned");
+        const kindsWith = async (file: string, pin: string) => {
+            mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+            writeFileSync(path.join(root, file), JSON.stringify({ devDependencies: { "@maniumek/suwgate": pin } }));
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", pin], { cwd: root });
+            const json = JSON.parse((await dashboardAsJson(request(root, Date.now(), []))).text) as { now: { kind: string }[] };
+            return json.now.map((item) => item.kind).filter((kind) => kind === "outdated");
+        };
+
+        expect(await kindsWith("Web/package.json", "^999.0.0")).toEqual(["outdated"]);
+        expect(await kindsWith("Web/package.json", "0.0.1")).toEqual([]);
+        expect(await kindsWith("Web/package.json", "catalog:")).toEqual([]);
+        expect(await kindsWith("Web/package.json", "workspace:*")).toEqual([]);
+        expect(await kindsWith("package.json", "999.0.0")).toEqual(["outdated"]);
+    });
+
+    it("AC-dashboard-78: takes the structure, the pairs and the exceptions from master whatever branch and files the folder has", () => {
+        const root = repository("master-not-folder");
+        const save = (files: Record<string, string>) => {
+            for (const [file, content] of Object.entries(files)) {
+                mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+                writeFileSync(path.join(root, file), content);
+            }
+        };
+        const commit = (files: Record<string, string>) => {
+            save(files);
+            execFileSync("git", ["add", "."], { cwd: root });
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "change"], { cwd: root });
+        };
+        const registry = (number: string) =>
+            JSON.stringify({ numbers: [{ number, file: "src/a.ts", context: "a limit", since: "2026-12-01", proposal: "remove" }] });
+        const counted = () => {
+            const json = JSON.parse(suwgate(root, "dashboard", "--json", "--no-ci").out) as {
+                structure: { files: number; reach: { value: number }; worst: { file: string }[] }[];
+                exceptions: { groups: { items: { what: string }[] }[] };
+            };
+            return {
+                parts: json.structure.map((part) => [part.files, part.reach.value, part.worst.map((worst) => worst.file)]),
+                exceptions: json.exceptions.groups.flatMap((group) => group.items.map((item) => item.what)),
+            };
+        };
+        commit({
+            "src/a.ts": 'import { b } from "./b.ts";\nexport const a = b;\n',
+            "src/b.ts": "export const b = 1;\n",
+            "suwgate-garden.yml": registry("on master"),
+        });
+        execFileSync("git", ["checkout", "-q", "-b", "feature/x"], { cwd: root });
+        commit({ "src/b.ts": 'import { a } from "./a.ts";\nexport const b = a;\n', "suwgate-garden.yml": registry("on the branch") });
+        save({
+            "src/c.ts": 'import { a } from "./a.ts";\nexport const c = a;\n',
+            "suwgate.yml": "profiles: [library]\nguards:\n  skip: []\n",
+        });
+
+        expect(counted()).toEqual({ parts: [[2, 75, ["src/b.ts"]]], exceptions: ["on master"] });
+    });
+
     it("AC-dashboard-49: lists in --json the files of a part by commits on master since the last garden times reach, leaving out one changed once that reaches no other file, and AC-dashboard-58 the pairs changed together that do not depend on each other", () => {
         const root = repository("structure");
         const commit = (files: Record<string, string>) => {
@@ -426,7 +493,7 @@ describe("suwgate dashboard", () => {
         execFileSync("git", ["checkout", "-q", "-b", "fix/b"], { cwd: root });
         const fixOld = write("export const old = 2;\nexport const fresh = 2;\n", "fix old", "2026-11-25T10:00:00Z");
         const layout = { profiles: ["library" as const], directories: {} };
-        const pull = (commit: string) => ({ ...collectedPull, commit });
+        const pull = (commit: string) => ({ ...collectedPull, mergeCommit: commit });
 
         expect(freshFix(root, layout, pull(fixFresh), "2026-11-10T00:00:00.000Z")).toBe(true);
         expect(freshFix(root, layout, pull(fixOld), "2026-11-10T00:00:00.000Z")).toBe(false);
@@ -451,7 +518,7 @@ describe("suwgate dashboard", () => {
         const fix = write([...rest, moving.replace("= 1", "= 2")], "fix the moved line", "2026-11-25T10:00:00Z");
         const layout = { profiles: ["library" as const], directories: {} };
 
-        expect(freshFix(root, layout, { ...collectedPull, commit: fix }, "2026-11-10T00:00:00.000Z")).toBe(false);
+        expect(freshFix(root, layout, { ...collectedPull, mergeCommit: fix }, "2026-11-10T00:00:00.000Z")).toBe(false);
     });
 
     it("AC-dashboard-21: dashboard --json prints the data as one object, writes no file and keeps the history as it was", () => {
@@ -463,7 +530,7 @@ describe("suwgate dashboard", () => {
 
         expect(result.exitCode).toBe(0);
         const json = JSON.parse(result.out) as { schemaVersion: number; days: number };
-        expect([json.schemaVersion, json.days]).toEqual([7, 7]);
+        expect([json.schemaVersion, json.days]).toEqual([8, 7]);
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
         expect(readFileSync(history, "utf8")).toBe(before);
         expect(suwgate(root, "dashboard", "--json", "--out", path.join(parent, "x.html")).exitCode).toBe(2);

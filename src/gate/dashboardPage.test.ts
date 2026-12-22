@@ -4,7 +4,7 @@ import type { DashboardInput } from "./dashboard.ts";
 import { collected, gardened, gardenPull, many, run, shipped, withPulls } from "./dashboardTesting.ts";
 import { INFO_TOGGLE, renderDashboard } from "./dashboardPage.ts";
 
-const SECTIONS = ["cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions", "garden"];
+const SECTIONS = ["cost", "work", "rounds", "asked", "structure", "findings", "exceptions", "garden"];
 
 function page(overrides: Partial<DashboardInput> = {}): string {
     return renderDashboard(collected(overrides));
@@ -112,7 +112,7 @@ describe("the dashboard page", () => {
     it("AC-dashboard-10: says no data in every question without runs, and its ⓘ says what records it", () => {
         const html = page({ runs: [] });
 
-        for (const id of ["cost", "work", "rounds", "asked", "parallel", "structure"]) {
+        for (const id of ["cost", "work", "rounds", "asked", "structure"]) {
             expect(text(section(html, id))).toContain("No data:");
             expect(section(html, id)).toContain("recorded by");
         }
@@ -136,7 +136,7 @@ describe("the dashboard page", () => {
             expect(own.slice(0, own.indexOf("</h2>"))).toContain('class="info"');
             const tip = own.slice(own.indexOf('class="tip"'));
             expect(tip.indexOf("👁")).toBeLessThan(tip.indexOf(">counts<"));
-            if (id !== "parallel" && id !== "garden") expect(tip.indexOf(">counts<")).toBeLessThan(tip.indexOf("trend: does it grow"));
+            if (id !== "garden") expect(tip.indexOf(">counts<")).toBeLessThan(tip.indexOf("trend: does it grow"));
         }
     });
 
@@ -328,7 +328,7 @@ describe("the dashboard page", () => {
         expect(html).toContain("tr.gq{display:none}");
     });
 
-    it("AC-dashboard-61: shows the sum of question 9 against its threshold, with a small line that opens the sum after each pull request with the threshold and a table", () => {
+    it("AC-dashboard-61: shows the sum of question 8 against its threshold, with a small line that opens the sum after each pull request with the threshold and a table", () => {
         const html = page(busy());
         const own = section(html, "garden");
 
@@ -344,7 +344,7 @@ describe("the dashboard page", () => {
         expect(text(own)).toContain("#40 feature · small laptop 60 min 60 min 0");
     });
 
-    it("AC-dashboard-61, AC-gate-changes-3: lists in question 9 one row per kind of work with its count and source, its items behind a click, and no row for a kind without work", () => {
+    it("AC-dashboard-61, AC-gate-changes-3: lists in question 8 one row per kind of work with its count and source, its items behind a click, and no row for a kind without work", () => {
         const own = section(
             page({
                 ...busy(),
@@ -357,7 +357,7 @@ describe("the dashboard page", () => {
 
         expect(text(own)).toContain("gate changes to check 1 gate files");
         expect(text(own)).toContain("#139 · suwgate.yml, ci.yml · “the cloud has no browser”");
-        expect(text(own)).toContain("exceptions whose code changed 1 question 8");
+        expect(text(own)).toContain("exceptions whose code changed 1 question 7");
         expect(text(own)).toContain("retry when fetching prices · a.ts");
         expect(own).toContain('<input class="pickin" type="checkbox" id="gq-gateChanges"><label class="opens open" for="gq-gateChanges">');
         expect(own).toMatch(/<tr class="gq gq-gateChanges sub last">/);
@@ -369,8 +369,8 @@ describe("the dashboard page", () => {
         const nav = html.slice(html.indexOf('<nav class="grail">'), html.indexOf("</nav>"));
 
         expect(text(nav)).toContain("Speed ⓘ 1 Cost of a change ⚠ 1 2 Where the agent's time goes ⚠ 1");
-        expect(text(nav)).toContain("Quality ⓘ 6 Structure of the code 7 Mistakes 8 Exceptions to the rules");
-        expect(text(nav)).toMatch(/Exceptions to the rules (⚠ \d+ )?9 What waits for garden $/);
+        expect(text(nav)).toContain("Quality ⓘ 5 Structure of the code 6 Mistakes 7 Exceptions to the rules");
+        expect(text(nav)).toMatch(/Exceptions to the rules (⚠ \d+ )?8 What waits for garden $/);
     });
 
     it("escapes every data value", () => {

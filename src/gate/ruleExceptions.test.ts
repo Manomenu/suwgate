@@ -108,7 +108,7 @@ describe("the exceptions to the rules", () => {
             "b.test.ts": `test.${SKIP}(\n    isMobile,\n    "no touch screen",\n);\n`,
         });
 
-        const found = ruleExceptions({ root, registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
+        const found = ruleExceptions({ root, ref: "master", registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
 
         expect(
             found.disabledGuards.map(({ place, reason }) => ({ place, reason })).toSorted((a, b) => (a.place < b.place ? -1 : 1)),
@@ -127,7 +127,13 @@ describe("the exceptions to the rules", () => {
         commit("2026-12-05T12:00:00", FILES);
         commit("2026-12-10T12:00:00", { "src/a.ts": "export function retryLocked() {}\nexport const more = 1;\n" });
 
-        const found = ruleExceptions({ root, registry: null, lastGarden: "2026-12-08T12:00:00", now: new Date("2026-12-17T12:00:00") });
+        const found = ruleExceptions({
+            root,
+            ref: "master",
+            registry: null,
+            lastGarden: "2026-12-08T12:00:00",
+            now: new Date("2026-12-17T12:00:00"),
+        });
 
         expect(
             found.disabledGuards
@@ -147,6 +153,18 @@ describe("the exceptions to the rules", () => {
         expect(statusOf(found.disabledGuards, "src/a.test.ts:1")).toEqual({ status: "not changed since the garden", at: "2026-12-08" });
     });
 
+    it("AC-dashboard-78: reads the code of the main branch, not the files and the branch of this checkout", () => {
+        const { root, commit } = repository();
+        commit("2026-12-05T12:00:00", { "suwgate.yml": "profiles: [library]\n", "a.test.ts": `test.${SKIP}(true, "no clock");\n` });
+        execFileSync("git", ["checkout", "-q", "-b", "feature/x"], { cwd: root });
+        commit("2026-12-06T12:00:00", { "b.test.ts": `test.${SKIP}(true, "on the branch");\n` });
+        writeFileSync(path.join(root, "a.test.ts"), "");
+
+        const found = ruleExceptions({ root, ref: "master", registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00Z") });
+
+        expect(found.disabledGuards.map((item) => [item.place, item.since])).toEqual([["a.test.ts:1", "2026-12-05"]]);
+    });
+
     it("AC-dashboard-56: takes a switched-off test only from code, never from a string, a template text or a fixture", () => {
         const { root, commit } = repository();
         commit("2026-12-05T12:00:00", {
@@ -163,7 +181,7 @@ describe("the exceptions to the rules", () => {
             "fixtures/c.test.ts": `test.${SKIP}(fixture, "a fixture of a test");\n`,
         });
 
-        const found = ruleExceptions({ root, registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
+        const found = ruleExceptions({ root, ref: "master", registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
 
         expect(found.disabledGuards.map((item) => item.place)).toEqual(["src/b.test.ts:6"]);
     });
@@ -173,8 +191,14 @@ describe("the exceptions to the rules", () => {
         commit("2026-12-05T12:00:00", FILES);
         commit("2026-12-10T12:00:00", { "run.sh": "#!/usr/bin/env bash\n# shellcheck disable=SC2086,SC2046\n" });
 
-        const never = ruleExceptions({ root, registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
-        const before = ruleExceptions({ root, registry: null, lastGarden: "2026-12-08T12:00:00", now: new Date("2026-12-17T12:00:00") });
+        const never = ruleExceptions({ root, ref: "master", registry: null, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
+        const before = ruleExceptions({
+            root,
+            ref: "master",
+            registry: null,
+            lastGarden: "2026-12-08T12:00:00",
+            now: new Date("2026-12-17T12:00:00"),
+        });
 
         expect(new Set(never.disabledGuards.map((item) => item.status.status))).toEqual(new Set(["its code changed: garden checks"]));
         expect(statusOf(before.disabledGuards, "run.sh:2")).toEqual({ status: "its code changed: garden checks" });
@@ -186,7 +210,13 @@ describe("the exceptions to the rules", () => {
         commit("2026-12-05T12:00:00", FILES);
         commit("2026-12-10T12:00:00", { "src/a.ts": "export function retryLocked() {}\nexport const more = 1;\n" });
 
-        const { workarounds } = ruleExceptions({ root, registry: REGISTRY, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
+        const { workarounds } = ruleExceptions({
+            root,
+            ref: "master",
+            registry: REGISTRY,
+            lastGarden: null,
+            now: new Date("2026-12-17T12:00:00"),
+        });
 
         expect(workarounds).toEqual([
             {
@@ -210,7 +240,7 @@ describe("the exceptions to the rules", () => {
         const { root, commit } = repository();
         commit("2026-12-05T12:00:00", { "suwgate.yml": "profiles: [library]\n" });
 
-        const found = ruleExceptions({ root, registry: REGISTRY, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
+        const found = ruleExceptions({ root, ref: "master", registry: REGISTRY, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
 
         expect(found.unbackedNumbers?.map((item) => [item.what, item.place, item.reason, item.since, item.status])).toEqual([
             ["5 MB", "src/gate/history.ts", "less loses runs, more slows the reading", "2026-12-02", { status: "ask you" }],
@@ -234,9 +264,15 @@ describe("the exceptions to the rules", () => {
         commit("2026-12-05T12:00:00", { "suwgate.yml": "profiles: [library]\n" });
 
         expect(
-            ruleExceptions({ root, registry: { workarounds: [], numbers: [], promises: [] }, lastGarden: null, now: new Date() }),
+            ruleExceptions({
+                root,
+                ref: "master",
+                registry: { workarounds: [], numbers: [], promises: [] },
+                lastGarden: null,
+                now: new Date(),
+            }),
         ).toEqual({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] });
-        expect(ruleExceptions({ root, registry: null, lastGarden: null, now: new Date() })).toEqual({
+        expect(ruleExceptions({ root, ref: "master", registry: null, lastGarden: null, now: new Date() })).toEqual({
             workarounds: null,
             disabledGuards: [],
             unbackedNumbers: null,

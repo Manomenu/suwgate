@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { askedOf, parseTiming, recordTiming, stepOf, summarizeTiming, type TimingEvent, timingEvent } from "./timing.ts";
+import { askedOf, parseTiming, recordTiming, stepOf, summarizeTiming, type TimingEvent, timingEvent, workOf } from "./timing.ts";
 
 const START = Date.parse("2026-12-01T10:00:00Z");
 const MINUTE = 60_000;
@@ -79,6 +79,16 @@ describe("recording", () => {
         expect(stepOf("git status")).toBeNull();
     });
 
+    it("AC-dashboard-40: names the opening and the merge of a pull request through gh api too, and not a read of it", () => {
+        expect(stepOf('gh api repos/o/r/pulls -f title="A" -f head=b -f base=master')).toBe("pull request: open");
+        expect(stepOf('gh api -X POST "repos/{owner}/{repo}/pulls" --input body.json --jq .number')).toBe("pull request: open");
+        expect(stepOf("gh api -X PUT repos/o/r/pulls/12/merge -f merge_method=squash")).toBe("merge");
+        expect(stepOf("gh api repos/o/r/pulls/12/ccr/auto_merge -X PUT -f merge_method=squash")).toBe("merge");
+        expect(stepOf("gh api repos/o/r/pulls?state=open")).toBeNull();
+        expect(stepOf("gh api repos/o/r/pulls")).toBeNull();
+        expect(stepOf("gh api -X PATCH repos/o/r/pulls/12 -f body=x")).toBeNull();
+    });
+
     it("does not take a step named inside a quoted message for the step itself", () => {
         expect(stepOf('gh pr create --title x --body "Ran suwgate ship; CI green"')).toBe("pull request: open");
         expect(stepOf("git commit -m 'Run suwgate step before push'")).toBe("git: commit");
@@ -138,6 +148,26 @@ describe("recording", () => {
 
         expect(timingEvent(background, now, file, tmpdir())?.background).toBe(true);
         expect(timingEvent(forked, now, file, tmpdir())).toBeNull();
+    });
+
+    it("AC-dashboard-37: the person's prompt records when the agent last wrote before it, read from the transcript", () => {
+        const folder = mkdtempSync(path.join(tmpdir(), "suwgate-timing-"));
+        const transcript = path.join(folder, "transcript.jsonl");
+        const entries = [
+            { type: "assistant", timestamp: at(3) },
+            { type: "assistant", timestamp: at(4) },
+            { type: "user", timestamp: at(500) },
+        ];
+        writeFileSync(transcript, entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+        const prompt = (transcript_path: string) =>
+            timingEvent(hook({ hook_event_name: "UserPromptSubmit", transcript_path }), new Date(START), "none", folder);
+
+        const known = prompt(transcript);
+        const unknown = prompt(path.join(folder, "gone.jsonl"));
+        rmSync(folder, { recursive: true, force: true });
+
+        expect(known?.quietSince).toBe(at(4));
+        expect(unknown).not.toHaveProperty("quietSince");
     });
 
     it("ignores input that is not a hook's", () => {
@@ -232,15 +262,18 @@ describe("summary", () => {
         expect(summarizeTiming(refused, 7, new Date(START + 60 * MINUTE)).workMs).toBe(21 * MINUTE);
     });
 
-    it("closes a skill of the main session at the person's prompt when the turn was interrupted without a stop", () => {
-        const interrupted: TimingEvent[] = [
+    it("closes a skill of a turn without a stop where the agent last wrote, or at its last event when nobody recorded that", () => {
+        const interrupted = (prompt: Partial<TimingEvent>): TimingEvent[] => [
             { at: at(0), event: "PostToolUse", session: "s", skill: "a:x", durationMs: 0 },
-            { at: at(2), event: "UserPromptSubmit", session: "s" },
-            { at: at(3), event: "Stop", session: "s" },
+            { at: at(1), event: "PostToolUse", session: "s", step: "git: push", durationMs: 0 },
+            { at: at(90), event: "UserPromptSubmit", session: "s", ...prompt },
+            { at: at(91), event: "Stop", session: "s" },
             { at: at(120), event: "UserPromptSubmit", session: "s" },
         ];
+        const workMs = (prompt: Partial<TimingEvent>) => summarizeTiming(interrupted(prompt), 7, new Date(START + 180 * MINUTE)).workMs;
 
-        expect(summarizeTiming(interrupted, 7, new Date(START + 180 * MINUTE)).workMs).toBe(2 * MINUTE);
+        expect(workMs({ quietSince: at(2) })).toBe(2 * MINUTE);
+        expect(workMs({})).toBe(MINUTE);
     });
 
     it("counts parallel permission prompts answered together once in time, not once per prompt", () => {
@@ -261,11 +294,11 @@ describe("summary", () => {
         const summary = summarizeTiming(events, 7, new Date(START + 200 * MINUTE));
 
         expect(summary.kinds.map((row) => [row.kind, minutes(row.totalMs), row.times])).toEqual([
-            ["own work", 13, 0],
             ["ci", 10, 1],
+            ["pull request and proof", 1 + 5000 / MINUTE + 6, 3],
+            ["own work", 7, 0],
             ["gate", 4, 1],
             ["review", 3, 1],
-            ["pull request and proof", 1 + 5000 / MINUTE, 2],
         ]);
         expect(summary.kinds.find((row) => row.kind === "gate")?.medianMs).toBe(4 * MINUTE);
     });
@@ -299,5 +332,41 @@ describe("summary", () => {
         const summary = summarizeTiming(events, 1, new Date(START + 3 * 24 * 60 * MINUTE));
 
         expect([summary.workMs, summary.permission.times]).toEqual([0, 0]);
+    });
+});
+
+describe("the agent's work on a branch", () => {
+    const step = (minute: number, more: Partial<TimingEvent> = {}): TimingEvent => ({
+        at: at(minute),
+        event: "PostToolUse",
+        session: "s",
+        branch: "feature/a",
+        step: "git: commit",
+        durationMs: 0,
+        ...more,
+    });
+    const prompt = (minute: number, more: Partial<TimingEvent> = {}): TimingEvent => ({
+        at: at(minute),
+        event: "UserPromptSubmit",
+        session: "s",
+        branch: "feature/a",
+        ...more,
+    });
+    const activeMinutes = (events: readonly TimingEvent[]) => workOf(events, "feature/a").activeMs / MINUTE;
+
+    it("AC-dashboard-37: leaves out the night before the person's next message when the end of the turn was not recorded", () => {
+        expect(activeMinutes([step(0), step(10), prompt(500), step(505)])).toBe(15);
+    });
+
+    it("AC-dashboard-37: counts the turn up to where the agent last wrote when the prompt recorded it", () => {
+        expect(activeMinutes([step(0), step(10), prompt(500, { quietSince: at(14) }), step(505)])).toBe(19);
+        expect(activeMinutes([step(0), step(10), prompt(500, { quietSince: at(8) }), step(505)])).toBe(15);
+    });
+
+    it("AC-dashboard-37: gives the time between two events to the branch of the later one, never twice", () => {
+        const events = [step(0), step(10, { branch: "feature/b" }), step(14)];
+
+        expect(activeMinutes(events)).toBe(4);
+        expect(workOf(events, "feature/b").activeMs).toBe(10 * MINUTE);
     });
 });

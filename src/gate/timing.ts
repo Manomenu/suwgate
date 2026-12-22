@@ -12,13 +12,15 @@ const TAIL_BYTES = 64 * 1024;
 const MAIN = "main";
 
 export const PROOF_RECORD = "proof: record";
+export const PULL_OPEN = "pull request: open";
+export const PROOF_SKILL = "suwagent:pr-proof";
 
 const STEPS: readonly (readonly [RegExp, string])[] = [
     [/(?:suwgate|cli\.ts)\s+ship\b/, "gate: suwgate ship"],
     [/(?:suwgate|cli\.ts)\s+step\b/, "gate: suwgate step"],
     [/\bgh\s+pr\s+checks\b[^|;&]*--watch|\bgh\s+run\s+watch\b/, "ci: wait"],
-    [/\bgh\s+pr\s+create\b/, "pull request: open"],
-    [/\bgh\s+pr\s+merge\b/, "merge"],
+    [/\bgh\s+pr\s+create\b|\bgh\s+api\b(?=[^|;&]*\/pulls(?:\s|$))(?=[^|;&]*\s(?:-f|-F|--field|--raw-field|--input|POST)\b)/, PULL_OPEN],
+    [/\bgh\s+pr\s+merge\b|\bgh\s+api\b[^|;&]*\/pulls\/\d+\/(?:merge|ccr\/auto_merge)\b/, "merge"],
     [/\bjust\s+(?:record|screenshot)\b/, PROOF_RECORD],
     [/\bgit\s+commit\b/, "git: commit"],
     [/\bgit\s+push\b/, "git: push"],
@@ -39,10 +41,12 @@ export interface TimingEvent {
     ruleOffered?: boolean;
     durationMs?: number;
     background?: true;
+    quietSince?: string;
 }
 
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\s|$)/g;
 const QUOTED = /"(?:\\.|[^"\\])*"|'[^']*'/g;
+const QUOTED_ADDRESS = /(["'])([\w.{}/-]+\/[\w.{}/-]+)\1/g;
 
 const ASKED_WORDS = 3;
 const ASKED_PARTS = 4;
@@ -70,7 +74,7 @@ export function askedOf(tool: string, command: string | undefined): string {
 }
 
 export function stepOf(command: string): string | null {
-    const unquoted = command.replace(HEREDOC, "").replace(QUOTED, "''");
+    const unquoted = command.replace(HEREDOC, "").replace(QUOTED_ADDRESS, "$2").replace(QUOTED, "''");
     return STEPS.find(([pattern]) => pattern.test(unquoted))?.[1] ?? null;
 }
 
@@ -110,6 +114,23 @@ function checkoutBranch(cwd: string | undefined): string | undefined {
     return undefined;
 }
 
+function lastReplyAt(transcript: string | undefined): string | undefined {
+    if (transcript === undefined) return undefined;
+    return tail(transcript)
+        .split("\n")
+        .flatMap((line) => {
+            try {
+                const entry = JSON.parse(line) as { type?: unknown; timestamp?: unknown } | null;
+                return entry?.type === "assistant" && typeof entry.timestamp === "string" && !Number.isNaN(Date.parse(entry.timestamp))
+                    ? [entry.timestamp]
+                    : [];
+            } catch {
+                return [];
+            }
+        })
+        .at(-1);
+}
+
 const mine = (file: string, session: string, agent: string | undefined): TimingEvent[] =>
     parseTiming(tail(file)).filter((event) => event.session === session && event.agent === agent);
 
@@ -146,7 +167,11 @@ export function timingEvent(input: string, now: Date, file: string, where: strin
         ...(branch === undefined ? {} : { branch }),
     };
     if (event === "SubagentStart" || event === "SubagentStop") return { ...base, agentType: text(hook["agent_type"]) ?? "agent" };
-    if (event === "Stop" || event === "UserPromptSubmit") return base;
+    if (event === "Stop") return base;
+    if (event === "UserPromptSubmit") {
+        const quietSince = lastReplyAt(text(hook["transcript_path"]));
+        return { ...base, ...(quietSince === undefined ? {} : { quietSince }) };
+    }
     const tool = text(hook["tool_name"]) ?? "tool";
     if (event === "PermissionRequest")
         return {
@@ -221,10 +246,20 @@ interface Wait {
 const contextOf = (event: TimingEvent): string => event.agent ?? MAIN;
 const time = (event: TimingEvent): number => Date.parse(event.at);
 
-function turnEnd(events: readonly TimingEvent[]): { stop: TimingEvent | undefined; prompt: TimingEvent | undefined } {
-    const promptAt = events.findIndex((event) => event.event === "UserPromptSubmit");
-    const turn = promptAt === -1 ? events : events.slice(0, promptAt);
-    return { stop: turn.findLast((event) => event.event === "Stop"), prompt: events[promptAt] };
+const isPrompt = (event: TimingEvent): boolean => event.event === "UserPromptSubmit";
+
+function quietFrom(before: TimingEvent, prompt: TimingEvent): number {
+    const quiet = prompt.quietSince === undefined ? time(before) : Date.parse(prompt.quietSince);
+    return Math.min(Math.max(quiet, time(before)), time(prompt));
+}
+
+function turnEnd(skill: TimingEvent, later: readonly TimingEvent[]): number | null {
+    const promptAt = later.findIndex(isPrompt);
+    const turn = promptAt === -1 ? later : later.slice(0, promptAt);
+    const stop = turn.findLast((event) => event.event === "Stop");
+    if (stop !== undefined) return time(stop);
+    const prompt = later[promptAt];
+    return prompt === undefined ? null : quietFrom(turn.at(-1) ?? skill, prompt);
 }
 
 function waitsOf(events: readonly TimingEvent[]): Wait[] {
@@ -241,6 +276,8 @@ function waitsOf(events: readonly TimingEvent[]): Wait[] {
     });
 }
 
+const skillName = (skill: string): string => `skill ${skill}`;
+
 function spansOf(events: readonly TimingEvent[]): Span[] {
     return events.flatMap((event, index): Span[] => {
         const later = events.slice(index + 1);
@@ -256,16 +293,15 @@ function spansOf(events: readonly TimingEvent[]): Span[] {
             return [{ ...base, name: event.step, inner: null, start: time(event) - durationMs, end: time(event), active: durationMs }];
         }
         if (event.skill !== undefined) {
-            const turn = turnEnd(later);
-            const endOfTurn = turn.stop ?? turn.prompt;
-            const close = later.find(
+            const inMain = base.context === MAIN;
+            const next = later.find(
                 (other) =>
                     (contextOf(other) === base.context && other.skill !== undefined) ||
-                    (base.context === MAIN ? other === endOfTurn : other.event === "SubagentStop" && other.agent === event.agent),
+                    (!inMain && other.event === "SubagentStop" && other.agent === event.agent),
             );
-            if (close === undefined) return [];
-            const name = `skill ${event.skill}`;
-            return [{ ...base, name, inner: base.context, start: time(event), end: time(close), active: 0 }];
+            const ends = [next === undefined ? null : time(next), inMain ? turnEnd(event, later) : null].filter((end) => end !== null);
+            if (ends.length === 0) return [];
+            return [{ ...base, name: skillName(event.skill), inner: base.context, start: time(event), end: Math.min(...ends), active: 0 }];
         }
         return [];
     });
@@ -312,9 +348,16 @@ function kindOf(name: string): WorkKind | null {
     if (name.startsWith("gate: ")) return "gate";
     if (name.startsWith("ci: ")) return "ci";
     if (name === REVIEWER) return "review";
-    if (name.startsWith("pull request") || name.startsWith("proof: ") || name === "merge") return "pull request and proof";
+    if (name === skillName(PROOF_SKILL) || name.startsWith("pull request") || name.startsWith("proof: ") || name === "merge")
+        return "pull request and proof";
     if (name.startsWith("git: ")) return "commit and push";
     return null;
+}
+
+function ownMsOf(span: Span, spans: readonly Span[]): number {
+    if (span.inner === null) return span.active;
+    const nested = spans.filter((other) => other !== span && kindOf(other.name) !== null && within(other, span));
+    return Math.max(0, span.active - nested.reduce((sum, other) => sum + other.active, 0));
 }
 
 export interface TimingSummary {
@@ -360,7 +403,7 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
         const { spans, roots, waits } = sessionSpans(recent.filter((event) => event.session === session));
         for (const span of spans) {
             const kind = kindOf(span.name);
-            if (kind !== null) kinds.set(kind, [...(kinds.get(kind) ?? []), span.active]);
+            if (kind !== null) kinds.set(kind, [...(kinds.get(kind) ?? []), ownMsOf(span, spans)]);
         }
         workMs += roots.reduce((sum, span) => sum + span.active, 0);
         for (const wait of waits) {
@@ -395,20 +438,23 @@ export function summarizeTiming(events: readonly TimingEvent[], days: number, no
 
 const PAUSES: ReadonlySet<string> = new Set(["Stop", "PermissionRequest"]);
 
-function activeMs(events: readonly TimingEvent[]): number {
+function activeMs(events: readonly TimingEvent[], branch: string): number {
     let total = 0;
     for (const session of new Set(events.map((event) => event.session))) {
         const own = events.filter((event) => event.session === session).toSorted((a, b) => time(a) - time(b));
         own.forEach((event, index) => {
             const next = own[index + 1];
-            if (next !== undefined && !PAUSES.has(event.event)) total += time(next) - time(event);
+            if (next === undefined || PAUSES.has(event.event)) return;
+            if ((next.branch ?? event.branch) !== branch) return;
+            total += (isPrompt(next) ? quietFrom(event, next) : time(next)) - time(event);
         });
     }
     return total;
 }
 
-export function workOf(events: readonly TimingEvent[]): { activeMs: number; kinds: Record<WorkKind, number> } {
-    const active = activeMs(events);
+export function workOf(all: readonly TimingEvent[], branch: string): { activeMs: number; kinds: Record<WorkKind, number> } {
+    const active = activeMs(all, branch);
+    const events = all.filter((event) => event.branch === branch);
     const last = events.reduce((latest, event) => Math.max(latest, time(event)), 0);
     const measured = summarizeTiming(events, Number.POSITIVE_INFINITY, new Date(last)).kinds.filter((row) => row.kind !== "own work");
     const kinds: Record<WorkKind, number> = { gate: 0, ci: 0, review: 0, "pull request and proof": 0, "commit and push": 0, "own work": 0 };

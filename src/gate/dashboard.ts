@@ -1,10 +1,10 @@
 import type { CiView } from "./ciHistory.ts";
+import type { CiWait } from "./ciWaits.ts";
 import { CHANCE, type Commit } from "./coupling.ts";
 import type { PastDay } from "./structureHistory.ts";
 import {
     asked,
     cost,
-    parallel,
     pullOf,
     rounds,
     sized,
@@ -14,16 +14,16 @@ import {
     type Cost,
     type Frame,
     type MergedPull,
-    type Parallel,
     type Pull,
     type Rounds,
     type Sizes,
     type WorkRow,
 } from "./dashboardSpeed.ts";
-import { gardenSum, gardensOf, type GardenSum, type GardenView } from "./dashboardGarden.ts";
+import { gardenSum, gardensOf, isGardenBranch, type GardenSum, type GardenView } from "./dashboardGarden.ts";
 import { exceptions, findings, structure, type CodePart, type Exceptions, type Findings, type StructurePart } from "./dashboardQuality.ts";
 import type { WorstFile } from "./coupling.ts";
 import type { FindingsView, ReviewFinding } from "./findings.ts";
+import type { FixedBy } from "./fixedTests.ts";
 import type { GateChange } from "./mergedGateChanges.ts";
 import { GUARDS_STEP } from "./plan.ts";
 import { OTHER_KIND } from "./reviewKinds.ts";
@@ -80,6 +80,7 @@ export interface DashboardInput {
     now: Date;
     runs: readonly RunRecord[];
     ci: CiView;
+    ciWaits: readonly CiWait[];
     pulls: PullsView;
     liveBranches: ReadonlySet<string>;
     wall: readonly WallCheck[];
@@ -96,9 +97,30 @@ export interface DashboardInput {
     open: readonly OpenPull[];
     branches: readonly BranchRef[];
     worktrees: readonly Worktree[];
+    fixedBy: FixedBy;
+    outdated: Outdated | null;
 }
 
-type AttentionKind = "wall" | "hook" | "stuck" | "flaky" | "machine" | "broken" | "waiting" | "unread" | "unseen" | "garden" | "leftover";
+export interface Outdated {
+    running: string;
+    main: string;
+}
+
+type AttentionKind =
+    | "outdated"
+    | "uncounted"
+    | "silent"
+    | "wall"
+    | "hook"
+    | "stuck"
+    | "flaky"
+    | "machine"
+    | "broken"
+    | "waiting"
+    | "unread"
+    | "unseen"
+    | "garden"
+    | "leftover";
 
 export interface AttentionItem {
     kind: AttentionKind;
@@ -119,6 +141,7 @@ export interface RerunTest extends FlakyTest {
     lastFailed: string;
     passedSince: number;
     passesNeeded: number;
+    fixedBy: number | null;
 }
 
 export interface BrokenRun {
@@ -139,7 +162,7 @@ interface Breakout {
     figure: Figure;
 }
 
-export type SectionId = "cost" | "work" | "rounds" | "asked" | "parallel" | "structure" | "findings" | "exceptions" | "garden";
+export type SectionId = "cost" | "work" | "rounds" | "asked" | "structure" | "findings" | "exceptions" | "garden";
 
 export interface GardenQueue {
     gateChanges: { pull: number; files: string[]; reason: string | null }[];
@@ -163,7 +186,7 @@ export interface DashboardData {
     generated: Date;
     ci: CiView;
     pulls: Omit<PullsView, "pulls">;
-    findingsSource: Omit<FindingsView, "findings" | "since">;
+    findingsSource: Omit<FindingsView, "findings" | "since" | "silent">;
     gardens: GardenView[];
     versions: { at: string; version: string }[];
     now: AttentionItem[];
@@ -179,7 +202,6 @@ export interface DashboardData {
     work: WorkRow[];
     rounds: Rounds;
     asked: Asked;
-    parallel: Parallel;
     structure: StructurePart[];
     findings: Findings;
     exceptions: Exceptions;
@@ -243,13 +265,19 @@ interface Side {
     passed: number;
 }
 
+interface Outcome {
+    at: string;
+    commit: string;
+    failed: boolean;
+}
+
 interface Seen {
     test: string;
     step: string;
     error: string | null;
     failedIn: Set<string>;
     sides: Map<string, Side>;
-    outcomes: { at: string; failed: boolean }[];
+    outcomes: Outcome[];
 }
 
 function seenTests(evidence: readonly RunRecord[]): Seen[] {
@@ -280,12 +308,12 @@ function seenTests(evidence: readonly RunRecord[]): Seen[] {
                 if (!failed.includes(test)) {
                     if (ranWhole(run)) {
                         side.passed += 1;
-                        own.outcomes.push({ at: run.at, failed: false });
+                        own.outcomes.push({ at: run.at, commit, failed: false });
                     }
                     continue;
                 }
                 side.failed += 1;
-                own.outcomes.push({ at: run.at, failed: true });
+                own.outcomes.push({ at: run.at, commit, failed: true });
                 if ((step.passedOnRerun ?? []).includes(test)) side.passed += 1;
                 own.failedIn.add(run.run ?? run.at);
                 own.error = step.errors?.[test] ?? own.error;
@@ -313,7 +341,9 @@ function streakOf(own: Seen): Pick<RerunTest, "lastFailed" | "passedSince" | "pa
     };
 }
 
-const stillFlaky = (test: RerunTest): boolean => test.passedSince < test.passesNeeded;
+const provenByPasses = (test: Pick<RerunTest, "passedSince" | "passesNeeded">): boolean => test.passedSince >= test.passesNeeded;
+
+const stillFlaky = (test: RerunTest): boolean => test.fixedBy === null && !provenByPasses(test);
 
 const mixed = (side: Side): boolean => side.failed > 0 && side.passed > 0;
 
@@ -324,19 +354,25 @@ const machineBound = (side: Side, sides: readonly Side[]): boolean =>
 export function classifyTests(
     runs: readonly RunRecord[],
     since: number,
+    fixedBy: FixedBy,
 ): { flaky: RerunTest[]; machine: FlakyTest[]; broken: BrokenRun[] } {
     const evidence = evidenceOf(runs, since);
     const seen = seenTests(evidence);
     const flaky = seen
         .filter((own) => [...own.sides.values()].some(mixed))
-        .map((own) => ({
-            test: own.test,
-            step: own.step,
-            commits: commitsWhere(own, mixed),
-            error: own.error,
-            runs: [...own.failedIn].sort(),
-            ...streakOf(own),
-        }))
+        .map((own) => {
+            const streak = streakOf(own);
+            const failures = own.outcomes.filter((outcome) => outcome.failed);
+            return {
+                test: own.test,
+                step: own.step,
+                commits: commitsWhere(own, mixed),
+                error: own.error,
+                runs: [...own.failedIn].sort(),
+                ...streak,
+                fixedBy: provenByPasses(streak) ? null : fixedBy(own.test, failures),
+            };
+        })
         .sort(byCommits);
     const machine = seen
         .filter((own) => ![...own.sides.values()].some(mixed))
@@ -450,6 +486,53 @@ function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], f
     ];
 }
 
+function uncounted(merged: readonly MergedPull[], pulls: readonly Pull[], events: readonly TimingEvent[], frame: Frame): AttentionItem[] {
+    const kinds = pulls.filter((pull) => pull.kind !== null);
+    const [first] = kinds;
+    if (first === undefined) return [];
+    const from = Math.max(frame.since, frame.garden === null ? 0 : time(frame.garden), time(first.mergedAt));
+    const counted = new Set(kinds.filter((pull) => pull.workMs !== null).map((pull) => pull.number));
+    const missed = merged
+        .filter((pull) => time(pull.mergedAt) > from && !isGardenBranch(pull.branch) && !counted.has(pull.number))
+        .filter((pull) => events.some((event) => event.branch === pull.branch && time(event.at) <= time(pull.mergedAt)))
+        .map((pull) => `#${pull.number}`);
+    if (missed.length === 0) return [];
+    return [
+        {
+            kind: "uncounted",
+            text: `${plural(missed.length, "merged pull request")} ${missed.length === 1 ? "has" : "have"} agent work but no recorded ship, so the kind of the change is unknown and the garden sum leaves ${missed.length === 1 ? "it" : "them"} out`,
+            fix: "take a change to its pull request through /suwgate:ship: only suwgate ship records the kind",
+            list: missed,
+        },
+    ];
+}
+
+function silentItem(silent: FindingsView["silent"], merged: readonly MergedPull[], frame: Frame): AttentionItem[] {
+    const from = Math.max(frame.since, frame.garden === null ? 0 : time(frame.garden));
+    const missing = silent.filter((pull) => time(pull.at) > from);
+    if (missing.length === 0) return [];
+    const all = merged.filter((pull) => time(pull.mergedAt) > from).length;
+    return [
+        {
+            kind: "silent",
+            text: `${missing.length} of ${plural(all, "merged pull request")} ${missing.length === 1 ? "does" : "do"} not say what the review found, so the mistakes of question 6 are too low`,
+            fix: "take a change to its pull request through /suwgate:ship: it writes ## Review findings into the description, also when nothing was found or no review ran",
+            list: missing.map((pull) => `#${pull.number}`),
+        },
+    ];
+}
+
+function outdatedItem(outdated: Outdated | null): AttentionItem[] {
+    if (outdated === null) return [];
+    return [
+        {
+            kind: "outdated",
+            text: `this page was counted by suwgate ${outdated.running}, but master uses ${outdated.main}: its numbers follow the older rules`,
+            fix: "bring this checkout to master, install its packages and run the dashboard again",
+        },
+    ];
+}
+
 function unread(name: string, state: string, reason: string, upTo: string | null): AttentionItem[] {
     if (state !== "unavailable") return [];
     return [
@@ -507,16 +590,15 @@ const QUESTION: Readonly<Record<SectionId, number>> = {
     work: 2,
     rounds: 3,
     asked: 4,
-    parallel: 5,
-    structure: 6,
-    findings: 7,
-    exceptions: 8,
-    garden: 9,
+    structure: 5,
+    findings: 6,
+    exceptions: 7,
+    garden: 8,
 };
 
 export const WORK_LABEL: Record<WorkKind, string> = {
     gate: "the gate",
-    ci: "waiting for CI",
+    ci: "CI running",
     review: "the review",
     "pull request and proof": "the pull request and its proof",
     "commit and push": "commit and push",
@@ -607,13 +689,18 @@ export interface GardenState {
     due: boolean;
 }
 
-export function gardenState(merged: readonly MergedPull[], runs: readonly RunRecord[], events: readonly TimingEvent[]): GardenState {
+export function gardenState(
+    merged: readonly MergedPull[],
+    runs: readonly RunRecord[],
+    events: readonly TimingEvent[],
+    waits: readonly CiWait[] = [],
+): GardenState {
     const sorted = merged.toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
     const gardens = gardensOf(sorted);
     const local = runs.filter((run) => !run.ci).toSorted(oldestFirst);
     const ci = runs.filter((run) => run.ci);
     const ordered = events.toSorted(oldestFirst);
-    const raw = sorted.flatMap((pull) => pullOf(pull, sorted, local, ci, ordered) ?? []);
+    const raw = sorted.flatMap((pull) => pullOf(pull, sorted, local, ci, ordered, waits) ?? []);
     const sizes = sizesOf(raw);
     const pulls = raw.map((pull) => sized(pull, sizes));
     const sum = gardenSum(pulls, gardens);
@@ -632,12 +719,17 @@ export function gardenState(merged: readonly MergedPull[], runs: readonly RunRec
 export function collectDashboard(input: DashboardInput): DashboardData {
     const now = input.now.getTime();
     const since = now - input.days * DAY_MS;
-    const { merged, local, events, gardens, pulls, sizes, sum, due } = gardenState(input.pulls.pulls, input.runs, input.events);
+    const { merged, local, events, gardens, pulls, sizes, sum, due } = gardenState(
+        input.pulls.pulls,
+        input.runs,
+        input.events,
+        input.ciWaits,
+    );
     const last = gardens.at(-1) ?? null;
     const frame: Frame = { since, now, garden: last?.at ?? null };
     const withoutRuns =
         merged.filter((pull) => time(pull.mergedAt) >= since).length - pulls.filter((pull) => time(pull.mergedAt) >= since).length;
-    const { flaky, machine, broken } = classifyTests(input.runs, since);
+    const { flaky, machine, broken } = classifyTests(input.runs, since, input.fixedBy);
     const gardenTimes = gardens.map((garden) => garden.at);
     const from = frame.garden === null ? since : time(frame.garden);
     const period = frame.garden === null ? "in the period" : `since the garden of ${frame.garden.slice(0, 10)}`;
@@ -654,6 +746,7 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         gardens,
         versions: versionChanges(local, since),
         now: [
+            ...outdatedItem(input.outdated),
             ...attentionOf({
                 runs: input.runs,
                 liveBranches: stillLive(input),
@@ -667,6 +760,8 @@ export function collectDashboard(input: DashboardInput): DashboardData {
             ...brokenItem(broken, from, period),
             ...waitingItem(waiting, now),
             ...unseen(merged, events, frame),
+            ...uncounted(merged, pulls, events, frame),
+            ...silentItem(input.findings.silent, merged, frame),
             ...unread("CI runs", input.ci.state, input.ci.reason, input.ci.syncedTo),
             ...unread("pull requests", input.pulls.state, input.pulls.reason, null),
             ...unread("review findings", input.findings.state, input.findings.reason, input.findings.findings.at(-1)?.mergedAt ?? null),
@@ -681,7 +776,6 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         work: work(pulls, frame),
         rounds: rounds(pulls, local, frame),
         asked: asked(pulls, events, input.askRules, frame),
-        parallel: parallel(local, frame),
         structure: structure(input.runs, input.code, input.past, input.commits, frame),
         findings: findings(input.findings, merged, pulls, input.fresh, gardenTimes, local[0]?.at ?? new Date(since).toISOString(), frame),
         exceptions: exceptions(input.exceptions, frame),

@@ -17,7 +17,7 @@ export function git(root: string, args: readonly string[], timeout?: number): st
 
 export const MAIN_BRANCHES = ["master", "origin/master"] as const;
 
-function isAncestor(root: string, older: string, newer: string): boolean {
+export function isAncestor(root: string, older: string, newer: string): boolean {
     return git(root, ["merge-base", "--is-ancestor", older, newer]) !== null;
 }
 

@@ -2,12 +2,29 @@ import { describe, expect, it } from "vitest";
 
 import { hookRows, type AttentionItem, type DashboardInput, type MergedPull } from "./dashboard.ts";
 import { collected, gardened, history, many, run, shipped, START, withPulls, type Shipped } from "./dashboardTesting.ts";
+import type { CiWait } from "./ciWaits.ts";
 import type { ReviewFinding } from "./findings.ts";
 import type { RunRecord } from "./history.ts";
 import type { TimingEvent } from "./timing.ts";
 
 const DAY = 24 * 3_600_000;
 const day = (offset: number): string => new Date(START + offset * DAY).toISOString();
+
+function ciWait(item: Shipped, fromMinutesBeforeMerge: number, toMinutesBeforeMerge: number, more: Partial<CiWait> = {}): CiWait {
+    const before = (minutes: number) => new Date(Date.parse(item.pull.mergedAt) - minutes * 60_000).toISOString();
+    return {
+        workflow: 1,
+        run: fromMinutesBeforeMerge,
+        attempt: 1,
+        branch: item.pull.branch,
+        commit: `c-${fromMinutesBeforeMerge}`,
+        from: before(fromMinutesBeforeMerge),
+        to: before(toMinutesBeforeMerge),
+        conclusion: "success",
+        jobs: [{ from: before(fromMinutesBeforeMerge), to: before(toMinutesBeforeMerge) }],
+        ...more,
+    };
+}
 
 describe("the panel", () => {
     it("AC-dashboard-12: has nothing now and nothing to keep in mind when nothing needs the owner", () => {
@@ -313,6 +330,30 @@ describe("the panel", () => {
             expect(flakyNow([failing(1, ["a", "b"], "e2e"), passing(2, "e2e")])).toEqual([]);
         });
 
+        it("lets a test leave whose file a merged bug fix changed after its last failure, and names that pull request in the data", () => {
+            const runs = [failing(1), passing(2), failing(3)];
+            const asked: unknown[] = [];
+            const data = collected({
+                runs,
+                fixedBy: (test, failures) => {
+                    asked.push([test, failures.map(({ at: when, commit }) => [when, commit])]);
+                    return 197;
+                },
+            });
+
+            expect(data.now.filter((item) => item.kind === "flaky")).toEqual([]);
+            expect(data.flaky.map((test) => test.fixedBy)).toEqual([197]);
+            expect(asked).toEqual([
+                [
+                    "reads the clock",
+                    [
+                        [at(1), "c1"],
+                        [at(3), "c1"],
+                    ],
+                ],
+            ]);
+        });
+
         it("keeps the test that left Now in the data, with when it last failed, its passes since and the passes it needs", () => {
             const data = collected({ runs: [failing(1), passing(2), failing(3), ...passesFrom(4, 5)] });
 
@@ -388,6 +429,49 @@ describe("the panel", () => {
         ]);
         expect(unseenOf(collected(gardened(withPulls([before, worked]), 30)).now)).toEqual([]);
         expect(unseenOf(collected(gardened(withPulls([before, older]), 30)).now)).toEqual([]);
+    });
+
+    it("AC-dashboard-76, AC-dashboard-12: raises the pull requests since the last garden with agent work and no recorded ship, which the garden sum leaves out", () => {
+        const known = shipped(31, "feature/known", 31, { workMinutes: 30, kind: "feature" });
+        const counted = shipped(32, "feature/counted", 32, { workMinutes: 30, kind: "feature" });
+        const unshipped = shipped(40, "feature/unshipped", 40, { workMinutes: 30, reasons: [] });
+        const unrecorded = shipped(41, "feature/no-run", 41, { workMinutes: 30, reasons: [] });
+        const items = [known, counted, unshipped, { ...unrecorded, runs: [] }];
+        const uncounted = (input: Partial<DashboardInput>) =>
+            collected(input)
+                .now.filter((item) => item.kind === "uncounted")
+                .map((item) => item.list);
+
+        expect(uncounted(gardened(withPulls(items), 30))).toEqual([["#40", "#41"]]);
+        expect(uncounted(gardened(withPulls([known, counted]), 30))).toEqual([]);
+        expect(uncounted(gardened(withPulls(items), 45))).toEqual([]);
+    });
+
+    it("AC-dashboard-79, AC-dashboard-12: names the pull requests since the last garden that do not say what the review found, and counts them in question 6", () => {
+        const items = [20, 40, 41].map((day) => shipped(day, `feature/${day}`, day, { workMinutes: 30, kind: "feature" }));
+        const silent = [20, 41].map((number) => ({
+            number,
+            at: items.find((item) => item.pull.number === number)?.pull.mergedAt ?? "",
+        }));
+        const input = gardened(withPulls(items), 30);
+        const since = items[0]?.pull.createdAt ?? null;
+        const missing = collected({ ...input, findings: { state: "read", reason: "", since, silent, findings: [] } });
+
+        expect(missing.now.filter((item) => item.kind === "silent").map((item) => [item.text, item.list])).toEqual([
+            ["1 of 2 merged pull requests does not say what the review found, so the mistakes of question 6 are too low", ["#41"]],
+        ]);
+        expect(missing.findings.silent.value).toBe(1);
+        expect(collected(input).now.filter((item) => item.kind === "silent")).toEqual([]);
+    });
+
+    it("AC-dashboard-77, AC-dashboard-12: says when the page was counted by an older suwgate than master uses", () => {
+        expect(collected({ outdated: { running: "0.47.0", main: "0.47.4" } }).now).toEqual([
+            {
+                kind: "outdated",
+                text: "this page was counted by suwgate 0.47.0, but master uses 0.47.4: its numbers follow the older rules",
+                fix: "bring this checkout to master, install its packages and run the dashboard again",
+            },
+        ]);
     });
 
     it("AC-history-branch-6: says the agent work of that time was recorded under master, and asks for the hooks when none was, also when other branches have work", () => {
@@ -808,11 +892,8 @@ describe("question 1, the cost of a change", () => {
 });
 
 describe("question 2, where the agent's time goes", () => {
-    const timedRuns = (items: readonly Shipped[], shipSeconds: number, ciSeconds: number): RunRecord[] =>
-        items.flatMap((item) => [
-            ...item.runs.map((one) => (one.mode === "ship" ? { ...one, seconds: shipSeconds } : one)),
-            run({ at: item.pull.mergedAt, branch: item.pull.branch, mode: "full", ci: true, seconds: ciSeconds }),
-        ]);
+    const timedRuns = (items: readonly Shipped[], shipSeconds: number): RunRecord[] =>
+        items.flatMap((item) => item.runs.map((one) => (one.mode === "ship" ? { ...one, seconds: shipSeconds } : one)));
 
     it("AC-dashboard-40: gives the median minutes of each kind of work per merged pull request, from the most, the gate and CI from the runs of its branch", () => {
         const pulls = many(5, 0, {
@@ -821,22 +902,27 @@ describe("question 2, where the agent's time goes", () => {
             kinds: [
                 { step: "gate: suwgate ship", minutes: 20 },
                 { step: "ci: wait", minutes: 10 },
+                { step: "pull request: open", minutes: 1 },
             ],
         });
 
-        const { work } = collected({ ...withPulls(pulls), runs: timedRuns(pulls, 13 * 60, 8 * 60) });
+        const { work } = collected({
+            ...withPulls(pulls),
+            runs: timedRuns(pulls, 13 * 60),
+            ciWaits: pulls.map((item) => ciWait(item, 20, 12)),
+        });
 
         expect(work.map((row) => [row.kind, row.minutes.value])).toEqual([
-            ["own work", 30],
+            ["own work", 29],
             ["gate", 13],
             ["ci", 8],
+            ["pull request and proof", 1],
             ["review", 0],
-            ["pull request and proof", 0],
             ["commit and push", 0],
         ]);
     });
 
-    it("AC-dashboard-40: gives no wait for CI from the timing hook when the branch has no CI run", () => {
+    it("AC-dashboard-40: gives no time of CI from the timing hook when the branch has no CI run", () => {
         const pulls = many(5, 0, { kind: "feature", workMinutes: 60, kinds: [{ step: "ci: wait", minutes: 10 }] });
 
         const { work } = collected(withPulls(pulls));
@@ -844,10 +930,48 @@ describe("question 2, where the agent's time goes", () => {
         expect(work.map((row) => row.kind)).not.toContain("ci");
     });
 
+    it("AC-dashboard-40: leaves the queue for a machine out of CI, and has no value when the jobs of a run are not known", () => {
+        const pulls = many(5, 0, { kind: "feature" });
+        const ofCi = (jobs: (item: Shipped) => Partial<CiWait>) =>
+            collected({ ...withPulls(pulls), ciWaits: pulls.map((item) => ciWait(item, 60, 20, jobs(item))) }).work.find(
+                (row) => row.kind === "ci",
+            )?.minutes.value;
+
+        const unread = (item: Shipped): CiWait => {
+            const { jobs: _jobs, ...wait } = ciWait(item, 60, 20);
+            return wait;
+        };
+        const ran = (item: Shipped) => [ciWait(item, 58, 57), ciWait(item, 40, 25)].flatMap((wait) => wait.jobs ?? []);
+
+        expect(ofCi((item) => ({ jobs: ran(item) }))).toBe(16);
+        expect(collected({ ...withPulls(pulls), ciWaits: pulls.map(unread) }).work.map((row) => row.kind)).not.toContain("ci");
+    });
+
+    it("AC-dashboard-40: counts the jobs of CI at once in time once, and nothing after the merge", () => {
+        const pulls = many(5, 0, { kind: "feature" });
+        const ciWaits = pulls.flatMap((item) => [ciWait(item, 60, 40), ciWait(item, 50, 35), ciWait(item, 10, -5)]);
+
+        const { work } = collected({ ...withPulls(pulls), ciWaits });
+
+        expect(work.find((row) => row.kind === "ci")?.minutes.value).toBe(35);
+    });
+
+    it("AC-dashboard-40: has no time of the pull request and its proof, not 0, when nobody recorded how the pull request was opened", () => {
+        const pulls = many(5, 0, { kind: "feature", workMinutes: 60, kinds: [{ step: "git: push", minutes: 1 }] });
+
+        const { work } = collected(withPulls(pulls));
+
+        expect(work.map((row) => row.kind)).toEqual(["own work", "commit and push", "gate", "review"]);
+    });
+
     it("AC-dashboard-40: gives the gate and CI of a pull request whose branch the timing hook never recorded", () => {
         const pulls = many(5, 0, { kind: "feature" });
 
-        const { work } = collected({ ...withPulls(pulls), runs: timedRuns(pulls, 13 * 60, 8 * 60) });
+        const { work } = collected({
+            ...withPulls(pulls),
+            runs: timedRuns(pulls, 13 * 60),
+            ciWaits: pulls.map((item) => ciWait(item, 20, 12)),
+        });
 
         expect(work.map((row) => [row.kind, row.minutes.value])).toEqual([
             ["gate", 13],
@@ -857,20 +981,78 @@ describe("question 2, where the agent's time goes", () => {
 });
 
 describe("question 3, why ship runs again", () => {
-    it("AC-dashboard-41: gives the mean rounds of each reason per merged pull request, every reason but the first", () => {
-        const pulls = [...many(3, 0, { reasons: ["first", "main", "main", "review"] }), ...many(2, 5, { reasons: ["first"] })];
+    const between = (item: Shipped, round: number): string => new Date(Date.parse(item.runs[round + 1]?.at ?? "") + 30_000).toISOString();
+    const reasonsOf = (item: Shipped, more: Partial<DashboardInput> = {}) => {
+        const input = withPulls([item]);
+        const { cost } = collected({ ...input, ...more, events: [...(input.events ?? []), ...(more.events ?? [])] });
+        return Object.fromEntries(Object.entries(cost.pulls[0]?.rounds ?? {}).filter(([reason, count]) => reason !== "first" && count > 0));
+    };
+    const event = (item: Shipped, round: number, more: Partial<TimingEvent>): TimingEvent => ({
+        at: between(item, round),
+        event: "PostToolUse",
+        session: "s",
+        branch: item.pull.branch,
+        ...more,
+    });
+    const redCi = (item: Shipped, round: number, more: Partial<CiWait> = {}): CiWait => ({
+        ...ciWait(item, 0, 0),
+        run: 7,
+        commit: "red",
+        from: item.runs[round + 1]?.at ?? "",
+        to: between(item, round),
+        conclusion: "failure",
+        ...more,
+    });
 
-        const { rounds } = collected(withPulls(pulls));
+    it("AC-dashboard-41: gives the mean rounds of each reason per merged pull request, every reason but the first", () => {
+        const pulls = [...many(3, 0, { reasons: ["first", "main", "main", "change"] }), ...many(2, 5, { reasons: ["first"] })];
+
+        const { rounds } = collected({ ...withPulls(pulls), ciWaits: pulls.map((item) => ciWait(item, 20, 12)) });
 
         expect(rounds.rows.map((row) => [row.reason, row.rounds.value])).toEqual([
-            ["main", 1.2],
             ["ship", 0],
-            ["review", 0.6],
-            ["proof", 0],
-            ["ci", 0],
             ["flaky", 0],
-            ["change", 0],
+            ["ci", 0],
+            ["review", 0],
+            ["proof", 0],
+            ["main", 1.2],
+            ["change", 0.6],
         ]);
+    });
+
+    it("AC-dashboard-41: takes the reason of a round from what the records show since the round before, a red CI before a merge of the main branch", () => {
+        const item = shipped(0, "feature/a", 1, { reasons: ["first", "main"] });
+        const reviewed = event(item, 0, { event: "SubagentStart", agent: "r", agentType: "suwagent:reviewer" });
+        const proof = event(item, 0, { skill: "suwagent:pr-proof" });
+
+        expect(reasonsOf(item)).toEqual({ main: 1 });
+        expect(collected(withPulls([item])).cost.pulls[0]?.rounds).not.toHaveProperty("ci");
+        expect(reasonsOf(item, { ciWaits: [redCi(item, 0)], events: [reviewed] })).toEqual({ ci: 1 });
+        expect(reasonsOf(item, { events: [reviewed, proof], ciWaits: [ciWait(item, 20, 12)] })).toEqual({ review: 1 });
+        expect(reasonsOf(item, { events: [proof], ciWaits: [ciWait(item, 20, 12)] })).toEqual({ proof: 1 });
+        const afterRed = shipped(0, "feature/a", 1, { reasons: ["first", "main"], red: ["lint"] });
+        expect(reasonsOf(afterRed, { ciWaits: [redCi(afterRed, 0)] })).toEqual({ ship: 1 });
+    });
+
+    it("AC-dashboard-41: calls a red CI flaky when its commit went green on a later run or every failed test passed on rerun", () => {
+        const item = shipped(0, "feature/a", 1, { reasons: ["first", "change"] });
+        const record = (passedOnRerun: string[]) =>
+            run({
+                at: between(item, 0),
+                ci: true,
+                mode: "full",
+                verdict: "red",
+                branch: item.pull.branch,
+                run: "https://github.com/owner/repo/actions/runs/7",
+                steps: [{ id: "unit-tests", verdict: "fail", seconds: 3, failed: ["a", "b"], passedOnRerun }],
+            });
+        const green = ciWait(item, 20, 12, { commit: "red" });
+
+        expect(reasonsOf(item, { ciWaits: [redCi(item, 0), green] })).toEqual({ flaky: 1 });
+        expect(reasonsOf(item, { ciWaits: [redCi(item, 0), { ...green, workflow: 2 }] })).toEqual({ ci: 1 });
+        expect(reasonsOf(item, { ciWaits: [redCi(item, 0)], runs: [...item.runs, record(["a", "b"])] })).toEqual({ flaky: 1 });
+        expect(reasonsOf(item, { ciWaits: [redCi(item, 0)], runs: [...item.runs, record(["a"])] })).toEqual({ ci: 1 });
+        expect(reasonsOf(item, { ciWaits: [redCi(item, 0, { conclusion: "cancelled" })] })).toEqual({ change: 1 });
     });
 
     it("AC-dashboard-41: counts from the first ship that recorded a reason, says how many it left out and how many later ones have none", () => {
@@ -881,22 +1063,6 @@ describe("question 3, why ship runs again", () => {
         const { rounds } = collected(withPulls([old, late, counted]));
 
         expect([rounds.since, rounds.leftOut, rounds.withoutReason]).toEqual([late.runs[1]?.at, 2, 1]);
-    });
-
-    it("AC-dashboard-41: counts a reason only from the suwgate version that records it, so an older round is missing, not 0", () => {
-        const older = many(5, 0, { reasons: ["first", "main"], version: "0.35.0" });
-
-        const { rounds } = collected(withPulls(older));
-
-        expect(rounds.rows.map((row) => [row.reason, row.rounds.value])).toEqual([
-            ["main", 1],
-            ["ship", null],
-            ["review", null],
-            ["proof", null],
-            ["ci", null],
-            ["flaky", null],
-            ["change", null],
-        ]);
     });
 
     it("AC-dashboard-41: names only the step that failed itself, not one marked failed in 0 s because a step it needs failed", () => {
@@ -973,69 +1139,7 @@ describe("question 4, waiting for you", () => {
     });
 });
 
-describe("question 5, runs at once", () => {
-    it("AC-dashboard-43: compares the slowest test step only with the same work alone, the same mode and number of tests, and gives the work runs at once do together", () => {
-        const at = (dayOffset: number, minute: number) => new Date(START + dayOffset * DAY + minute * 60_000).toISOString();
-        const e2e = (seconds: number, tests: number) => [{ id: "e2e", verdict: "pass" as const, seconds, tests }];
-        const alone = [
-            ...Array.from({ length: 5 }, (_, index) => run({ at: at(index, 0), mode: "ship", seconds: 60, steps: e2e(20, 1) })),
-            ...Array.from({ length: 5 }, (_, index) => run({ at: at(10 + index, 0), mode: "full", seconds: 60, steps: e2e(53, 150) })),
-        ];
-        const pairs = Array.from({ length: 5 }, (_, index) => [
-            run({ at: at(20 + index, 0), mode: "full", seconds: 60, steps: e2e(60, 150) }),
-            run({ at: at(20 + index, 0), mode: "full", seconds: 60, branch: "feature/y", steps: e2e(60, 150) }),
-        ]).flat();
-        const uncounted = Array.from({ length: 5 }, (_, index) =>
-            run({ at: at(30 + index, 0), seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 500 }] }),
-        );
-
-        const { parallel } = collected({ runs: [...alone, ...pairs, ...uncounted] });
-
-        expect(parallel.step).toBe("e2e");
-        expect(
-            parallel.rows.map((row) => [
-                row.level,
-                row.slower === null ? null : Number(row.slower.toFixed(2)),
-                row.work === null ? null : Number(row.work.toFixed(2)),
-            ]),
-        ).toEqual([
-            ["1", 1, 1],
-            ["2", 1.13, 1.77],
-            ["3", null, null],
-            ["4 or more", null, null],
-        ]);
-    });
-
-    it("AC-dashboard-43: gives no number of runs at once when no work has five runs alone, so it never compares a whole suite with one test", () => {
-        const at = (dayOffset: number, minute: number) => new Date(START + dayOffset * DAY + minute * 60_000).toISOString();
-        const runs = [
-            ...Array.from({ length: 5 }, (_, index) =>
-                run({ at: at(index, 0), mode: "ship", seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 20, tests: 1 }] }),
-            ),
-            ...Array.from({ length: 5 }, (_, index) => [
-                run({
-                    at: at(20 + index, 0),
-                    mode: "full",
-                    seconds: 120,
-                    steps: [{ id: "e2e", verdict: "pass", seconds: 120, tests: 150 }],
-                }),
-                run({
-                    at: at(20 + index, 0),
-                    mode: "full",
-                    seconds: 120,
-                    branch: "feature/y",
-                    steps: [{ id: "e2e", verdict: "pass", seconds: 120, tests: 150 }],
-                }),
-            ]).flat(),
-        ];
-
-        const { parallel } = collected({ runs });
-
-        expect(parallel).toEqual({ step: null, rows: [] });
-    });
-});
-
-describe("question 6, the structure of the code", () => {
+describe("question 5, the structure of the code", () => {
     it("AC-dashboard-48: gives the reach and the largest tangle of each part, a point a day from the last full gate of the day on master", () => {
         const measured = (at: string, reach: number, tangle: string[]) =>
             run({ at, mode: "full", branch: "master", structure: [{ profile: "web", files: 10, reach, tangle, worst: [] }] });
@@ -1160,7 +1264,7 @@ describe("question 6, the structure of the code", () => {
     });
 });
 
-describe("question 7, mistakes", () => {
+describe("question 6, mistakes", () => {
     const finding = (kind: string, pull: number, offset: number): ReviewFinding => ({
         kind,
         severity: "minor",
@@ -1176,7 +1280,9 @@ describe("question 7, mistakes", () => {
     it("AC-dashboard-54: has a row for every kind with a finding since the first record, counted since the last garden, with its change against the cycle before", () => {
         const found = [finding("weak test", 1, 1), finding("weak test", 2, 12), finding("weak test", 3, 13), finding("loose type", 4, 2)];
 
-        const { findings } = collected(gardened({ findings: { state: "read", reason: "", since: day(0), findings: found } }, 10));
+        const { findings } = collected(
+            gardened({ findings: { state: "read", reason: "", since: day(0), silent: [], findings: found } }, 10),
+        );
 
         expect(findings.caught.map((row) => [row.kind, row.count.value, row.count.change])).toEqual([
             ["weak test", 2, 1],
@@ -1187,7 +1293,7 @@ describe("question 7, mistakes", () => {
     it("AC-dashboard-57: lists every finding of other with its pull request and guard", () => {
         const found = [finding("other", 7, 1), finding("weak test", 8, 1)];
 
-        const { findings } = collected({ findings: { state: "read", reason: "", since: day(0), findings: found } });
+        const { findings } = collected({ findings: { state: "read", reason: "", since: day(0), silent: [], findings: found } });
 
         expect(findings.caught.find((row) => row.kind === "other")?.findings.map((one) => [one.pull, one.guard])).toEqual([[7, "a test"]]);
         expect(findings.caught.find((row) => row.kind === "weak test")?.findings).toEqual([]);
@@ -1204,14 +1310,20 @@ describe("question 7, mistakes", () => {
         const found = [finding("weak test", 1, 1), left(3, 3), left(7, 7), ...after.map((one) => left(one.pull.number, one.pull.number))];
 
         const { findings, breakouts } = collected(
-            gardened({ ...withPulls([...steady, ...after]), findings: { state: "read", reason: "", since: day(0), findings: found } }, 30),
+            gardened(
+                {
+                    ...withPulls([...steady, ...after]),
+                    findings: { state: "read", reason: "", since: day(0), silent: [], findings: found },
+                },
+                30,
+            ),
         );
 
         expect(findings.caught.map((row) => [row.kind, row.count.value])).toEqual([["weak test", 0]]);
         expect(findings.noise.value).toBe(5);
         expect(findings.noise.trend.off).toBe("worse");
         expect(findings.noisy.map((one) => [one.pull, one.why])).toEqual(after.map((one) => [one.pull.number, "out of scope"]));
-        expect(breakouts.map((one) => [one.question, one.row])).toContainEqual([7, "review noise"]);
+        expect(breakouts.map((one) => [one.question, one.row])).toContainEqual([6, "review noise"]);
     });
 
     it("AC-dashboard-54: counts the pull requests only from the first one recorded with kinds", () => {
@@ -1220,7 +1332,7 @@ describe("question 7, mistakes", () => {
 
         const { findings } = collected({
             ...withPulls([...older, ...recorded]),
-            findings: { state: "read", reason: "", since: day(20), findings: [finding("weak test", 21, 21)] },
+            findings: { state: "read", reason: "", since: day(20), silent: [], findings: [finding("weak test", 21, 21)] },
         });
 
         expect(findings.caught[0]?.count.trend.points.at(-1)?.value).toBe(1);
@@ -1240,7 +1352,7 @@ describe("question 7, mistakes", () => {
     });
 });
 
-describe("question 8, exceptions to the rules", () => {
+describe("question 7, exceptions to the rules", () => {
     it("AC-dashboard-56: has the four groups even when empty, each with its count and its items", () => {
         const item = {
             what: "retry",
@@ -1279,7 +1391,7 @@ describe("question 8, exceptions to the rules", () => {
     });
 });
 
-describe("question 9, what waits for garden", () => {
+describe("question 8, what waits for garden", () => {
     const changed = (what: string, status: "its code changed: garden checks" | "ask you") => ({
         what,
         place: "a.ts",
@@ -1345,8 +1457,12 @@ describe("question 9, what waits for garden", () => {
             ...after.flatMap((one) => [finding("other", one.pull.number, true), finding("weak test", one.pull.number, false)]),
         ];
 
-        const calm = collected(gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), findings: quiet } }, 30));
-        const busy = collected(gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), findings: growing } }, 30));
+        const calm = collected(
+            gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), silent: [], findings: quiet } }, 30),
+        );
+        const busy = collected(
+            gardened({ ...pulls, findings: { state: "read", reason: "", since: day(0), silent: [], findings: growing } }, 30),
+        );
 
         expect([calm.garden.queue.noise, calm.garden.queue.other]).toEqual([[], []]);
         expect(busy.garden.queue.noise.map((one) => one.pull)).toEqual(after.map((one) => one.pull.number));
@@ -1428,13 +1544,6 @@ describe("the trend", () => {
     it("AC-dashboard-10: collects with no recorded runs and no pull requests", () => {
         const data = collected({ runs: [] });
 
-        expect([data.cost.rows, data.work, data.asked.rows, data.parallel.step, data.structure, data.findings.caught]).toEqual([
-            [],
-            [],
-            [],
-            null,
-            [],
-            [],
-        ]);
+        expect([data.cost.rows, data.work, data.asked.rows, data.structure, data.findings.caught]).toEqual([[], [], [], [], []]);
     });
 });

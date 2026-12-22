@@ -53,20 +53,20 @@ GitHub, so every machine and the cloud see the same date.
    those sections. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
    the rest, grouped when several name the same guard.
 
-    **Mistakes that got past the review.** The row of fixes of fresh code in question 7 counts the merged bug fixes
+    **Mistakes that got past the review.** The row of fixes of fresh code in question 6 counts the merged bug fixes
     of code written since the last cleaning (`findings.freshFixes` lists their pull requests). Read each fix and
     treat it as a finding of its own: the guard that would have caught it goes into the list above, and a kind it
     shares with others into the next paragraph.
 
     **A new kind of mistake.** The kinds are the closed list of `suwgate review-kinds`; a finding of no kind on it counts
-    under `other`. When the row `other` of question 7 in `suwgate dashboard --json` grows faster than its trend,
+    under `other`. When the row `other` of question 6 in `suwgate dashboard --json` grows faster than its trend,
     read its findings and look for what several of them share. Bring the owner one new kind: its name, its meaning in
     one line, the findings it covers and the guard that would catch them. Only after the owner's yes, add it to the
     list of kinds in suwgate (a change of the suwgate repository, shipped like any other) and move those findings from
     `other` to it. Never add a kind on your own.
 
     **Review noise.** A finding the pull request left without a change (`left: <why>`) counts as review noise, not as a
-    mistake caught. When the noise of question 7 grows faster than its trend, `findings.noisy` of
+    mistake caught. When the noise of question 6 grows faster than its trend, `findings.noisy` of
     `suwgate dashboard --json` lists those findings with their reasons. Look for what several share and bring the owner
     one rule for the reviewer, what not to report, with the findings it would have dropped. Only after the owner's yes
     does it go to the reviewer's instructions (a change of the suwgate repository, shipped like any other).
@@ -97,7 +97,7 @@ GitHub, so every machine and the cloud see the same date.
     (the hook after an edit, the quick gate instead of CI).
 
 5. **Untangle the code**, only when the repository has suwgate and the cleaning pays off (`garden.due`) or a number of
-   question 6 is among `breakouts`. `structure[].worst` of `suwgate dashboard --json` lists per part the files that
+   question 5 is among `breakouts`. `structure[].worst` of `suwgate dashboard --json` lists per part the files that
    changed since the last cleaning, in the order of changes times reach: start at the top. For each file, cut what
    keeps it in a tangle (`tangledWith`, the files of its cycle) and what it shares in secret with the files it
    changes together with (`coupledWith`, a pair of `structure[].pairs` with no dependency between them: move the

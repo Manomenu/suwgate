@@ -47,9 +47,6 @@ table.rows .lead + .name{padding-left:14px}
 table.rows tr.head th{color:var(--muted);font-size:13px;font-weight:600}
 table.rows th.grp{text-align:center}
 table.rows th.grp span{display:block;border-bottom:1px solid var(--line);padding:0 4px}
-table.rows td.trackcell{width:140px;min-width:140px;vertical-align:middle}
-.track{display:block;width:140px;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
-.fill{display:block;height:100%;background:var(--muted)}
 tr.grp td{border-bottom:0;padding-top:14px}
 tr.sub td.name{padding-left:24px;position:relative}
 tr.sub td.name::before{content:"";position:absolute;left:8px;top:0;bottom:0;border-left:2px solid var(--line)}
@@ -135,7 +132,6 @@ const TITLE: Readonly<Record<SectionId, string>> = {
     work: "Where the agent's time goes",
     rounds: "Why ship runs again",
     asked: "Waiting for you",
-    parallel: "Runs at once",
     structure: "Structure of the code",
     findings: "Mistakes",
     exceptions: "Exceptions to the rules",
@@ -147,11 +143,10 @@ const NUMBER: Readonly<Record<SectionId, number>> = {
     work: 2,
     rounds: 3,
     asked: 4,
-    parallel: 5,
-    structure: 6,
-    findings: 7,
-    exceptions: 8,
-    garden: 9,
+    structure: 5,
+    findings: 6,
+    exceptions: 7,
+    garden: 8,
 };
 
 type Click = { opens: string; look: "row" | "line" } | { jumps: SectionId };
@@ -329,23 +324,6 @@ function askedBody(data: DashboardData, charts: Charts): string {
     ]);
 }
 
-function parallelBody(data: DashboardData): string {
-    const { step, rows } = data.parallel;
-    if (step === null) {
-        return empty(
-            "No data: runs at once are compared on the same work, and no test step has five runs of one work alone and five at one number of runs at once.",
-        );
-    }
-    const top = Math.max(0, ...rows.map((row) => row.work ?? 0));
-    return table([
-        `<tr class="head"><th class="name">runs at once</th><th class="num">${escapeHtml(step)}, time vs alone</th><th class="num">work done</th><th class="trackcell"></th></tr>`,
-        ...rows.map((row) => {
-            const share = row.work === null || top === 0 ? 0 : Math.round((row.work / top) * 100);
-            return `<tr><td class="name">${escapeHtml(row.level)} at once</td><td class="num">${row.slower === null ? "–" : `${row.slower.toFixed(2)}×`}</td><td class="num">${row.work === null ? "–" : `${row.work.toFixed(1)}×`}</td><td class="trackcell">${row.work === null ? "" : `<span class="track"><span class="fill" style="width:${Math.max(1, share)}%"></span></span>`}</td></tr>`;
-        }),
-    ]);
-}
-
 function structureBody(data: DashboardData, charts: Charts): string {
     if (data.structure.length === 0) return empty("No data: no part of the code has dependencies between its files.");
     return table([
@@ -362,7 +340,7 @@ function subRows(rows: readonly string[]): string[] {
 }
 
 function findingsBody(data: DashboardData, charts: Charts): string {
-    const { caught, noise, fresh } = data.findings;
+    const { caught, noise, fresh, silent } = data.findings;
     const kindRow = (name: string, figure: Figure) =>
         `<tr><td class="name">${escapeHtml(name)}</td>${figureCells(figure, charts, `Findings since the last garden · ${name}`)}</tr>`;
     return table([
@@ -375,6 +353,8 @@ function findingsBody(data: DashboardData, charts: Charts): string {
         ...subRows([kindRow("left without a change", noise)]),
         `<tr class="grp"><td class="name"><b>got past the review</b></td><td></td><td></td><td></td></tr>`,
         ...subRows([kindRow("fixes of fresh code", fresh)]),
+        `<tr class="grp"><td class="name"><b>missing from these numbers</b></td><td></td><td></td><td></td></tr>`,
+        ...subRows([kindRow("pull requests that do not say what the review found", silent)]),
     ]);
 }
 
@@ -426,22 +406,22 @@ const QUEUE_ROWS: { readonly [K in keyof GardenQueue]: QueueRow<K> } = {
     },
     exceptions: {
         label: "exceptions whose code changed",
-        from: "question 8",
+        from: "question 7",
         text: (item) => `${escapeHtml(item.what)} · ${escapeHtml(item.place)}`,
     },
     untangle: {
         label: "files to untangle",
-        from: "question 6",
+        from: "question 5",
         text: (item) => `${escapeHtml(item.file)} · changed ${item.changes}× · reaches ${item.reach} files`,
     },
     noise: {
         label: "review noise, growing",
-        from: "question 7",
+        from: "question 6",
         text: (item) => `#${item.pull} · ${escapeHtml(item.text)}${item.why === null ? "" : ` · <i>“${escapeHtml(item.why)}”</i>`}`,
     },
     other: {
         label: "other findings, growing",
-        from: "question 7",
+        from: "question 6",
         text: (item) => `#${item.pull} · ${escapeHtml(item.text)}`,
     },
 };
@@ -577,7 +557,6 @@ export function renderDashboard(data: DashboardData): string {
         section(data, "work", (charts) => workBody(data, charts)),
         section(data, "rounds", (charts) => roundsBody(data, charts)),
         section(data, "asked", (charts) => askedBody(data, charts)),
-        section(data, "parallel", () => parallelBody(data)),
         section(data, "structure", (charts) => structureBody(data, charts)),
         section(data, "findings", (charts) => findingsBody(data, charts)),
         section(data, "exceptions", (charts) => exceptionsBody(data, charts)),

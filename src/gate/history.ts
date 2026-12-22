@@ -22,7 +22,6 @@ interface StepRecord {
     failed?: string[];
     errors?: Record<string, string>;
     passedOnRerun?: string[];
-    tests?: number;
 }
 
 export interface RunRecord {
@@ -173,7 +172,6 @@ function isStep(value: unknown): boolean {
         failed?: unknown;
         errors?: unknown;
         passedOnRerun?: unknown;
-        tests?: unknown;
     } | null;
     return (
         optionalNames(step?.failed) &&
@@ -182,7 +180,6 @@ function isStep(value: unknown): boolean {
                 step.errors !== null &&
                 Object.values(step.errors).every((line) => typeof line === "string"))) &&
         optionalNames(step?.passedOnRerun) &&
-        (step?.tests === undefined || typeof step.tests === "number") &&
         typeof step?.id === "string" &&
         typeof step.verdict === "string" &&
         STEP_VERDICTS.includes(step.verdict) &&

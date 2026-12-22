@@ -224,9 +224,12 @@ a prompt, the end of a turn) takes the branch of the same agent's last event in 
 folder. So a session started in the main checkout whose agent works in a git worktree records its work under the worktree's
 branch, and the dashboard can join it to the pull request; records written before suwgate did this stay under the branch they name.
 
-The dashboard's answer Where the time goes groups the steps into kinds: the gate, waiting for CI, the review, the pull request and its
-proof, commit and push, and the agent's own work for the rest; the gate and waiting for CI come from the run records of the pull
-request's branch, so they are there also when the timing hook missed the branch. A permission prompt waits from the prompt until the tool it asked for
+The dashboard's answer Where the time goes groups the steps into kinds: the gate, CI running, the review, the pull request and its
+proof, commit and push, and the agent's own work for the rest; the gate and CI running come from the run records of the pull
+request's branch and from the runs of its workflows on GitHub (the time its jobs ran on a machine, without the queue for one, jobs at
+the same time counted once), so they are there also when the timing hook missed the branch. In a cloud session the end of a turn is often not
+recorded: the next prompt then records when the agent last wrote (`quietSince`, read from the transcript), and the turn ends there; without
+it, at the agent's last event, so the person's break is never counted as work. A permission prompt waits from the prompt until the tool it asked for
 starts (the hook's `duration_ms` counts the tool alone), or, when it was refused, until the next thing that agent did. A command
 started in the background returns at once, so its time is unknown and it is left out.
 
@@ -259,14 +262,18 @@ The header is the repository's name; its ⓘ gives the period, when the page was
   which failed twice or more on one machine and passed twice or more on another on the same commit and are flaky nowhere; each item
   lists its tests with the day each last failed and the first line of their latest error behind ▸. A flaky test leaves Now once it
   passed so many runs in a row since its last failure that, at its failure rate from its first to its last failure, such a streak
-  has less than 1 chance in 100 to be luck (a test that failed once leaves after one pass); the `--json` output keeps it. A step of one run where 5 or more tests failed is one broken run
+  has less than 1 chance in 100 to be luck (a test that failed once leaves after one pass), or once a merged bug fix changed its file and
+  every failure after that merge ran code without the fix; the `--json` output keeps it. A step of one run where 5 or more tests failed is one broken run
   (a crashed database, a stack that did not start): its tests count neither way, because independent flaky tests rarely fail together,
   so many at once is one shared cause, not many flaky tests, and the broken runs since the last cleaning are one item of their own;
   a red CI run with no test named whose commit went green on a later CI run (a flaky step), with the CI minutes it cost;
   every open pull request with a PR proof in its description and green CI, with how long it has waited for the owner's yes;
   data that could not be read (CI, pull requests, review findings), with why and how far the data reaches; the pull requests merged
   since the last cleaning with no record of agent work (unseen), which the garden sum cannot count, with its cause: the
-  agent work of that time was recorded under master instead, or none was recorded at all.
+  agent work of that time was recorded under master instead, or none was recorded at all; the pull requests with agent work but no
+  recorded ship (uncounted), whose kind is unknown, so the garden sum leaves them out; the pull requests whose description neither lists
+  what the review found nor says that no review ran (silent), whose mistakes question 6 misses; and, when master uses a newer suwgate than the one
+  that counted the page (outdated), both versions.
 - **Keep in mind**: "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
   cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1);
   the branches (local or on `origin`) and worktrees of merged pull requests that still exist, and the local branches with commits not
@@ -276,14 +283,13 @@ Then a list of the two parts (at the left on a wide screen, under the panel othe
 
 - Speed: 1 the cost of a change (median agent work and rounds of ship per kind and size of change), 2 where the agent's time goes,
   3 why ship runs again (rounds per pull request of each reason), 4 what stops the agent for your yes (stops per pull request, with a
-  fix: your yes, an allow rule or a split command), 5 runs at once (the slowest step alone and at 2, 3, 4 or more at once, and the work
-  they do together).
-- Quality: 6 the structure of the code per part (the reach of a change, the largest tangle and the hidden coupling: files changed
+  fix: your yes, an allow rule or a split command).
+- Quality: 5 the structure of the code per part (the reach of a change, the largest tangle and the hidden coupling: files changed
   together in all of master's history with no dependency between them, the commit that creates a file not counted as its change,
-  never restarted by a cleaning), 7 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
+  never restarted by a cleaning), 6 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
   first pull request recorded with kinds; the findings it left without a change, with their reason, as review noise; and the fixes of
-  code written since then, each line followed by its content), 8 exceptions to the rules (workarounds, guards switched off, numbers without a reason, promises without a
-  guard).
+  code written since then, each line followed by its content), 7 exceptions to the rules (workarounds, guards switched off, numbers without a reason, promises without a
+  guard), 8 what waits for garden and how near its threshold is.
 
 Every number with a history has its change since the last cleaning and a small line; a click opens its big chart, with one dashed line per day
 of cleanings and new versions of suwgate, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or focus. The trend is a channel fitted before the last cleaning (the median slope of every pair
@@ -295,7 +301,9 @@ one ⓘ with what it answers, how it counts and what to do when it grows.
   `--serve` and `--port` exit 2; `--open` writes the page and opens it.
 - It is read-only: the page has no script, no form and no button (its only inputs choose which chart is open), asks for nothing
   outside itself and opens without a server or a network. Generating it is not a gate run. Only `gh` and `git` are called: for the
-  wall, the merged pull requests with their review findings and the runs of CI; `git log` of master for the hidden coupling.
+  wall, the merged pull requests with their review findings and the runs of CI; `git` for the newest master, fetched into a ref of
+  suwgate's own (`refs/suwgate/master`): the structure, the hidden coupling and the exceptions describe that code, never the files or the
+  branch of the checkout the command runs in.
 - The numbers come from two histories joined into one: the runs of this machine and the runs of CI. `gate.yml` leaves the record of
   every run, green or red, as the artifact `gate-history-<attempt>` (kept 90 days). Each call asks GitHub only for the artifacts newer
   than the last one it read and keeps them in `suwgate-ci-runs.jsonl` in the git common directory, also for 90 days. `--no-ci` asks
@@ -323,18 +331,18 @@ The `suwgate` plugin's SessionStart hook runs it with the repository's own binar
 their changes, reach, tangle and hidden coupling, the steps that made ship red with their fix, the names of flaky and machine-dependent
 tests with the first line of their latest error, the broken runs, the findings of the kind "other", and the place of every exception. `/suwgate:garden` and the `insights` skill read it.
 
-| Field                                         | What it holds                                                                                                                                                                                                                                                                                                                                                                       |
-| :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`                               | `7`; it changes when a field is renamed, removed or changes its shape                                                                                                                                                                                                                                                                                                               |
-| `repository`, `days`, `generated`, `sources`  | the repository's name, the period, when the data was read, what was read from GitHub or why not                                                                                                                                                                                                                                                                                     |
-| `now`, `later`                                | the panel: `kind`, `text`, `fix` and, for an item with a list behind ▸, `list`                                                                                                                                                                                                                                                                                                      |
-| `garden`                                      | question 9: the extra cost since the last cleaning and its cost, in pull requests, whether it is due, `calledByPulls` the extra cost that called the last cleaning, `countedPulls` each pull request of the sum (kind, size, work, usual work, what it adds) and `queue` every item waiting for garden                                                                              |
-| `gardens`, `versions`                         | the cleanings (`from`, `at`, `pulls`) and the new versions of suwgate the charts mark                                                                                                                                                                                                                                                                                               |
-| `flaky`, `machine`, `broken`                  | the tests of the Now items, with their step, the commits and `error`, the first line of the latest error (or `null`); a flaky test also with the `runs` it failed in, `lastFailed`, `passedSince` (passes in a row since) and `passesNeeded` (to leave Now); `broken` the runs where a step failed 5 or more tests, with when, the step, commit, environment, count and first error |
-| `flakyRuns`, `waiting`, `leftovers`           | the red CI runs with no test named that went green on the same commit (`steps`, `commit`, `seconds`, `run`), the open pull requests waiting for a yes on their proof (`number`, `since`), and `leftovers.merged` and `leftovers.unopened` (`what`, `name`, `remote`, `pull`, `since`)                                                                                               |
-| `cost`, `work`, `rounds`, `asked`, `parallel` | questions 1 to 5; `cost.pulls` has every merged pull request the numbers come from                                                                                                                                                                                                                                                                                                  |
-| `structure`, `findings`, `exceptions`         | questions 6 to 8                                                                                                                                                                                                                                                                                                                                                                    |
-| `breakouts`                                   | every number that grows faster than its trend: question, row, column and the number itself                                                                                                                                                                                                                                                                                          |
+| Field                                        | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| :------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`                              | `8`; it changes when a field is renamed, removed or changes its shape                                                                                                                                                                                                                                                                                                                                                                          |
+| `repository`, `days`, `generated`, `sources` | the repository's name, the period, when the data was read, what was read from GitHub or why not                                                                                                                                                                                                                                                                                                                                                |
+| `now`, `later`                               | the panel: `kind`, `text`, `fix` and, for an item with a list behind ▸, `list`                                                                                                                                                                                                                                                                                                                                                                 |
+| `garden`                                     | question 8: the extra cost since the last cleaning and its cost, in pull requests, whether it is due, `calledByPulls` the extra cost that called the last cleaning, `countedPulls` each pull request of the sum (kind, size, work, usual work, what it adds) and `queue` every item waiting for garden                                                                                                                                         |
+| `gardens`, `versions`                        | the cleanings (`from`, `at`, `pulls`) and the new versions of suwgate the charts mark                                                                                                                                                                                                                                                                                                                                                          |
+| `flaky`, `machine`, `broken`                 | the tests of the Now items, with their step, the commits and `error`, the first line of the latest error (or `null`); a flaky test also with the `runs` it failed in, `lastFailed`, `passedSince` (passes in a row since), `passesNeeded` (to leave Now) and `fixedBy` (the merged bug fix that cleared it, or `null`); `broken` the runs where a step failed 5 or more tests, with when, the step, commit, environment, count and first error |
+| `flakyRuns`, `waiting`, `leftovers`          | the red CI runs with no test named that went green on the same commit (`steps`, `commit`, `seconds`, `run`), the open pull requests waiting for a yes on their proof (`number`, `since`), and `leftovers.merged` and `leftovers.unopened` (`what`, `name`, `remote`, `pull`, `since`)                                                                                                                                                          |
+| `cost`, `work`, `rounds`, `asked`            | questions 1 to 4; `cost.pulls` has every merged pull request the numbers come from                                                                                                                                                                                                                                                                                                                                                             |
+| `structure`, `findings`, `exceptions`        | questions 5 to 7                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `breakouts`                                  | every number that grows faster than its trend: question, row, column and the number itself                                                                                                                                                                                                                                                                                                                                                     |
 
 A number is `{unit, value, change, samples, trend}`, and `trend` has its daily `points`, the counts `before` and `after` the last
 cleaning, the fitted `channel` (or `null` when too few) and `off` (`worse`, `better` or `null`).
@@ -483,12 +491,12 @@ and only when the profile is on and the file is there:
 ### What garden writes down: suwgate-garden.yml
 
 `suwgate-garden.yml` at the root is where `/suwgate:garden` writes the exceptions to the repository's rules that no scan can find, and
-the dashboard's question 8 shows them with the ones it finds by scanning. Its schema is `schema/suwgate-garden.schema.json`; every
+the dashboard's question 7 shows them with the ones it finds by scanning. Its schema is `schema/suwgate-garden.schema.json`; every
 field is required:
 
 - `workarounds`: code that goes around a rule, each `symbol` (the one function or class it lives in, so no comment is needed), `file`,
   `reason` in plain words, `since` and `checked` (garden's last look, days as YYYY-MM-DD). Its status is "yes, at garden" with that day
-  until a commit after it touches the file, then "its code changed: garden checks". Without the file, question 8 says its three
+  until a commit after it touches the file, then "its code changed: garden checks". Without the file, question 7 says its three
   groups are "not checked yet". A switched-off guard that no commit touched since the last cleaning is "not changed since the garden",
   never "yes, at garden", since garden records no try for it.
 - `numbers`: a number in the code that shapes what the product shows or does and has no reason written down: `number` as the code has

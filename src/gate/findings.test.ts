@@ -19,7 +19,7 @@ function repository(): string {
     return root;
 }
 
-function github(pulls: readonly { number: number; mergedAt: string; body: string }[]) {
+function github(pulls: readonly { number: number; mergedAt: string; body: string; title?: string; mergeCommit?: { oid: string } }[]) {
     const calls: string[][] = [];
     const listed = pulls.map((pull) => ({ ...pull, headRefName: `feature/${pull.number}`, createdAt: pull.mergedAt }));
     const run: Gh = (_root, args) => {
@@ -180,9 +180,30 @@ describe("readMergedPulls", () => {
         ]);
     });
 
-    it("AC-dashboard-51: marks a pull request a bug fix when its description says so on a line of its own", async () => {
+    it("AC-dashboard-54, AC-dashboard-79: takes a pull request with no findings and no word of a skipped review for a missing one, from the first recorded on", async () => {
+        const pull = (number: number, body: string) => ({ number, mergedAt: `2026-12-1${number}T10:00:00Z`, body });
+        const read = await readMergedPulls(
+            repository(),
+            github([
+                pull(0, "before the first record"),
+                pull(1, "## Review findings\n- weak test · nit · none · a (x:1) · fixed"),
+                pull(2, "Reviewed by a separate agent, all fixed."),
+                pull(3, "## Review findings\nno review: small change (12 lines of code, no spec)"),
+                pull(4, "Small change (3 lines of code, no spec): no simplify, no review"),
+                pull(5, "## Review findings\nnone"),
+            ]).run,
+        );
+
+        expect(findingsOf(read).silent).toEqual([{ number: 2, at: "2026-12-12T10:00:00Z" }]);
+    });
+
+    it("AC-dashboard-51: marks a pull request a bug fix when its description says so on a line of its own, or its title or its commit on master starts with fix:", async () => {
         const root = repository();
         const at = "2026-12-10T10:00:00Z";
+        const inRoot = (...args: string[]) =>
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8" }).trim();
+        inRoot("commit", "-q", "--allow-empty", "-m", "fix: the list keeps its order (#6)");
+        const squashed = inRoot("rev-parse", "HEAD");
 
         const read = await readMergedPulls(
             root,
@@ -190,6 +211,9 @@ describe("readMergedPulls", () => {
                 { number: 1, mergedAt: at, body: "Summary\n\nBehaviour unchanged: bug fix, restores what the spec says." },
                 { number: 2, mergedAt: at, body: "**Kind:** bug fix" },
                 { number: 3, mergedAt: at, body: "Not a bug fix: a new feature." },
+                { number: 4, mergedAt: at, body: "", title: "fix(api): the list keeps its order" },
+                { number: 5, mergedAt: at, body: "", title: "Fix the order of the list" },
+                { number: 6, mergedAt: at, body: "", title: "Keep the order", mergeCommit: { oid: squashed } },
             ]).run,
         );
 
@@ -197,6 +221,9 @@ describe("readMergedPulls", () => {
             [1, true],
             [2, true],
             [3, false],
+            [4, true],
+            [5, false],
+            [6, true],
         ]);
     });
 
