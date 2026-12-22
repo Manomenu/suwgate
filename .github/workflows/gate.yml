@@ -23,7 +23,7 @@ on:
         type: string
         default: ""
       smoke:
-        description: Build the compose stack and smoke-test it with suwgate dev smoke --ci, beside the gate on a GitHub-hosted runner and after it on a self-hosted one
+        description: Build the compose stack and smoke-test it with suwgate dev smoke --ci, beside the gate where every job gets a machine of its own (GitHub-hosted and Ubicloud runners) and after it on another self-hosted one
         type: boolean
         default: false
       smoke-env:
@@ -101,7 +101,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           SHA: ${{ github.sha }}
           EVENT: ${{ github.event_name }}
-          HOSTED: ${{ runner.environment == 'github-hosted' }}
+          HOSTED: ${{ runner.environment == 'github-hosted' || startsWith(inputs.runs-on || vars.CI_RUNNER, 'ubicloud') }}
         run: |
           set -uo pipefail
           echo "hosted=$HOSTED" >> "$GITHUB_OUTPUT"
@@ -327,7 +327,7 @@ jobs:
           install oasdiff bin/oasdiff
       - name: The gate
         run: ${{ inputs.command || format('"{0}/node_modules/.bin/suwgate" check --verbose', inputs.working-directory) }}
-      - name: The stack, built and smoke-tested after the gate on a self-hosted runner, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
+      - name: The stack, built and smoke-tested after the gate on a self-hosted runner without a machine for every job, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
         if: inputs.smoke && needs.proof.outputs.hosted != 'true'
         env:
           SMOKE_ENV: ${{ inputs.smoke-env }}
@@ -406,7 +406,7 @@ jobs:
         env:
           BROWSER: ${{ inputs.browser }}
         run: pnpm exec playwright install --with-deps "$BROWSER"
-      - name: The stack, built and smoke-tested beside the gate on a GitHub-hosted runner, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
+      - name: The stack, built and smoke-tested beside the gate on a GitHub-hosted or Ubicloud runner, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
         env:
           SMOKE_ENV: ${{ inputs.smoke-env }}
           SUWGATE: ${{ inputs.working-directory }}/node_modules/.bin/suwgate

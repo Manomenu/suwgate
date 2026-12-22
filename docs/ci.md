@@ -142,9 +142,11 @@ block of its own. Tested once in a called workflow: suwstockdrill#9.
 
 `smoke: true` builds the images of the compose file and smoke-tests the running stack with `suwgate dev smoke --ci` ([dev.md](dev.md)):
 its own compose project `<dev.name>-ci`, the image tag `ci`, every published port moved to a free loopback port, the logs on failure
-and `down --volumes` at the end. On a GitHub-hosted runner it is the job `stack`, beside `gate`, so a run takes the longer of the two,
-not their sum; on a self-hosted runner, where jobs of a repository run one after the other anyway, it is the last step of `gate`, after
-the gate passed, so a red gate costs no image build. `smoke-env` hands the stack variables it needs, one `NAME=value` per line (a model
+and `down --volumes` at the end. On a GitHub-hosted runner, and on a Ubicloud one (a label that starts with `ubicloud`), every job
+gets a machine of its own, so it is the job `stack`, beside `gate`, and a run takes the longer of the two, not their sum. On another
+self-hosted runner, where jobs of a repository run one after the other anyway, it is the last step of `gate`, after the gate passed,
+so a red gate costs no image build. The main branch must require both `gate / gate` and `gate / stack`: a skipped job counts as passed,
+and without the second a red stack beside the gate would not stop a merge. `smoke-env` hands the stack variables it needs, one `NAME=value` per line (a model
 the server must name and never calls, for example). The registry push of a repository's images stays in its own `ci.yml`.
 
 `stack-e2e: true` (with `smoke` and `browser`) also runs the web app's browser tests against that stack, once its smoke test passed
