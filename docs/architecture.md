@@ -85,7 +85,7 @@ clean and the version of suwgate; a ship run also the reason of its round, which
 history and the timing file, and the kind of the change with its lines of product code, which `src/gate/changeKind.ts` reads from the
 diff against the merge base.
 
-The exceptions to the rules of question 8 come from `ruleExceptions()` (`src/gate/ruleExceptions.ts`): the entries of the registry garden keeps ([usage.md](usage.md)), which
+The exceptions to the rules of question 7 come from `ruleExceptions()` (`src/gate/ruleExceptions.ts`): the entries of the registry garden keeps ([usage.md](usage.md)), which
 `/suwgate:garden` writes and the guard `garden-registry` validates, joined with the exceptions and skips of `suwgate.yml`, the skipped tests
 and the linter directives it scans for; whether an exception's code changed since garden looked comes from git when it is read, so ship
 records nothing for it.

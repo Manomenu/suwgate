@@ -133,15 +133,10 @@ async function run(
     const runFolder = options.runFolder ?? mkdtempSync(path.join(tmpdir(), "suwgate-run-"));
     const failedTests = new Map<string, FailedTest[]>();
     const passedOnRerun = new Map<string, string[]>();
-    const executed = new Map<string, number>();
     const stepEnv = { ...options.env, SUWGATE_ROOT: root, SUWGATE_QUICK: options.quick ? "1" : "", SUWGATE_RUN: runFolder };
     const rerunsFailed = (options.env["CI"] ?? "") !== "" && !options.quick && options.target === undefined;
     const results = await runSteps(steps, stepEnv, prepared.stepLimit)
         .then(async (finished) => {
-            for (const { step } of finished) {
-                const count = options.catalog.executedTests?.(runFolder, step.id) ?? null;
-                if (count !== null) executed.set(step.id, count);
-            }
             for (const result of finished.filter((one) => one.status === "fail")) {
                 const id = result.step.id;
                 failedTests.set(id, options.catalog.failedTests?.(runFolder, id) ?? []);
@@ -182,13 +177,11 @@ async function run(
                 results,
                 failedTests,
                 passedOnRerun,
-                executed,
                 passed,
                 elapsed: (performance.now() - began) / 1000,
                 overBudget: quickLimit !== null && totalSeconds > quickLimit && results.every((result) => result.status !== "fail"),
                 ci: (options.env["CI"] ?? "") !== "",
                 cloud: inCloud(options.env),
-                machine: options.env["CLAUDE_CODE_REMOTE_SESSION_ID"],
                 ...(options.recorded.mode === "full" ? measured(root, config, files) : {}),
             }),
         );
@@ -205,13 +198,11 @@ function runRecord(input: {
     results: readonly StepResult[];
     failedTests: ReadonlyMap<string, readonly FailedTest[]>;
     passedOnRerun: ReadonlyMap<string, string[]>;
-    executed: ReadonlyMap<string, number>;
     passed: boolean;
     elapsed: number;
     overBudget: boolean;
     ci: boolean;
     cloud: boolean;
-    machine: string | undefined;
     structure?: PartStructure[];
 }): RunRecord {
     const tally = input.results.find((result) => result.guards !== undefined)?.guards;
@@ -232,7 +223,6 @@ function runRecord(input: {
                 }),
             );
             const rerun = input.passedOnRerun.get(result.step.id) ?? [];
-            const tests = input.executed.get(result.step.id);
             return {
                 id: result.step.id,
                 verdict: result.status,
@@ -240,14 +230,13 @@ function runRecord(input: {
                 ...(failed.length === 0 ? {} : { failed: failed.map((test) => test.name) }),
                 ...(Object.keys(errors).length === 0 ? {} : { errors }),
                 ...(rerun.length === 0 ? {} : { passedOnRerun: rerun }),
-                ...(tests === undefined ? {} : { tests }),
             };
         }),
         ran: tally?.ran ?? [],
         guards: tally?.failed ?? {},
         excepted: tally?.excepted ?? {},
         ci: input.ci,
-        ...(input.cloud ? { cloud: true, ...(input.machine === undefined ? {} : { machine: input.machine }) } : {}),
+        ...(input.cloud ? { cloud: true } : {}),
         ...headOf(input.root),
         version: suwgateVersion(),
         ...input.ship,

@@ -9,15 +9,15 @@
   - Agent work ends where the agent last wrote when the end of its turn was not recorded (a cloud session often misses it), so the night before the person's next message is no longer work. The cost of a change and the garden sum drop with it.
   - "Waiting for CI" is "CI running" now: the time its machines worked, every job and attempt counted and jobs at the same time counted once, without the queue for a machine, so it grows only when CI itself gets slower. The first dashboard after the update asks GitHub once for the jobs of every run of the last 90 days.
   - Why ship runs again is worked out by the dashboard from every machine's records, so "red CI" and "review found something" are no longer always 0; each round has one cause, a red ship, red CI, review or PR proof before "main branch moved". Ship itself records only first, main and change.
-  - Runs at once are those of one machine: a cloud session counts as its own, and an older cloud run that does not name its machine is left out.
+  - "Runs at once" is gone: one median over the whole period, with no trend, called no cleaning and decided nothing. Code structure, mistakes, exceptions and garden are questions 5 to 8 now, and runs no longer record how many tests a step ran.
   - Opening and merging a pull request through `gh api` counts as "pull request and proof"; with no recorded opening the kind has no value instead of 0.
   - A pull request whose title, or whose commit on `master`, starts with `fix:` is a bug fix.
   - The structure, hidden coupling and exceptions are read from the newest `master` on GitHub, fetched into `refs/suwgate/master`.
   - A flaky test leaves Now once a merged bug fix changed its file and it has not failed on code with that fix; `flaky[].fixedBy` names the pull request.
-  - A merged pull request that neither lists its review findings nor says that no review ran is no longer taken for one without mistakes: question 7 counts them, the Now item `silent` names them, and `/suwgate:ship` writes `## Review findings` always, with `no review: <why>` when none ran.
+  - A merged pull request that neither lists its review findings nor says that no review ran is no longer taken for one without mistakes: question 6 counts them, the Now item `silent` names them, and `/suwgate:ship` writes `## Review findings` always, with `no review: <why>` when none ran.
   - New Now items: `uncounted` (merged pull requests with agent work but no recorded ship, which the garden sum leaves out) and `outdated` (the page was counted by an older suwgate than `master` uses).
   
-  Nothing to change in a repository. `suwgate dashboard --json` has `schemaVersion` 8: `cost.pulls[].commit` is now `mergeCommit`, the commit on `master`. New records make the numbers complete: old openings through `gh api` and the machines of old cloud runs cannot be recovered.
+  Nothing to change in a repository. `suwgate dashboard --json` has `schemaVersion` 8: `cost.pulls[].commit` is now `mergeCommit`, the commit on `master`, and `parallel` is gone. New records make the numbers complete: old openings through `gh api` cannot be recovered.
 
 ## 0.48.0
 

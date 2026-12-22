@@ -447,7 +447,7 @@ describe("the panel", () => {
         expect(uncounted(gardened(withPulls(items), 45))).toEqual([]);
     });
 
-    it("AC-dashboard-79, AC-dashboard-12: names the pull requests since the last garden that do not say what the review found, and counts them in question 7", () => {
+    it("AC-dashboard-79, AC-dashboard-12: names the pull requests since the last garden that do not say what the review found, and counts them in question 6", () => {
         const items = [20, 40, 41].map((day) => shipped(day, `feature/${day}`, day, { workMinutes: 30, kind: "feature" }));
         const silent = [20, 41].map((number) => ({
             number,
@@ -458,7 +458,7 @@ describe("the panel", () => {
         const missing = collected({ ...input, findings: { state: "read", reason: "", since, silent, findings: [] } });
 
         expect(missing.now.filter((item) => item.kind === "silent").map((item) => [item.text, item.list])).toEqual([
-            ["1 of 2 merged pull requests does not say what the review found, so the mistakes of question 7 are too low", ["#41"]],
+            ["1 of 2 merged pull requests does not say what the review found, so the mistakes of question 6 are too low", ["#41"]],
         ]);
         expect(missing.findings.silent.value).toBe(1);
         expect(collected(input).now.filter((item) => item.kind === "silent")).toEqual([]);
@@ -1139,86 +1139,7 @@ describe("question 4, waiting for you", () => {
     });
 });
 
-describe("question 5, runs at once", () => {
-    it("AC-dashboard-43: compares the slowest test step only with the same work alone, the same mode and number of tests, and gives the work runs at once do together", () => {
-        const at = (dayOffset: number, minute: number) => new Date(START + dayOffset * DAY + minute * 60_000).toISOString();
-        const e2e = (seconds: number, tests: number) => [{ id: "e2e", verdict: "pass" as const, seconds, tests }];
-        const alone = [
-            ...Array.from({ length: 5 }, (_, index) => run({ at: at(index, 0), mode: "ship", seconds: 60, steps: e2e(20, 1) })),
-            ...Array.from({ length: 5 }, (_, index) => run({ at: at(10 + index, 0), mode: "full", seconds: 60, steps: e2e(53, 150) })),
-        ];
-        const pairs = Array.from({ length: 5 }, (_, index) => [
-            run({ at: at(20 + index, 0), mode: "full", seconds: 60, steps: e2e(60, 150) }),
-            run({ at: at(20 + index, 0), mode: "full", seconds: 60, branch: "feature/y", steps: e2e(60, 150) }),
-        ]).flat();
-        const uncounted = Array.from({ length: 5 }, (_, index) =>
-            run({ at: at(30 + index, 0), seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 500 }] }),
-        );
-
-        const { parallel } = collected({ runs: [...alone, ...pairs, ...uncounted] });
-
-        expect(parallel.step).toBe("e2e");
-        expect(
-            parallel.rows.map((row) => [
-                row.level,
-                row.slower === null ? null : Number(row.slower.toFixed(2)),
-                row.work === null ? null : Number(row.work.toFixed(2)),
-            ]),
-        ).toEqual([
-            ["1", 1, 1],
-            ["2", 1.13, 1.77],
-            ["3", null, null],
-            ["4 or more", null, null],
-        ]);
-    });
-
-    it("AC-dashboard-43: gives no number of runs at once when no work has five runs alone, so it never compares a whole suite with one test", () => {
-        const at = (dayOffset: number, minute: number) => new Date(START + dayOffset * DAY + minute * 60_000).toISOString();
-        const runs = [
-            ...Array.from({ length: 5 }, (_, index) =>
-                run({ at: at(index, 0), mode: "ship", seconds: 60, steps: [{ id: "e2e", verdict: "pass", seconds: 20, tests: 1 }] }),
-            ),
-            ...Array.from({ length: 5 }, (_, index) => [
-                run({
-                    at: at(20 + index, 0),
-                    mode: "full",
-                    seconds: 120,
-                    steps: [{ id: "e2e", verdict: "pass", seconds: 120, tests: 150 }],
-                }),
-                run({
-                    at: at(20 + index, 0),
-                    mode: "full",
-                    seconds: 120,
-                    branch: "feature/y",
-                    steps: [{ id: "e2e", verdict: "pass", seconds: 120, tests: 150 }],
-                }),
-            ]).flat(),
-        ];
-
-        const { parallel } = collected({ runs });
-
-        expect(parallel).toEqual({ step: null, rows: [] });
-    });
-
-    it("AC-dashboard-43: counts only runs of one machine as at once, and leaves out a cloud run that does not say which machine it ran on", () => {
-        const at = (dayOffset: number) => new Date(START + dayOffset * DAY).toISOString();
-        const suite = (dayOffset: number, seconds: number, more: Partial<RunRecord>) =>
-            run({ at: at(dayOffset), mode: "full", seconds, steps: [{ id: "e2e", verdict: "pass", seconds, tests: 150 }], ...more });
-        const five = (from: number, build: (dayOffset: number) => RunRecord[]) =>
-            Array.from({ length: 5 }, (_, index) => build(from + index)).flat();
-        const alone = five(0, (when) => [suite(when, 50, {})]);
-        const pairs = (a: Partial<RunRecord>, b: Partial<RunRecord>) =>
-            collected({ runs: [...alone, ...five(20, (when) => [suite(when, 100, a), suite(when, 100, b)])] }).parallel.rows[1]?.runs;
-
-        expect(pairs({}, {})).toBe(10);
-        expect(pairs({ cloud: true, machine: "a" }, { cloud: true, machine: "a" })).toBe(10);
-        expect(pairs({ cloud: true, machine: "a" }, { cloud: true, machine: "b" })).toBeUndefined();
-        expect(pairs({}, { cloud: true, machine: "a" })).toBeUndefined();
-        expect(pairs({ cloud: true }, { cloud: true })).toBeUndefined();
-    });
-});
-
-describe("question 6, the structure of the code", () => {
+describe("question 5, the structure of the code", () => {
     it("AC-dashboard-48: gives the reach and the largest tangle of each part, a point a day from the last full gate of the day on master", () => {
         const measured = (at: string, reach: number, tangle: string[]) =>
             run({ at, mode: "full", branch: "master", structure: [{ profile: "web", files: 10, reach, tangle, worst: [] }] });
@@ -1343,7 +1264,7 @@ describe("question 6, the structure of the code", () => {
     });
 });
 
-describe("question 7, mistakes", () => {
+describe("question 6, mistakes", () => {
     const finding = (kind: string, pull: number, offset: number): ReviewFinding => ({
         kind,
         severity: "minor",
@@ -1402,7 +1323,7 @@ describe("question 7, mistakes", () => {
         expect(findings.noise.value).toBe(5);
         expect(findings.noise.trend.off).toBe("worse");
         expect(findings.noisy.map((one) => [one.pull, one.why])).toEqual(after.map((one) => [one.pull.number, "out of scope"]));
-        expect(breakouts.map((one) => [one.question, one.row])).toContainEqual([7, "review noise"]);
+        expect(breakouts.map((one) => [one.question, one.row])).toContainEqual([6, "review noise"]);
     });
 
     it("AC-dashboard-54: counts the pull requests only from the first one recorded with kinds", () => {
@@ -1431,7 +1352,7 @@ describe("question 7, mistakes", () => {
     });
 });
 
-describe("question 8, exceptions to the rules", () => {
+describe("question 7, exceptions to the rules", () => {
     it("AC-dashboard-56: has the four groups even when empty, each with its count and its items", () => {
         const item = {
             what: "retry",
@@ -1470,7 +1391,7 @@ describe("question 8, exceptions to the rules", () => {
     });
 });
 
-describe("question 9, what waits for garden", () => {
+describe("question 8, what waits for garden", () => {
     const changed = (what: string, status: "its code changed: garden checks" | "ask you") => ({
         what,
         place: "a.ts",
@@ -1623,13 +1544,6 @@ describe("the trend", () => {
     it("AC-dashboard-10: collects with no recorded runs and no pull requests", () => {
         const data = collected({ runs: [] });
 
-        expect([data.cost.rows, data.work, data.asked.rows, data.parallel.step, data.structure, data.findings.caught]).toEqual([
-            [],
-            [],
-            [],
-            null,
-            [],
-            [],
-        ]);
+        expect([data.cost.rows, data.work, data.asked.rows, data.structure, data.findings.caught]).toEqual([[], [], [], [], []]);
     });
 });

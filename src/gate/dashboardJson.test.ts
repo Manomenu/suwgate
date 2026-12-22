@@ -22,7 +22,6 @@ describe("suwgate dashboard --json", () => {
             "work",
             "rounds",
             "asked",
-            "parallel",
             "structure",
             "findings",
             "exceptions",

@@ -45,7 +45,6 @@ import {
     clearReports,
     discoverApiIn,
     dotnetGuards,
-    executedTests,
     failedTests,
     holdoutStep,
     passedTests,
@@ -115,7 +114,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate dashboard        one self-contained, read-only HTML page with what needs the owner now (a wall check that does not
                            hold, an unwired hook, a live branch left red, flaky and machine-dependent tests, data not read), when a
                            cleaning pays off, then the eight questions: Speed (cost of a change, where the agent's time goes, why
-                           ship runs again, what stops the agent for your yes, runs at once) and Quality (structure of the code,
+                           ship runs again, what stops the agent for your yes) and Quality (structure of the code,
                            mistakes, exceptions to the rules), each number with its change since the last cleaning and its trend;
                            written to suwgate-dashboard.html in the git common directory (--out <path> elsewhere, --open opens it),
                            the path is printed; --days <n> the period (90 by default and at most); never runs the gate; exit 2 on a
@@ -124,7 +123,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
   suwgate dashboard --json
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
                            stdout (schemaVersion 8, repository, days, generated, sources, now, later, garden, cost, work, rounds,
-                           asked, parallel, structure, findings, exceptions, breakouts, flaky, machine, broken), no file
+                           asked, structure, findings, exceptions, breakouts, flaky, machine, broken), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
                            sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
@@ -149,7 +148,6 @@ const catalog: Catalog = {
     rerunArguments,
     clearReports,
     passedTests,
-    executedTests,
 };
 
 function gateLayout(config: Config): GateLayout {

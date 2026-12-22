@@ -87,7 +87,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 grows([
                     ["the gate", "speed up its slowest step"],
                     ["CI running", "the tests or the machines got slower: look at CI's slowest step"],
-                    ["the agent's own work", "question 6: does the code tangle?"],
+                    ["the agent's own work", "question 5: does the code tangle?"],
                 ]),
                 small("waiting for your yes: question 4"),
                 noData(`${RECORDED_BY_RUNS}; ${RECORDED_BY_TIMING}`),
@@ -112,7 +112,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                     ["red ship", "garden: which step, from --json"],
                     ["red CI, flaky", "Now names the test"],
                     ["red CI", "CI caught what ship missed"],
-                    ["review found something", "question 7"],
+                    ["review found something", "question 6"],
                     ["your look at the proof", "the spec was unclear"],
                     ["main branch moved", "fewer or shorter branches"],
                     ["other change", "nothing above"],
@@ -140,24 +140,6 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
                 ]),
                 noData(RECORDED_BY_TIMING),
                 ...shared,
-            ];
-        case "parallel":
-            return [
-                watch("how many runs at once pay off?"),
-                counts(["time vs alone", "a run's time ÷ the same work alone", "same step, mode and number of tests"]),
-                small("at once only on one machine: every cloud session is its own, and a cloud run that does not name it is left out"),
-                counts(["work done", "runs at once ÷ time vs alone"]),
-                small("2 at once, each 1.13× as long as alone → 2 ÷ 1.13 = 1.8× the work of one run"),
-                ...(data.parallel.step !== null
-                    ? [
-                          map([
-                              ["the highest ×", "the best number of agents at once"],
-                              ["below 1×", "at once loses: run fewer"],
-                          ]),
-                      ]
-                    : []),
-                small("a median needs 5 runs: of the same work alone, and at each number of runs at once"),
-                noData(`${RECORDED_BY_RUNS}, with the number of tests of each step`),
             ];
         case "structure":
             return [
@@ -254,7 +236,7 @@ export function panelInfo(): string[] {
                 "uncounted",
                 "a merged pull request with agent work but no recorded ship: its kind is unknown, so the garden sum leaves it out",
             ],
-            ["silent", "merged pull requests that do not say what the review found, or that none ran: question 7 misses them"],
+            ["silent", "merged pull requests that do not say what the review found, or that none ran: question 6 misses them"],
             ["older suwgate", "this page follows older rules than the suwgate of master: update this folder"],
             ["flaky CI run", "a red CI run with no test named whose commit went green on a later run"],
             ["broken", "5 or more tests of one step failed at once: one shared cause"],
@@ -269,7 +251,7 @@ export const PARTS = [
     {
         name: "Speed",
         question: "Is shipping getting more expensive, and where does it lose time?",
-        sections: ["cost", "work", "rounds", "asked", "parallel"],
+        sections: ["cost", "work", "rounds", "asked"],
     },
     {
         name: "Quality",

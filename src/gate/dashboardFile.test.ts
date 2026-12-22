@@ -106,7 +106,7 @@ describe("suwgate dashboard", () => {
         expect(result.exitCode).toBe(0);
         expect(result.out).toBe(path.join(root, ".git", "suwgate-dashboard.html"));
         const html = readFileSync(result.out, "utf8");
-        for (const id of ["attention", "cost", "work", "rounds", "asked", "parallel", "structure", "findings", "exceptions"])
+        for (const id of ["attention", "cost", "work", "rounds", "asked", "structure", "findings", "exceptions"])
             expect(html).toContain(`<section id="${id}"`);
         expect(html).toContain("last 90 days");
     });
@@ -137,7 +137,7 @@ describe("suwgate dashboard", () => {
 
         const html = readFileSync(suwgate(root, "dashboard", "--no-ci").out, "utf8");
 
-        expect(html.match(/No data/g)?.length).toBeGreaterThanOrEqual(6);
+        expect(html.match(/No data/g)?.length).toBeGreaterThanOrEqual(5);
     });
 
     it("AC-dashboard-25: makes the page when GitHub cannot be asked and says why, and asks GitHub nothing with --no-ci", () => {

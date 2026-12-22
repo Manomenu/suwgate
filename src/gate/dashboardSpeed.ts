@@ -7,7 +7,6 @@ import { figure, middle, rolling, SMALLEST_SAMPLE, trendOf, type Figure, type Un
 
 const MINUTE_MS = 60_000;
 const MINUTE_S = 60;
-const PARALLEL_LEVELS = [1, 2, 3, 4] as const;
 const E2E_ONLY = new Set(["e2e", "pnpm-install", "dotnet-build", "database-up"]);
 const SELF_FIXING = new Set(["format", "dotnet-format"]);
 const KIND_FROM = "0.40.4";
@@ -401,84 +400,4 @@ export function asked(pulls: readonly Pull[], events: readonly TimingEvent[], as
             .sort((a, b) => b.inPeriod - a.inPeriod || a.asked.localeCompare(b.asked)),
         leftOut: inPeriod.filter((event) => event.event === "PermissionRequest").length - recorded.length,
     };
-}
-
-interface ParallelRow {
-    level: string;
-    runs: number;
-    slower: number | null;
-    work: number | null;
-}
-
-export interface Parallel {
-    step: string | null;
-    rows: ParallelRow[];
-}
-
-interface Sample {
-    step: string;
-    workload: string;
-    seconds: number;
-    level: number;
-}
-
-const onKnownMachine = (run: RunRecord): boolean => run.cloud !== true || run.machine !== undefined;
-
-const onOneMachine = (a: RunRecord, b: RunRecord): boolean => a.cloud === b.cloud && a.machine === b.machine;
-
-function samplesOf(inPeriod: readonly RunRecord[], local: readonly RunRecord[]): Sample[] {
-    return inPeriod.flatMap((run) => {
-        const level = Math.min(
-            1 +
-                local.filter(
-                    (other) => other !== run && onOneMachine(run, other) && startOf(other) < time(run.at) && time(other.at) > startOf(run),
-                ).length,
-            PARALLEL_LEVELS.length,
-        );
-        return run.steps.flatMap((step) =>
-            step.verdict === "pass" && step.tests !== undefined && step.tests > 0
-                ? [{ step: step.id, workload: `${run.mode}\n${String(step.tests)}`, seconds: step.seconds, level }]
-                : [],
-        );
-    });
-}
-
-function slowestStep(samples: readonly Sample[]): string | null {
-    const steps = [...new Set(samples.map((sample) => sample.step))];
-    const ranked = steps
-        .map((id) => ({ id, seconds: samples.filter((sample) => sample.step === id).map((sample) => sample.seconds) }))
-        .filter((one) => one.seconds.length >= SMALLEST_SAMPLE)
-        .map((one) => ({ id: one.id, median: middle(one.seconds) }))
-        .sort((a, b) => b.median - a.median || a.id.localeCompare(b.id));
-    return ranked[0]?.id ?? null;
-}
-
-export function parallel(runs: readonly RunRecord[], frame: Frame): Parallel {
-    const local = runs.filter(onKnownMachine);
-    const all = samplesOf(
-        local.filter((run) => time(run.at) >= frame.since),
-        local,
-    );
-    const step = slowestStep(all);
-    const own = all.filter((sample) => sample.step === step);
-    const alone = new Map<string, number>();
-    for (const workload of new Set(own.map((sample) => sample.workload))) {
-        const seconds = own.filter((sample) => sample.workload === workload && sample.level === 1).map((sample) => sample.seconds);
-        if (seconds.length >= SMALLEST_SAMPLE) alone.set(workload, middle(seconds));
-    }
-    const rows = PARALLEL_LEVELS.map((level) => {
-        const ratios = own.flatMap((sample) => {
-            const base = alone.get(sample.workload);
-            return sample.level !== level || base === undefined || base === 0 ? [] : [sample.seconds / base];
-        });
-        const slower = ratios.length < SMALLEST_SAMPLE ? null : middle(ratios);
-        return {
-            level: level === PARALLEL_LEVELS.length ? `${level} or more` : String(level),
-            runs: ratios.length,
-            slower,
-            work: slower === null || slower === 0 ? null : level / slower,
-        };
-    });
-    const compared = rows.some((row, index) => index > 0 && row.work !== null);
-    return compared ? { step, rows } : { step: null, rows: [] };
 }

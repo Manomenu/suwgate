@@ -350,25 +350,6 @@ describe("the gate as ship runs it", () => {
         });
     });
 
-    it("AC-dashboard-71: records how many tests a step ran, read from its report before the rerun", async () => {
-        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
-        const events: string[][] = [];
-        const catalog = flaky(events);
-
-        await check({
-            cwd: root,
-            quick: false,
-            verbose: false,
-            env: { PATH: process.env["PATH"], CI: "true" },
-            catalog: { ...catalog, executedTests: (_run, step) => (step !== "full-test" ? null : events.length === 0 ? 150 : 2) },
-            mode: "full",
-        });
-
-        const steps = readRuns(root).at(-1)?.steps ?? [];
-        expect(steps.find((step) => step.id === "full-test")?.tests).toBe(150);
-        expect(steps.filter((step) => step.id !== "full-test").every((step) => step.tests === undefined)).toBe(true);
-    });
-
     it("AC-dashboard-44: does not rerun outside CI", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
         const events: string[][] = [];
@@ -672,18 +653,13 @@ describe("the run history", () => {
         });
     });
 
-    it("AC-dashboard-9: marks a run in a Claude Code cloud session, with the machine it ran on, and leaves a laptop run without either", async () => {
+    it("AC-dashboard-9: marks a run in a Claude Code cloud session, and leaves a laptop run without the mark", async () => {
         const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "x" });
 
-        await run(root, true, { CLAUDE_CODE_REMOTE: "true", CLAUDE_CODE_REMOTE_SESSION_ID: "cse_1" });
         await run(root, true, { CLAUDE_CODE_REMOTE: "true" });
-        await run(root, true, { CLAUDE_CODE_REMOTE_SESSION_ID: "cse_1" });
+        await run(root, true);
 
-        expect(history(root).map((line) => [line["cloud"], line["machine"]])).toEqual([
-            [true, "cse_1"],
-            [true, undefined],
-            [undefined, undefined],
-        ]);
+        expect(history(root).map((line) => line["cloud"])).toEqual([true, undefined]);
     });
 
     it("records a quick run over its budget as green and over budget", async () => {

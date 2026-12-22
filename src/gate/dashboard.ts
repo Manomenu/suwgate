@@ -5,7 +5,6 @@ import type { PastDay } from "./structureHistory.ts";
 import {
     asked,
     cost,
-    parallel,
     pullOf,
     rounds,
     sized,
@@ -15,7 +14,6 @@ import {
     type Cost,
     type Frame,
     type MergedPull,
-    type Parallel,
     type Pull,
     type Rounds,
     type Sizes,
@@ -164,7 +162,7 @@ interface Breakout {
     figure: Figure;
 }
 
-export type SectionId = "cost" | "work" | "rounds" | "asked" | "parallel" | "structure" | "findings" | "exceptions" | "garden";
+export type SectionId = "cost" | "work" | "rounds" | "asked" | "structure" | "findings" | "exceptions" | "garden";
 
 export interface GardenQueue {
     gateChanges: { pull: number; files: string[]; reason: string | null }[];
@@ -204,7 +202,6 @@ export interface DashboardData {
     work: WorkRow[];
     rounds: Rounds;
     asked: Asked;
-    parallel: Parallel;
     structure: StructurePart[];
     findings: Findings;
     exceptions: Exceptions;
@@ -518,7 +515,7 @@ function silentItem(silent: FindingsView["silent"], merged: readonly MergedPull[
     return [
         {
             kind: "silent",
-            text: `${missing.length} of ${plural(all, "merged pull request")} ${missing.length === 1 ? "does" : "do"} not say what the review found, so the mistakes of question 7 are too low`,
+            text: `${missing.length} of ${plural(all, "merged pull request")} ${missing.length === 1 ? "does" : "do"} not say what the review found, so the mistakes of question 6 are too low`,
             fix: "take a change to its pull request through /suwgate:ship: it writes ## Review findings into the description, also when nothing was found or no review ran",
             list: missing.map((pull) => `#${pull.number}`),
         },
@@ -593,11 +590,10 @@ const QUESTION: Readonly<Record<SectionId, number>> = {
     work: 2,
     rounds: 3,
     asked: 4,
-    parallel: 5,
-    structure: 6,
-    findings: 7,
-    exceptions: 8,
-    garden: 9,
+    structure: 5,
+    findings: 6,
+    exceptions: 7,
+    garden: 8,
 };
 
 export const WORK_LABEL: Record<WorkKind, string> = {
@@ -780,7 +776,6 @@ export function collectDashboard(input: DashboardInput): DashboardData {
         work: work(pulls, frame),
         rounds: rounds(pulls, local, frame),
         asked: asked(pulls, events, input.askRules, frame),
-        parallel: parallel(local, frame),
         structure: structure(input.runs, input.code, input.past, input.commits, frame),
         findings: findings(input.findings, merged, pulls, input.fresh, gardenTimes, local[0]?.at ?? new Date(since).toISOString(), frame),
         exceptions: exceptions(input.exceptions, frame),

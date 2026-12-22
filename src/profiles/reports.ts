@@ -266,17 +266,6 @@ export function rerunArguments(run: string, step: string): string[] {
     return xunit.length === 0 ? [] : ["--filter-method", ...new Set(xunit)];
 }
 
-export function executedTests(run: string, step: string): number | null {
-    try {
-        const runs = (["vitest", "playwright", "xunit"] as const).flatMap(
-            (format) => readRun(format, reportLocation(run, step, format)) ?? [],
-        );
-        return runs.length === 0 ? null : runs.reduce((sum, one) => sum + one.executed, 0);
-    } catch {
-        return null;
-    }
-}
-
 export function passedTests(run: string, step: string): string[] {
     const vitest = (parsed(reportLocation(run, step, "vitest")) as VitestReport).testResults ?? [];
     const playwright = (parsed(reportLocation(run, step, "playwright")) as PlaywrightReport).suites ?? [];
