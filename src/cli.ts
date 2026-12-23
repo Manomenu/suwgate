@@ -63,10 +63,11 @@ import { prePush } from "./session/prePush.ts";
 import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
 import { changeOf } from "./gate/changeKind.ts";
+import { formatPlan, planOf } from "./gate/shipPlan.ts";
 import { shipReason } from "./gate/shipReason.ts";
 import { stop } from "./session/stop.ts";
 
-const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate reworded <criterion id> | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
+const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--plan] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate reworded <criterion id> | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
   suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
   suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
                            (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
@@ -100,6 +101,8 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            push of it through); the run records why this round runs (first, main, ship, review, proof, ci,
                            flaky or change) and the kind of the change with its lines of product code, both worked out from the
                            branch
+  suwgate ship --plan      what shipping this branch takes, and runs nothing: its size (small: at most 50 lines of product code
+                           and no spec changed), its kind, what its PR proof shows and which phases of /suwgate:ship run
   suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
                            steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
                            directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
@@ -257,6 +260,7 @@ async function runStep(argv: readonly string[]): Promise<number> {
 const HANDED_OVER = "SUWGATE_OWN";
 const GUARDS_OF_ONE_TOOL_CALL = new Set(["guard-pr", "guard-edit"]);
 const CONTEXT_GH_MS = 5000;
+const CONTEXT_FILES_MS = 3000;
 
 function judgesOneToolCall(argv: readonly string[]): boolean {
     return argv.length === 2 && argv[0] === "hook" && GUARDS_OF_ONE_TOOL_CALL.has(argv[1] ?? "");
@@ -295,6 +299,7 @@ async function main(argv: readonly string[]): Promise<number> {
         strict: true,
         options: {
             quick: { type: "boolean" },
+            plan: { type: "boolean" },
             verbose: { type: "boolean" },
             help: { type: "boolean" },
             version: { type: "boolean" },
@@ -334,7 +339,7 @@ async function main(argv: readonly string[]): Promise<number> {
                 cwd: process.cwd(),
                 now: () => new Date(),
                 catalog,
-                merged: (root) => readMergedPulls(root, quick),
+                merged: (root) => readMergedPulls(root, quick, CONTEXT_FILES_MS),
                 openGardens: (root) => openGardenPulls(root, quick),
             },
             suwgateVersion(),
@@ -459,6 +464,20 @@ async function main(argv: readonly string[]): Promise<number> {
         );
         if (verdict.message !== "") console.error(verdict.message);
         return verdict.exitCode;
+    }
+    if (command === "ship" && hook === undefined && values.plan === true) {
+        const root = repositoryRoot(process.cwd()) ?? process.cwd();
+        const loaded = loadConfig(root, catalog);
+        const layout = "config" in loaded ? gateLayout(loaded.config) : null;
+        const plan = layout === null ? null : planOf(root, layout, allRuns(root), (file) => isGate(file, layout));
+        if (plan === null) {
+            console.error(
+                "suwgate ship --plan: nothing to ship here: run it in a repository with a valid suwgate.yml, on a feature branch with commits master lacks",
+            );
+            return 2;
+        }
+        console.log(formatPlan(plan));
+        return 0;
     }
     if (command === "ship" && hook === undefined) {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();

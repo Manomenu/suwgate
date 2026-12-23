@@ -30,6 +30,7 @@ function data(overrides: Partial<ContextData> = {}): ContextData {
         branch: "feature/x",
         branchRuns: [],
         attention: [],
+        flaky: [],
         garden: { state: "none" },
         ...overrides,
     };
@@ -195,6 +196,32 @@ describe("suwgate context", () => {
         const text = await readContext(requestFor(root, shipped), "0.17.0", path.join(root, "src", "cli.ts"));
 
         expect(text).toContain("Run /suwgate:garden now");
+    });
+
+    it("AC-dashboard-80: tells the agent to fix a flaky test at its cause, without asking the owner, and leaves it out of what needs the owner", async () => {
+        const root = repository("flaky");
+        const at = (minute: number) => new Date(NOW.getTime() - minute * 60_000).toISOString();
+        const failed = { id: "unit-tests", verdict: "fail" as const, seconds: 1, failed: ["keeps the order"] };
+        const passed = { id: "unit-tests", verdict: "pass" as const, seconds: 1 };
+        const runs = [failed, passed, failed].map((step, index) =>
+            run({
+                at: at(30 - index),
+                mode: "full",
+                branch: "feature/here",
+                commit: "c1",
+                clean: true,
+                verdict: step === failed ? "red" : "green",
+                steps: [{ id: "guards", verdict: "pass", seconds: 1 }, step],
+            }),
+        );
+        appendFileSync(path.join(root, ".git", "suwgate-runs.jsonl"), runs.map((one) => `${JSON.stringify(one)}\n`).join(""));
+
+        const text = await readContext({ ...requestFor(root), now: () => NOW }, "0.17.0", path.join(root, "src", "cli.ts"));
+
+        expect(text).toContain("- 1 flaky test: 1 test of unit-tests both passed and failed on the same commit");
+        expect(text).toContain("Fix it at the cause without asking the owner, in a pull request of its own");
+        expect(text.split("\n").find((line) => line.includes("need the owner")) ?? "").not.toContain("both passed and failed");
+        expect(renderContext(data())).not.toContain("flaky");
     });
 
     it("AC-garden-trigger-5: names the open cleaning pull request instead of calling garden a second time", async () => {

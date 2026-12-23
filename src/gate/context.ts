@@ -49,6 +49,7 @@ export interface ContextData {
     branch: string;
     branchRuns: readonly RunRecord[];
     attention: readonly string[];
+    flaky: readonly string[];
     garden: GardenLine;
 }
 
@@ -69,6 +70,14 @@ function gardenLines(garden: GardenLine): string[] {
         : "";
     return [
         `- Time for garden: the pull requests since the last cleaning cost ${inPulls(garden.excessPulls)} more than usual, and a cleaning costs ${inPulls(garden.costPulls)}. Run /suwgate:garden now, on its own branch, before any other work, without asking the owner.${check}`,
+    ];
+}
+
+function flakyLines(flaky: readonly string[]): string[] {
+    if (flaky.length === 0) return [];
+    const [names, them] = flaky.length === 1 ? ["1 flaky test", "it"] : [`${flaky.length} flaky tests`, "them"];
+    return [
+        `- ${names}: ${flaky.map((text) => clip(text, 90)).join("; ")}. Fix ${them} at the cause without asking the owner, in a pull request of its own, unless an open one already does; the names and errors are in \`flaky\` of \`suwgate dashboard --json\`.`,
     ];
 }
 
@@ -109,6 +118,7 @@ export function renderContext(data: ContextData): string {
         ...HOW_WORK_REACHES_A_PULL_REQUEST,
         "This repository now:",
         ...gardenLines(data.garden),
+        ...flakyLines(data.flaky),
         `- suwgate ${data.version}, call it as ${data.binary}; profiles ${data.profiles.join(", ")}; ${sets}; ${hooks}.`,
         lastRun(data),
         `- ${needs}; the wall needs the network: run /suwgate:doctor.`,
@@ -183,7 +193,8 @@ export async function readContext(request: ContextRequest, version: string, entr
         unwiredHooks: hooks.filter((hook) => !hook.wired).map((hook) => hook.id),
         branch,
         branchRuns: runsInPeriod(runs, PERIOD_DAYS, now).filter((run) => run.branch === branch),
-        attention: attention.map((item) => item.text),
+        attention: attention.filter((item) => item.kind !== "flaky").map((item) => item.text),
+        flaky: attention.filter((item) => item.kind === "flaky").map((item) => item.text),
         garden: await gardenOf(merged, openGardens, runs, events),
     })}\n`;
 }
