@@ -154,7 +154,7 @@ describe("the suwgate plugin", () => {
         expect(step).toContain(`\`${heading}\``);
         expect(step).toContain("pulls?state=closed&sort=updated");
         expect(step).toContain("`garden.since`");
-        expect(step).not.toMatch(/PR proof|docs\/visual|page/);
+        expect(step).not.toMatch(/PR proof|docs\/visual|\bpage/);
     });
 
     it("starts on request only the skills that say so", () => {

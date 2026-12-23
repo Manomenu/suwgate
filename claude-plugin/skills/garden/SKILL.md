@@ -50,8 +50,8 @@ GitHub, so every machine and the cloud see the same date.
    without `fixed` or `left:` is an older one and counts as fixed); a pull request without the section had no review
    that counts, the older heading `## Guard candidates` included. Read the pull requests merged since the last run (`garden.since` of `suwgate dashboard --json`; the last 30
    days when it is `null` or the repository has no suwgate):
-   `gh api "repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=1"` and the next pages while
-   they still hold one merged since then (`gh pr list` does not answer in a cloud session), and take the lines of those sections. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
+   `gh api "repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100"` and on, a hundred at a time, while
+   one merged since then comes back (`gh pr list` does not answer in a cloud session), and take the lines of those sections. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
    the rest, grouped when several name the same guard.
 
     **Mistakes that got past the review.** The row of fixes of fresh code in question 6 counts the merged bug fixes
