@@ -218,8 +218,8 @@ describe("suwgate context", () => {
 
         const text = await readContext({ ...requestFor(root), now: () => NOW }, "0.17.0", path.join(root, "src", "cli.ts"));
 
-        expect(text).toContain("- 1 flaky test: 1 test of unit-tests both passed and failed on the same commit");
-        expect(text).toContain("Fix it at the cause without asking the owner, in a pull request of its own");
+        expect(text).toContain("- Flaky: 1 test of unit-tests both passed and failed on the same commit");
+        expect(text).toContain("Fix each at its cause without asking the owner, in a pull request of its own");
         expect(text.split("\n").find((line) => line.includes("need the owner")) ?? "").not.toContain("both passed and failed");
         expect(renderContext(data())).not.toContain("flaky");
     });

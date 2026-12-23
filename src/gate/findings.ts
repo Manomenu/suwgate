@@ -218,9 +218,14 @@ async function mergedSince(root: string, since: number, run: Gh): Promise<Listed
     }
 }
 
+function holdsWholePull(root: string, commit: string, number: number): boolean {
+    const [parents = "", subject = ""] = (git(root, ["show", "-s", "--format=%P%n%s", commit]) ?? "").split("\n");
+    return parents.includes(" ") || subject.endsWith(`(#${number})`);
+}
+
 async function filesOf(root: string, pull: ListedPull, run: Gh): Promise<string[] | string> {
     const local =
-        pull.mergeCommit === undefined
+        pull.mergeCommit === undefined || !holdsWholePull(root, pull.mergeCommit, pull.number)
             ? null
             : git(root, ["diff", "--name-only", "--no-renames", "-z", `${pull.mergeCommit}^1`, pull.mergeCommit]);
     if (local !== null) return local.split("\0").filter((file) => file !== "");

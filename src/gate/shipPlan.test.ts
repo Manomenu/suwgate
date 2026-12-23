@@ -71,7 +71,7 @@ describe("suwgate ship --plan", () => {
                 [
                     "kind: feature",
                     "PR proof: the behaviour after, and before where it already existed",
-                    "phases: simplify, review, record, suwgate ship, push, CI, PR proof",
+                    "phases: simplify, record, review, suwgate ship, push, CI, PR proof",
                 ],
             ],
             [
@@ -79,7 +79,7 @@ describe("suwgate ship --plan", () => {
                 [
                     "kind: behaviour change",
                     "PR proof: one scenario, before and after",
-                    "phases: simplify, review, record, suwgate ship, push, CI, PR proof",
+                    "phases: simplify, record, review, suwgate ship, push, CI, PR proof",
                 ],
             ],
             [
@@ -116,7 +116,9 @@ describe("suwgate ship --plan", () => {
         });
         expect(plan(root)[1]).toBe("kind: refactor");
         appendFileSync(path.join(root, ".git", "suwgate-runs.jsonl"), `${JSON.stringify(red)}\n`);
-        expect(plan(root)[1]).toBe("kind: bug fix");
+        expect(plan(root).slice(1)).toEqual(["kind: bug fix", "PR proof: none, behaviour unchanged", "phases: suwgate ship, push, CI"]);
+        commit(root, { "visual/snapshots/a.png": "x" });
+        expect(plan(root)[1]).toBe("kind: UI");
     });
 
     it("AC-ship-plan-3: runs no step, writes no ship record, and refuses with a reason where there is nothing to ship", () => {
@@ -126,6 +128,10 @@ describe("suwgate ship --plan", () => {
         expect(refused.stderr).toContain("on a feature branch with commits master lacks");
 
         commit(root, { "src/a.ts": lines(1) });
+        writeFileSync(path.join(root, "src/b.ts"), lines(80));
+        const dirty = spawnSync(process.execPath, [CLI, "ship", "--plan"], { cwd: root, encoding: "utf8" });
+        expect([dirty.status, dirty.stderr.includes("commit first")]).toEqual([2, true]);
+        rmSync(path.join(root, "src/b.ts"));
         const before = execFileSync("ls", ["-A", path.join(root, ".git")], { encoding: "utf8" });
         plan(root);
         expect(execFileSync("ls", ["-A", path.join(root, ".git")], { encoding: "utf8" })).toBe(before);

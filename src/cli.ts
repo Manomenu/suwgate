@@ -62,6 +62,7 @@ import { quickGreen } from "./session/quickGreen.ts";
 import { prePush } from "./session/prePush.ts";
 import { findOwnInstall } from "./session/ownInstall.ts";
 import { LEFT_TO_CI, ship } from "./session/ship.ts";
+import { isClean } from "./session/shipRecord.ts";
 import { changeOf } from "./gate/changeKind.ts";
 import { formatPlan, planOf } from "./gate/shipPlan.ts";
 import { shipReason } from "./gate/shipReason.ts";
@@ -469,6 +470,12 @@ async function main(argv: readonly string[]): Promise<number> {
         const root = repositoryRoot(process.cwd()) ?? process.cwd();
         const loaded = loadConfig(root, catalog);
         const layout = "config" in loaded ? gateLayout(loaded.config) : null;
+        if (!isClean(root)) {
+            console.error(
+                "suwgate ship --plan: the working tree has uncommitted or untracked changes, which the plan would miss: commit first",
+            );
+            return 2;
+        }
         const plan = layout === null ? null : planOf(root, layout, allRuns(root), (file) => isGate(file, layout));
         if (plan === null) {
             console.error(

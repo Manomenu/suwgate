@@ -497,8 +497,8 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h2>Jak to wygląda</h2>
   <table>
     <tr><th>Co zmienia gałąź</th><th>rozmiar</th><th>rodzaj</th><th>co się dzieje przed wypchnięciem</th></tr>
-    <tr><td>nowe kryterium i 312 linii kodu</td><td>zwykła</td><td>funkcja</td><td>uproszczenie, review, nagranie, bramka</td></tr>
-    <tr><td>zmieniony tekst kryterium</td><td>zwykła</td><td>zmiana zachowania</td><td>uproszczenie, review, nagranie, bramka</td></tr>
+    <tr><td>nowe kryterium i 312 linii kodu</td><td>zwykła</td><td>funkcja</td><td>uproszczenie, nagranie, review, bramka</td></tr>
+    <tr><td>zmieniony tekst kryterium</td><td>zwykła</td><td>zmiana zachowania</td><td>uproszczenie, nagranie, review, bramka</td></tr>
     <tr><td>12 linii kodu, żadnego kryterium</td><td>mała</td><td>refaktor</td><td>bramka</td></tr>
     <tr><td>tylko <code>suwgate.yml</code></td><td>mała</td><td>zmiana bramki</td><td>bramka</td></tr>
   </table>
@@ -509,8 +509,8 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
   <h3>Gdy agent pyta, czego wymaga wysłanie gałęzi</h3>
   <ul class="checks">
     <li><code>AC-ship-plan-1</code> <b>Rozmiar z liczbami.</b> <code>suwgate ship --plan</code> nazywa zmianę małą, gdy ma najwyżej 50 linii kodu produktu i nie rusza żadnego speca, a zwykłą w każdym innym przypadku, i podaje obie liczby.</li>
-    <li><code>AC-ship-plan-2</code> <b>Rodzaj, dowód i kroki.</b> Ta sama komenda podaje rodzaj zmiany, co pokaże PR proof, i kroki po kolei. Nagranie stoi przed wypchnięciem i jest tylko przy rodzaju, który ma PR proof.</li>
-    <li><code>AC-ship-plan-3</code> <b>Plan niczego nie uruchamia.</b> Nie puszcza bramki i nie zapisuje zgody na wypchnięcie. Gdy nie ma czego wysłać, odmawia i mówi dlaczego.</li>
+    <li><code>AC-ship-plan-2</code> <b>Rodzaj, dowód i kroki.</b> Ta sama komenda podaje rodzaj zmiany, co pokaże PR proof, i kroki po kolei. Nagranie stoi przed wypchnięciem i jest tylko przy rodzaju, który ma PR proof. Zmiana wyglądu wygrywa z poprawką błędu, bo to, co widać, oglądasz przed scaleniem.</li>
+    <li><code>AC-ship-plan-3</code> <b>Plan niczego nie uruchamia.</b> Nie puszcza bramki i nie zapisuje zgody na wypchnięcie. Gdy nie ma czego wysłać albo coś nie jest zapisane w commicie, odmawia i mówi dlaczego.</li>
   </ul>
 </section>
 

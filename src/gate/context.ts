@@ -75,9 +75,8 @@ function gardenLines(garden: GardenLine): string[] {
 
 function flakyLines(flaky: readonly string[]): string[] {
     if (flaky.length === 0) return [];
-    const [names, them] = flaky.length === 1 ? ["1 flaky test", "it"] : [`${flaky.length} flaky tests`, "them"];
     return [
-        `- ${names}: ${flaky.map((text) => clip(text, 90)).join("; ")}. Fix ${them} at the cause without asking the owner, in a pull request of its own, unless an open one already does; the names and errors are in \`flaky\` of \`suwgate dashboard --json\`.`,
+        `- Flaky: ${flaky.map((text) => clip(text, 90)).join("; ")}. Fix each at its cause without asking the owner, in a pull request of its own, unless an open one already does; the names and errors are in \`flaky\` of \`suwgate dashboard --json\`.`,
     ];
 }
 

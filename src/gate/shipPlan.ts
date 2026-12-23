@@ -33,8 +33,8 @@ export interface ShipPlan {
 
 function planKind(recorded: ChangeKind, files: readonly string[], isGate: (file: string) => boolean): PlanKind {
     if (recorded === "no code" && files.some(isGate)) return "gate change";
-    const byCode = recorded === "refactor" || recorded === "no code";
-    return byCode && files.some((file) => VISUAL_SNAPSHOT.test(file)) ? "UI" : recorded;
+    const restores = recorded === "refactor" || recorded === "no code" || recorded === "bug fix";
+    return restores && files.some((file) => VISUAL_SNAPSHOT.test(file)) ? "UI" : recorded;
 }
 
 export function planOf(root: string, layout: CodeLayout, runs: readonly RunRecord[], isGate: (file: string) => boolean): ShipPlan | null {
@@ -55,8 +55,9 @@ export function planOf(root: string, layout: CodeLayout, runs: readonly RunRecor
 export function formatPlan(plan: ShipPlan): string {
     const proof = PROOF[plan.kind];
     const phases = [
-        ...(plan.size === "normal" ? ["simplify", "review"] : []),
+        ...(plan.size === "normal" ? ["simplify"] : []),
         ...(proof === null ? [] : ["record"]),
+        ...(plan.size === "normal" ? ["review"] : []),
         "suwgate ship",
         "push",
         "CI",

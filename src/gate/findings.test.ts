@@ -217,24 +217,30 @@ describe("readMergedPulls", () => {
         expect((await readMergedPulls(root, run)).pulls.map((pull) => [pull.number, pull.files])).toEqual([[1, ["a.ts"]]]);
     });
 
-    it("takes the files of a pull request from its merge commit when the clone has it, else from GitHub", async () => {
+    it("takes the files of a pull request from its squash commit when the clone has it, else from GitHub, also for the last commit of a rebase", async () => {
         const root = repository();
         const inRoot = (...args: string[]) =>
             execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8" }).trim();
         inRoot("commit", "-q", "--allow-empty", "-m", "start");
         writeFileSync(path.join(root, "local.ts"), "");
         inRoot("add", ".");
-        inRoot("commit", "-q", "-m", "one");
+        inRoot("commit", "-q", "-m", "one (#1)");
+        const squashed = inRoot("rev-parse", "HEAD");
+        inRoot("commit", "-q", "--allow-empty", "-m", "the last of three");
         const at = "2026-12-10T10:00:00Z";
         const { run, asked } = github([
-            { number: 1, mergedAt: at, body: "", mergeCommit: inRoot("rev-parse", "HEAD") },
+            { number: 1, mergedAt: at, body: "", mergeCommit: squashed },
             { number: 2, mergedAt: at, body: "", mergeCommit: "0".repeat(40), files: ["remote.ts"] },
+            { number: 3, mergedAt: at, body: "", mergeCommit: inRoot("rev-parse", "HEAD"), files: ["first.ts", "last.ts"] },
         ]);
 
         const read = await readMergedPulls(root, run);
 
-        expect(read.pulls.map((pull) => pull.files)).toEqual([["local.ts"], ["remote.ts"]]);
-        expect(asked.filter((path) => path.includes("/files"))).toEqual(["pulls/2/files?per_page=100&page=1"]);
+        expect(read.pulls.map((pull) => pull.files)).toEqual([["local.ts"], ["remote.ts"], ["first.ts", "last.ts"]]);
+        expect(asked.filter((path) => path.includes("/files"))).toEqual([
+            "pulls/2/files?per_page=100&page=1",
+            "pulls/3/files?per_page=100&page=1",
+        ]);
     });
 
     it("AC-dashboard-54, AC-dashboard-79: takes a pull request with no findings and no word of a skipped review for a missing one, from the first recorded on", async () => {

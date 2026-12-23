@@ -138,7 +138,15 @@ describe("the suwgate plugin", () => {
 
     it("has a ship skill that takes the size and the kind from the plan, and records and looks for faults before the push", () => {
         const text = skill("ship");
-        const order = ["**Review**", "**Record**", "**`suwgate ship`.**", "**Push and open", "**Wait for CI**", "**PR proof.**"];
+        const order = [
+            "**Simplify**",
+            "**Record**",
+            "**Review**",
+            "**`suwgate ship`.**",
+            "**Push and open",
+            "**Wait for CI**",
+            "**PR proof.**",
+        ];
 
         expect(text).toContain("`suwgate ship --plan`");
         expect(order.map((step) => text.indexOf(step))).toEqual(order.map((step) => text.indexOf(step)).toSorted((a, b) => a - b));

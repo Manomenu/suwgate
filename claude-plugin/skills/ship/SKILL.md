@@ -37,7 +37,7 @@ ship from a folder you did not check:
 
 ## What this change takes: `suwgate ship --plan`
 
-Run `suwgate ship --plan` before anything else. It reads the diff and prints the size with its numbers, the kind, what
+Run `suwgate ship --plan` after step 1, on committed work, and again after step 2 and after a fix that adds much code. It reads the diff and prints the size with its numbers, the kind, what
 the PR proof shows and the phases to run; follow it. It cannot see two things, so judge them yourself:
 
 - **Careful.** A change that touches the always-careful list (login and permissions, payments, data migrations, code
@@ -51,7 +51,7 @@ The owner's words in the arguments win: "without review" ("bez review"), "with r
 upraszczania"), "with simplify". The review of a careful change is never removed: say so in one line and run it.
 The hand-back always carries the size line and which phases ran or were skipped and why. A skipped phase is never silent.
 An older suwgate refuses `--plan`: run every phase, read the kind from the criteria (a new id is a feature, a changed one
-a behaviour change, none is no PR proof), and say in the hand-back that the repository needs a newer suwgate.
+a behaviour change, changed snapshots of the `visual` step are UI, none is no PR proof), and say in the hand-back that the repository needs a newer suwgate.
 
 ## The suwagent plugin is required for the review and the PR proof
 
@@ -81,16 +81,19 @@ needs neither goes through without suwagent.
    (the Markdown file named `engineering` in the plugin's `hooks` folder, subfolder `context`, under the `installPath`
    that `claude plugin list --json` gives for `suwagent@...`). Edit only what the diff touches, remove what the change
    made unused, add nothing new. Commit the result as its own commit when you changed something.
-4. **Review**, when the plan says so, before anything is pushed: run `/suwagent:agent-review` on the branch, and pass it
+4. **Record**, when the plan says so, before the review, so the fixes of its faults are reviewed too: run
+   `/suwagent:pr-proof record`. It makes the recordings of the PR proof on the branch and on `master`, and walks the change
+   like a user, looking for faults. Fix each fault that belongs to the change, commit, and record again the scenes the fix
+   touches; one that is older than the change goes to steps 9 and 10. A fault found now costs a fix; found after CI it costs a second run of CI
+   too. Keep the folder it returns for step 9. An older suwagent has no `record` (the `argument-hint` of its pr-proof does
+   not name it): skip this step, and say in the hand-back that suwagent needs `/suwagent:update`.
+5. **Review**, when the plan says so, before anything is pushed: run `/suwagent:agent-review` on the branch, and pass it
    the output of `suwgate review-kinds` as the list of kinds of mistake. It starts
    suwagent's own read-only reviewer in a clean context and returns its findings as a short list, each with a kind
    (one of that list), a severity, file:line, how it was proven and the guard that would have caught it. A blocker or should-fix finding: fix it and
    commit. Keep every finding left unfixed, with its guard, for steps 7 and 9 and the hand-back. Reviewing before the
    push lets its fixes ride the first CI run instead of a second one.
-5. **Record**, when the plan says so, before anything is pushed: run `/suwagent:pr-proof record` with the kind. It makes
-   the recordings of the PR proof on the branch and on `master` and walks the change like a user, looking for faults.
-   Fix each fault that belongs to the change, commit, and record again only the scenes the fix touches; one that is older than the change goes into the
-   hand-back. A fault found now costs a fix; found after CI it costs a second run of CI too. Keep the folders for step 9.
+   A fix that changes what a recording shows is recorded again.
 6. **`suwgate ship`.** A package released with changesets carries its new version: when
    `.changeset/` holds a changeset, run `pnpm changeset version` and commit, so the merge
    publishes with no second pull request. Then run `suwgate ship`. A branch behind `master` on `origin`
@@ -104,22 +107,22 @@ needs neither goes through without suwagent.
    under the heading `## Review findings`, for every finding fixed or not: one line
    `- <kind> · <severity> · <guard> · <finding> (<file:line>) · fixed` per finding this pull request fixed, and
    `- <kind> · <severity> · <guard> · <finding> (<file:line>) · left: <why>` per finding it left without a change of
-   code, with the reason in a few words; or the single line `none` when the review found nothing. A finding left
+   code, with the reason in a few words; or the single line `none` when the review found nothing. After them one line
+   `Reviewed commit: <sha>`, the commit the reviewer read. A finding left
    counts as review noise, not as a mistake caught. `/suwgate:garden` and the dashboard read this section of the merged pull requests with `gh`, so it
    stays in the description, in this format, and nowhere else. A change that had no review gets the section too,
    with the single line `no review: <the size line>`: without the section nobody can tell a clean review from a missing one, and the dashboard counts the pull request as missing.
 8. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
-   A failure that passes when the same commit runs again is a flaky test, not the change's fault: name it in the hand-back,
+   CI runs a failed test once more by itself: one that passes then is flaky, not the change's fault: name it in the hand-back,
    and whoever called ship fixes its cause in a pull request of its own.
    The same failure twice after a real fix: stop and report with the log lines.
-9. **PR proof.** Run `/suwagent:pr-proof` with the pull request number, the kind and the folders of the recordings from step 5;
-   only a scene that a later commit changed is recorded again. Name the review findings left unfixed (step 4) in the request
-   too, as what remains. A kind without a PR proof gets no page and merges on a green CI: add "Behaviour unchanged: <kind>, CI green" and the
+9. **PR proof.** Run `/suwagent:pr-proof` with the pull request number, the kind and the folder of step 4.
+   Name the review findings left unfixed (step 5) and the faults older than the change in the request too, as what remains. A kind without a PR proof gets no page and merges on a green CI: add "Behaviour unchanged: <kind>, CI green" and the
    findings left unfixed to the pull request description instead; a gate change also has the section `## Gate changes` with
    one line per changed gate file, `- <file>: <the reason of the change>`, which garden and the dashboard read.
 10. **Hand back** in at most 8 lines: the size line, the pull request link, the PR proof link, the kind of
-    change, what simplify removed (when it ran), the faults the recording showed and what was done with each, the review findings left unfixed (finding · guard, or "none"), and anything that
+    change, what simplify removed (when it ran), the faults the recording showed and what was done with each, the flaky tests CI showed, the review findings left unfixed (finding · guard, or "none"), and anything that
     waits on the user. Do not merge here: a pull request with a PR proof is merged only after the user agrees with it.
 
 ## Stop and report instead of guessing
