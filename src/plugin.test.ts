@@ -125,7 +125,7 @@ describe("the suwgate plugin", () => {
 
     it("AC-dashboard-60: has a ship skill that writes the findings of every review, fixed or left with its reason, in a fixed section of the pull request description", () => {
         const step =
-            skill("ship").split("6. **Push and open the pull request**")[1]?.split("7. **Wait for CI**")[0]?.replace(/\s+/g, " ") ?? "";
+            skill("ship").split("7. **Push and open the pull request**")[1]?.split("8. **Wait for CI**")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain("pull request description");
         expect(step).toContain("`## Review findings`");
@@ -136,15 +136,33 @@ describe("the suwgate plugin", () => {
         expect(step).toContain("`none`");
     });
 
+    it("has a ship skill that takes the size and the kind from the plan, and records and looks for faults before the push", () => {
+        const text = skill("ship");
+        const order = [
+            "**Simplify**",
+            "**Record**",
+            "**Review**",
+            "**`suwgate ship`.**",
+            "**Push and open",
+            "**Wait for CI**",
+            "**PR proof.**",
+        ];
+
+        expect(text).toContain("`suwgate ship --plan`");
+        expect(order.map((step) => text.indexOf(step))).toEqual(order.map((step) => text.indexOf(step)).toSorted((a, b) => a - b));
+        expect(order.filter((step) => !text.includes(step))).toEqual([]);
+        expect(text).toContain("`/suwagent:pr-proof record`");
+    });
+
     it("has a garden skill that reads the review findings from that section of the merged pull requests, never from a page", () => {
         const heading =
-            /`(## [^`]+)`/.exec(skill("ship").split("6. **Push and open the pull request**")[1] ?? "")?.[1] ?? "no heading in ship";
+            /`(## [^`]+)`/.exec(skill("ship").split("7. **Push and open the pull request**")[1] ?? "")?.[1] ?? "no heading in ship";
         const step = skill("garden").split("3. **Findings of the reviews")[1]?.split("4. **Mistakes")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain(`\`${heading}\``);
-        expect(step).toContain("gh pr list --state merged");
+        expect(step).toContain("pulls?state=closed&sort=updated");
         expect(step).toContain("`garden.since`");
-        expect(step).not.toMatch(/PR proof|docs\/visual|page/);
+        expect(step).not.toMatch(/PR proof|docs\/visual|\bpage/);
     });
 
     it("starts on request only the skills that say so", () => {

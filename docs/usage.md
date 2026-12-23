@@ -319,9 +319,9 @@ one ⓘ with what it answers, how it counts and what to do when it grows.
 ### What an agent is told at session start: suwgate context
 
 `suwgate context` prints at most 1,800 characters of plain text for an agent: how work reaches a pull request here (the quick gate after a turn with uncommitted changes
-and before a commit, never the full gate, never `--no-verify`, `/suwgate:ship` and its three sizes), this repository now (version, profiles, guard
-sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, and how many things the runs and the hooks raise)
-and where to look. It reads local data only, with no network and no gate run, and prints nothing without a valid `suwgate.yml`; the exit code is 0.
+and before a commit, never the full gate, never `--no-verify`, `/suwgate:ship`), this repository now (version, profiles, guard
+sets, hooks not wired, the last run on the current branch and how many of the last runs there were red, the flaky tests the agent fixes itself, and how many things the runs and the hooks raise)
+and where to look. It asks GitHub only for the merged and the open pull requests, runs no gate, and prints nothing without a valid `suwgate.yml`; the exit code is 0.
 The `suwgate` plugin's SessionStart hook runs it with the repository's own binary and prints the result as context; the wall is left to `/suwgate:doctor`.
 
 ### The data for a program: --json
@@ -560,6 +560,8 @@ exec node_modules/.bin/suwgate hook pre-push
   ([adr/0001-suwgate-hook-pre-commit.md](adr/0001-suwgate-hook-pre-commit.md)). The quick gate is skipped when the files are the
   ones it last passed on: the Stop hook and pre-commit share one mark of the working tree's content (tracked and untracked files,
   not the commit), so committing what a turn already checked costs nothing. gitleaks always runs.
+- `suwgate ship --plan` runs nothing and says what shipping the branch takes: the size, the kind, what the PR proof shows and the
+  phases of `/suwgate:ship`. Small is at most 50 lines of product code with no spec changed; 50 is a starting threshold, which the owner may change.
 - `suwgate ship` (on a clean tree) first fetches `master` from `origin` and refuses a branch that does not hold it, because CI tests
   the pull request merged with that `master`: merge it into the branch (a plain merge, never a rebase) and ship again. When the
   fetch fails or the clone is shallow it goes on and says in one line that it did not check. Then it runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran); a new or changed e2e test runs 10 times in a row without retries, and one failure stops

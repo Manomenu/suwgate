@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Gh } from "./ciHistory.ts";
-import { findingsOf, parseFindings, readMergedPulls, readOpenPulls } from "./findings.ts";
+import { findingsOf, openGardenPulls, parseFindings, readMergedPulls, readOpenPulls } from "./findings.ts";
 import { formatReviewKinds, kindOf, REVIEW_KINDS } from "./reviewKinds.ts";
 
 let parent = "";
@@ -19,14 +19,45 @@ function repository(): string {
     return root;
 }
 
-function github(pulls: readonly { number: number; mergedAt: string; body: string; title?: string; mergeCommit?: { oid: string } }[]) {
-    const calls: string[][] = [];
-    const listed = pulls.map((pull) => ({ ...pull, headRefName: `feature/${pull.number}`, createdAt: pull.mergedAt }));
-    const run: Gh = (_root, args) => {
-        calls.push([...args]);
-        return Promise.resolve({ ok: true, stdout: JSON.stringify(listed), stderr: "" });
+type Answers = (path: string) => unknown;
+
+function rest(answers: Answers): { run: Gh; asked: string[] } {
+    const asked: string[] = [];
+    const run: Gh = (_root, [command = "", url = ""]) => {
+        if (command !== "api") return Promise.resolve({ ok: false, stdout: "", stderr: "HTTP 403: only the REST API answers here\n" });
+        const path = url.replace("repos/{owner}/{repo}/", "");
+        asked.push(path);
+        return Promise.resolve({ ok: true, stdout: JSON.stringify(answers(path)), stderr: "" });
     };
-    return { run, calls };
+    return { run, asked };
+}
+
+interface Given {
+    number: number;
+    mergedAt: string | null;
+    body: string;
+    title?: string;
+    mergeCommit?: string;
+    files?: string[];
+}
+
+function github(pulls: readonly Given[]) {
+    const listed = pulls.map((pull) => ({
+        number: pull.number,
+        title: pull.title ?? "A change",
+        body: pull.body,
+        head: { ref: `feature/${pull.number}` },
+        created_at: pull.mergedAt ?? "2026-12-01T00:00:00Z",
+        updated_at: pull.mergedAt ?? "2026-12-31T00:00:00Z",
+        merged_at: pull.mergedAt,
+        merge_commit_sha: pull.mergeCommit ?? null,
+    }));
+    return rest((path) => {
+        const files = /^pulls\/(\d+)\/files/.exec(path)?.[1];
+        if (files !== undefined) return pulls.find((pull) => pull.number === Number(files))?.files?.map((filename) => ({ filename })) ?? [];
+        const page = Number(/[?&]page=(\d+)/.exec(path)?.[1]);
+        return listed.toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice((page - 1) * 100, page * 100);
+    });
 }
 
 beforeAll(() => {
@@ -154,29 +185,61 @@ describe("parseFindings", () => {
 });
 
 describe("readMergedPulls", () => {
-    it("asks for every merged pull request the first time, then only for the days after the last pull request it kept and never reads a kept pull request again", async () => {
+    it("reads every page the first time, then only the pages newer than the last pull request it kept, and never reads a kept pull request again", async () => {
         const root = repository();
-        const first = github([
-            { number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "## Review findings\n- weak test · nit · none · a (x:1)" },
-        ]);
-
+        const old = Array.from({ length: 150 }, (_, index) => ({
+            number: index + 1,
+            mergedAt: new Date(Date.UTC(2026, 8, 1) + index * 3_600_000).toISOString(),
+            body: "## Review findings\n- weak test · nit · none · a (x:1)",
+        }));
+        const first = github([...old, { number: 200, mergedAt: null, body: "closed without a merge" }]);
         const one = await readMergedPulls(root, first.run);
         const second = github([
-            { number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "edited" },
-            { number: 2, mergedAt: "2026-12-12T10:00:00Z", body: "## Review findings\n- loose type · nit · none · b (y:2)" },
+            ...old.map((pull) => ({ ...pull, body: "edited" })),
+            { number: 201, mergedAt: "2026-12-12T10:00:00Z", body: "## Review findings\n- loose type · nit · none · b (y:2)" },
         ]);
         const two = await readMergedPulls(root, second.run);
 
-        expect(first.calls[0]?.join(" ")).not.toContain("merged:");
-        expect(second.calls[0]?.join(" ")).toContain("merged:>=2026-12-09");
-        expect(findingsOf(one).findings.map((finding) => finding.pull)).toEqual([1]);
-        expect(two.pulls.map((pull) => [pull.number, pull.branch])).toEqual([
-            [1, "feature/1"],
-            [2, "feature/2"],
+        const lists = (asked: readonly string[]) => asked.filter((path) => path.startsWith("pulls?")).length;
+        expect(one.pulls).toHaveLength(150);
+        expect(lists(first.asked)).toBe(2);
+        expect(lists(second.asked)).toBe(1);
+        expect(second.asked.filter((path) => path.includes("/files"))).toEqual(["pulls/201/files?per_page=100&page=1"]);
+        expect(two.pulls.at(-1)).toMatchObject({ number: 201, branch: "feature/201" });
+        expect(findingsOf(two).findings.map((finding) => finding.kind)).toEqual([...old.map(() => "weak test"), "loose type"]);
+    });
+
+    it("answers with every pull request also when the time for their files is over, and reads the missing files the next time", async () => {
+        const root = repository();
+        const { run } = github([{ number: 1, mergedAt: "2026-12-10T10:00:00Z", body: "", files: ["a.ts"] }]);
+
+        expect((await readMergedPulls(root, run, 0)).pulls.map((pull) => [pull.number, pull.files])).toEqual([[1, []]]);
+        expect((await readMergedPulls(root, run)).pulls.map((pull) => [pull.number, pull.files])).toEqual([[1, ["a.ts"]]]);
+    });
+
+    it("takes the files of a pull request from its squash commit when the clone has it, else from GitHub, also for the last commit of a rebase", async () => {
+        const root = repository();
+        const inRoot = (...args: string[]) =>
+            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8" }).trim();
+        inRoot("commit", "-q", "--allow-empty", "-m", "start");
+        writeFileSync(path.join(root, "local.ts"), "");
+        inRoot("add", ".");
+        inRoot("commit", "-q", "-m", "one (#1)");
+        const squashed = inRoot("rev-parse", "HEAD");
+        inRoot("commit", "-q", "--allow-empty", "-m", "the last of three");
+        const at = "2026-12-10T10:00:00Z";
+        const { run, asked } = github([
+            { number: 1, mergedAt: at, body: "", mergeCommit: squashed },
+            { number: 2, mergedAt: at, body: "", mergeCommit: "0".repeat(40), files: ["remote.ts"] },
+            { number: 3, mergedAt: at, body: "", mergeCommit: inRoot("rev-parse", "HEAD"), files: ["first.ts", "last.ts"] },
         ]);
-        expect(findingsOf(two).findings.map((finding) => [finding.pull, finding.kind])).toEqual([
-            [1, "weak test"],
-            [2, "loose type"],
+
+        const read = await readMergedPulls(root, run);
+
+        expect(read.pulls.map((pull) => pull.files)).toEqual([["local.ts"], ["remote.ts"], ["first.ts", "last.ts"]]);
+        expect(asked.filter((path) => path.includes("/files"))).toEqual([
+            "pulls/2/files?per_page=100&page=1",
+            "pulls/3/files?per_page=100&page=1",
         ]);
     });
 
@@ -213,7 +276,7 @@ describe("readMergedPulls", () => {
                 { number: 3, mergedAt: at, body: "Not a bug fix: a new feature." },
                 { number: 4, mergedAt: at, body: "", title: "fix(api): the list keeps its order" },
                 { number: 5, mergedAt: at, body: "", title: "Fix the order of the list" },
-                { number: 6, mergedAt: at, body: "", title: "Keep the order", mergeCommit: { oid: squashed } },
+                { number: 6, mergedAt: at, body: "", title: "Keep the order", mergeCommit: squashed },
             ]).run,
         );
 
@@ -245,46 +308,55 @@ describe("readMergedPulls", () => {
 });
 
 describe("open pull requests", () => {
-    it("AC-dashboard-74: finds a PR proof link in the description and calls CI green only when every check passed and none still runs, with the time the last one finished", async () => {
-        const listed = [
-            {
-                number: 152,
-                headRefName: "feature/a",
-                body: "Text.\n\n## PR proof\n\nOne scenario before and after: https://claude.ai/artifact/abc",
-                statusCheckRollup: [
-                    { conclusion: "SUCCESS", completedAt: "2026-12-17T23:48:25Z" },
-                    { conclusion: "SKIPPED", completedAt: "2026-12-17T23:38:44Z" },
-                ],
-            },
-            {
-                number: 141,
-                headRefName: "feature/d",
-                body: "## PR proof\n\nhttps://claude.ai/artifact/ghi",
-                statusCheckRollup: [
-                    { conclusion: "SUCCESS", completedAt: "2026-12-17T05:00:00Z" },
-                    { conclusion: "", status: "IN_PROGRESS", completedAt: null },
-                ],
-            },
-            {
-                number: 138,
-                headRefName: "feature/b",
-                body: "**PR proof:** https://claude.ai/artifact/def",
-                statusCheckRollup: [
-                    { conclusion: "SUCCESS", completedAt: "2026-12-17T03:00:00Z" },
-                    { conclusion: "FAILURE", completedAt: "2026-12-17T03:10:00Z" },
-                ],
-            },
-            { number: 140, headRefName: "feature/c", body: "Behaviour unchanged: refactor, CI green.", statusCheckRollup: [] },
-        ];
-        const run: Gh = () => Promise.resolve({ ok: true, stdout: JSON.stringify(listed), stderr: "" });
-        const offline: Gh = () => Promise.resolve({ ok: false, stdout: "", stderr: "no network" });
+    const checksOf: Record<string, { conclusion: string | null; completed_at: string | null }[]> = {
+        a: [
+            { conclusion: "success", completed_at: "2026-12-17T23:48:25Z" },
+            { conclusion: "skipped", completed_at: "2026-12-17T23:38:44Z" },
+        ],
+        d: [
+            { conclusion: "success", completed_at: "2026-12-17T05:00:00Z" },
+            { conclusion: null, completed_at: null },
+        ],
+        b: [
+            { conclusion: "success", completed_at: "2026-12-17T03:00:00Z" },
+            { conclusion: "failure", completed_at: "2026-12-17T03:10:00Z" },
+        ],
+        c: [],
+        e: [{ conclusion: "success", completed_at: "2026-12-17T04:00:00Z" }],
+    };
+    const open = [
+        {
+            number: 152,
+            head: { ref: "feature/a", sha: "a" },
+            body: "Text.\n\n## PR proof\n\nOne scenario before and after: https://claude.ai/artifact/abc",
+        },
+        { number: 141, head: { ref: "feature/d", sha: "d" }, body: "## PR proof\n\nhttps://claude.ai/artifact/ghi" },
+        { number: 138, head: { ref: "feature/b", sha: "b" }, body: "**PR proof:** https://claude.ai/artifact/def" },
+        { number: 140, head: { ref: "chore/garden-2026-12-17", sha: "c" }, body: "Behaviour unchanged: refactor, CI green." },
+        { number: 139, head: { ref: "feature/e", sha: "e" }, body: "**PR proof:** https://claude.ai/artifact/jkl" },
+    ];
+    const github = () =>
+        rest((path) => {
+            const [, commit = "", what = ""] = /^commits\/(\w+)\/([\w-]+)/.exec(path) ?? [];
+            if (what === "check-runs") return { check_runs: checksOf[commit] ?? [] };
+            if (what === "status") return { statuses: commit === "e" ? [{ state: "failure", updated_at: "2026-12-17T04:10:00Z" }] : [] };
+            return open;
+        });
+    const offline: Gh = () => Promise.resolve({ ok: false, stdout: "", stderr: "no network" });
 
-        expect(await readOpenPulls("/repo", run)).toEqual([
+    it("AC-dashboard-74: finds a PR proof link in the description and calls CI green only when every check and status passed and none still runs, with the time the last one finished", async () => {
+        expect(await readOpenPulls("/repo", github().run)).toEqual([
             { number: 152, branch: "feature/a", proof: true, green: true, checkedAt: "2026-12-17T23:48:25Z" },
             { number: 141, branch: "feature/d", proof: true, green: false, checkedAt: "2026-12-17T05:00:00Z" },
             { number: 138, branch: "feature/b", proof: true, green: false, checkedAt: "2026-12-17T03:10:00Z" },
-            { number: 140, branch: "feature/c", proof: false, green: false, checkedAt: null },
+            { number: 140, branch: "chore/garden-2026-12-17", proof: false, green: false, checkedAt: null },
+            { number: 139, branch: "feature/e", proof: true, green: false, checkedAt: "2026-12-17T04:10:00Z" },
         ]);
         expect(await readOpenPulls("/repo", offline)).toEqual([]);
+    });
+
+    it("AC-garden-trigger-5: finds the open cleaning pull request, and says it does not know when GitHub does not answer", async () => {
+        expect(await openGardenPulls("/repo", github().run)).toEqual([{ number: 140, branch: "chore/garden-2026-12-17" }]);
+        expect(await openGardenPulls("/repo", offline)).toBeNull();
     });
 });

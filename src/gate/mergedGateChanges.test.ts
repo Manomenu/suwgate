@@ -27,11 +27,24 @@ interface Listed {
 }
 
 function github(pulls: readonly Listed[], ok = true) {
-    const calls: string[][] = [];
-    const listed = pulls.map((pull) => ({ ...pull, headRefName: `feature/${pull.number}`, createdAt: "2026-10-01T00:00:00Z" }));
+    const calls: string[] = [];
+    const listed = pulls.map(({ number, mergedAt, body }) => ({
+        number,
+        body,
+        head: { ref: `feature/${number}` },
+        created_at: "2026-10-01T00:00:00Z",
+        updated_at: mergedAt,
+        merged_at: mergedAt,
+    }));
     const run: Gh = (_root, args) => {
-        calls.push([...args]);
-        return Promise.resolve({ ok, stdout: ok ? JSON.stringify(listed) : "", stderr: ok ? "" : "gh: not logged in" });
+        const path = args.join(" ");
+        calls.push(path);
+        const asked = /pulls\/(\d+)\/files/.exec(path)?.[1];
+        const answer =
+            asked === undefined
+                ? listed
+                : pulls.find((pull) => pull.number === Number(asked))?.files.map((file) => ({ filename: file.path }));
+        return Promise.resolve({ ok, stdout: ok ? JSON.stringify(answer) : "", stderr: ok ? "" : "gh: not logged in" });
     };
     return { run, calls };
 }
@@ -71,7 +84,7 @@ afterAll(() => {
 describe("the gate changes merged into master", () => {
     it("AC-gate-changes-3: lists every pull request merged since a date that changed gate files, with its gate files and the reason from its description", async () => {
         const root = repository();
-        const { run, calls } = github(PULLS);
+        const { run } = github(PULLS);
 
         const view = await readGateChanges(root, new Date("2026-12-05T00:00:00Z"), isGate, run);
 
@@ -85,11 +98,9 @@ describe("the gate changes merged into master", () => {
             },
             { pull: 13, mergedAt: "2026-12-12T10:00:00Z", files: [".github/workflows/ci.yml"], reason: null },
         ]);
-        expect(calls).toHaveLength(1);
-        expect(calls[0]?.join(" ")).toContain("number,headRefName,createdAt,mergedAt,title,body,files,mergeCommit");
     });
 
-    it("reads from the cache what it read before and asks GitHub only from the last merge on", async () => {
+    it("reads from the cache what it read before and asks GitHub only for the pull requests changed since", async () => {
         const root = repository();
         await readGateChanges(root, new Date("2026-12-05T00:00:00Z"), isGate, github(PULLS).run);
         const { run, calls } = github([]);
@@ -97,7 +108,7 @@ describe("the gate changes merged into master", () => {
         const view = await readGateChanges(root, new Date("2026-12-05T00:00:00Z"), isGate, run);
 
         expect(view.changes.map((change) => change.pull)).toEqual([11, 13]);
-        expect(calls[0]).toContain("merged:>=2026-12-11");
+        expect(calls).toHaveLength(1);
     });
 
     it("AC-dashboard-61: leaves out the pull requests before the first one with a gate changes section, and makes one item of a pull request with three gate files", async () => {

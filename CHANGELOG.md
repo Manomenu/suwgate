@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.50.0
+
+### Minor Changes
+
+- `suwgate ship --plan` says what shipping a branch takes, and runs nothing: its size with the numbers, its kind, what the PR proof shows and the phases of `/suwgate:ship`. The ship skill follows it instead of describing how to count, and makes the recordings of the PR proof before the push, so a fault they show is fixed before the first CI run (needs a suwagent with `/suwagent:pr-proof record`: run `/suwagent:update`). A removed criterion now counts as a behaviour change. The session-start context tells the agent to fix a flaky test itself instead of listing it for the owner. The merged and the open pull requests are read through GitHub's REST API, so the garden signal, the dashboard's pull requests and their review findings also work in a Claude Code cloud session, where `gh pr list` is refused.
+
 ## 0.49.0
 
 ### Minor Changes

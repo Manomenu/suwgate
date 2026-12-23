@@ -75,7 +75,7 @@ change (the mean share of the part's files a change of one file can reach, itsel
 Rusnak and Baldwin 2006), the files of the largest tangle (the largest strongly connected component of at least two files) and at most
 ten worst files: the tangle's, then those with the most dependencies, each with its dependencies inside its own tangle.
 
-`suwgate dashboard` (`src/gate/dashboardFile.ts`) reads the same history, the merged pull requests (`gh pr list`), the branches not merged
+`suwgate dashboard` (`src/gate/dashboardFile.ts`) reads the same history, the merged pull requests (the REST API through `gh api`, which also answers in a cloud session, where `gh pr list` is refused), the branches not merged
 into `master`, the timing file and `suwgate doctor`'s checks, and writes one read-only HTML page: `src/gate/dashboard.ts` collects every
 answer from injected inputs, `src/gate/dashboardPage.ts` renders it with the line charts of `src/gate/dashboardChart.ts` (pure, no script,
 no resource outside the file). It sits in `src/gate/` because the boundary rule keeps `src/session/` from importing the gate: what comes

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 
-import { firstLine, gh, replace, type Gh } from "./ciHistory.ts";
+import { gh, replace, type Gh } from "./ciHistory.ts";
 import { isGardenBranch } from "./dashboardGarden.ts";
 import type { MergedPull } from "./dashboardSpeed.ts";
+import { askAll, askPage, PAGE_SIZE } from "./githubPages.ts";
 import { inCommonDir } from "./history.ts";
 import { mainRef } from "./mainCode.ts";
 import { git } from "../git.ts";
@@ -13,7 +14,7 @@ import type { OpenPull } from "./dashboardWaiting.ts";
 const PULLS_FILE = "suwgate-merged-pulls.json";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const PULL_LIMIT = "100000";
+const PARALLEL = 20;
 const SECTION = "## Review findings";
 const SEPARATOR = " · ";
 const FIXED = "fixed";
@@ -178,76 +179,108 @@ function kept(root: string, cache: Cache): KeptPull[] {
         .sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt) || a.number - b.number);
 }
 
-function listedPull(value: unknown): (MergedPull & { body: string; files: string[] }) | null {
+type ListedPull = MergedPull & { body: string };
+
+function listedPull(value: unknown): ListedPull | null {
     const item = value as {
         number?: unknown;
-        headRefName?: unknown;
-        createdAt?: unknown;
-        mergedAt?: unknown;
+        head?: { ref?: unknown } | null;
+        created_at?: unknown;
+        merged_at?: unknown;
         title?: unknown;
         body?: unknown;
-        files?: unknown;
-        mergeCommit?: { oid?: unknown } | null;
+        merge_commit_sha?: unknown;
     };
-    if (typeof item.number !== "number" || typeof item.mergedAt !== "string" || Number.isNaN(Date.parse(item.mergedAt))) return null;
-    if (typeof item.headRefName !== "string" || typeof item.createdAt !== "string") return null;
-    const files = (Array.isArray(item.files) ? (item.files as { path?: unknown }[]) : []).flatMap((file) =>
-        typeof file.path === "string" ? [file.path] : [],
-    );
-    const mergeCommit = item.mergeCommit?.oid;
+    const { created_at: createdAt, merged_at: mergedAt, merge_commit_sha: mergeCommit } = item;
+    const branch = item.head?.ref;
+    if (typeof item.number !== "number" || typeof mergedAt !== "string" || Number.isNaN(Date.parse(mergedAt))) return null;
+    if (typeof branch !== "string" || typeof createdAt !== "string") return null;
     return {
         number: item.number,
-        branch: item.headRefName,
-        createdAt: item.createdAt,
-        mergedAt: item.mergedAt,
+        branch,
+        createdAt,
+        mergedAt,
         ...(typeof mergeCommit === "string" ? { mergeCommit } : {}),
         bugFix:
             (typeof item.title === "string" && FIX_TITLE.test(item.title)) || (typeof item.body === "string" && BUG_FIX.test(item.body)),
         body: typeof item.body === "string" ? item.body : "",
-        files,
     };
+}
+
+async function mergedSince(root: string, since: number, run: Gh): Promise<ListedPull[] | string> {
+    const found: ListedPull[] = [];
+    for (let page = 1; ; page += 1) {
+        const items = await askPage(root, "pulls?state=closed&sort=updated&direction=desc", page, run);
+        if (typeof items === "string") return items;
+        const updated = items.map((item) => Date.parse(String((item as { updated_at?: unknown }).updated_at)));
+        found.push(...items.flatMap((item) => listedPull(item) ?? []));
+        if (items.length < PAGE_SIZE || updated.some((at) => at < since)) return found;
+    }
+}
+
+function holdsWholePull(root: string, commit: string, number: number): boolean {
+    const [parents = "", subject = ""] = (git(root, ["show", "-s", "--format=%P%n%s", commit]) ?? "").split("\n");
+    return parents.includes(" ") || subject.endsWith(`(#${number})`);
+}
+
+async function filesOf(root: string, pull: ListedPull, run: Gh): Promise<string[] | string> {
+    const local =
+        pull.mergeCommit === undefined || !holdsWholePull(root, pull.mergeCommit, pull.number)
+            ? null
+            : git(root, ["diff", "--name-only", "--no-renames", "-z", `${pull.mergeCommit}^1`, pull.mergeCommit]);
+    if (local !== null) return local.split("\0").filter((file) => file !== "");
+    const items = await askAll(root, `pulls/${pull.number}/files`, run);
+    return typeof items === "string"
+        ? items
+        : items.flatMap((item) => {
+              const { filename } = item as { filename?: unknown };
+              return typeof filename === "string" ? [filename] : [];
+          });
 }
 
 export function cachedPulls(root: string): MergedView {
     return { state: "off", reason: "", pulls: kept(root, readCache(root)) };
 }
 
-export async function readMergedPulls(root: string, run: Gh = gh): Promise<MergedView> {
+function keptPull({ body, ...pull }: ListedPull, files: string[]): KeptPull {
+    return {
+        ...pull,
+        files,
+        ...parseFindings(body, pull.number, pull.mergedAt),
+        saysNoReview: NO_REVIEW.test(body),
+        gateSection: hasGateChanges(body),
+        gateReason: gateChangeReason(body),
+    };
+}
+
+export async function readMergedPulls(root: string, run: Gh = gh, filesWithinMs = Number.POSITIVE_INFINITY): Promise<MergedView> {
     const cache = readCache(root);
-    const since = cache.syncedTo === null ? [] : [`merged:>=${new Date(Date.parse(cache.syncedTo) - DAY_MS).toISOString().slice(0, 10)}`];
-    const result = await run(root, [
-        "pr",
-        "list",
-        "--state",
-        "merged",
-        ...(since.length === 0 ? [] : ["--search", ...since]),
-        "--json",
-        "number,headRefName,createdAt,mergedAt,title,body,files,mergeCommit",
-        "--limit",
-        PULL_LIMIT,
-    ]);
-    if (!result.ok) return { state: "unavailable", reason: firstLine(result.stderr), pulls: kept(root, cache) };
-    let listed: unknown;
-    try {
-        listed = JSON.parse(result.stdout);
-    } catch {
-        listed = null;
-    }
-    if (!Array.isArray(listed)) {
-        return { state: "unavailable", reason: "gh answered something that is not a list of pull requests", pulls: kept(root, cache) };
-    }
-    for (const { body, ...pull } of listed.flatMap((item) => listedPull(item) ?? [])) {
-        cache.pulls[String(pull.number)] ??= {
-            ...pull,
-            ...parseFindings(body, pull.number, pull.mergedAt),
-            saysNoReview: NO_REVIEW.test(body),
-            gateSection: hasGateChanges(body),
-            gateReason: gateChangeReason(body),
-        };
-        if (cache.syncedTo === null || Date.parse(pull.mergedAt) > Date.parse(cache.syncedTo)) cache.syncedTo = pull.mergedAt;
+    const failed = (reason: string): MergedView => ({ state: "unavailable", reason, pulls: kept(root, cache) });
+    const since = cache.syncedTo === null ? Number.NEGATIVE_INFINITY : Date.parse(cache.syncedTo) - DAY_MS;
+    const listed = await mergedSince(root, since, run);
+    if (typeof listed === "string") return failed(listed);
+    const unread = listed
+        .filter((pull) => cache.pulls[String(pull.number)] === undefined)
+        .toSorted((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt));
+    const started = Date.now();
+    let read = 0;
+    while (read < unread.length && Date.now() - started < filesWithinMs) {
+        const batch = unread.slice(read, read + PARALLEL);
+        const files = await Promise.all(batch.map((pull) => filesOf(root, pull, run)));
+        for (const [index, pull] of batch.entries()) {
+            const own = files[index];
+            if (own === undefined || typeof own === "string") {
+                writeCache(root, cache);
+                return failed(own ?? "");
+            }
+            cache.pulls[String(pull.number)] = keptPull(pull, own);
+            cache.syncedTo = pull.mergedAt;
+        }
+        read += batch.length;
     }
     writeCache(root, cache);
-    return { state: "read", reason: "", pulls: kept(root, cache) };
+    const withoutFiles = Object.fromEntries(unread.slice(read).map((pull) => [String(pull.number), keptPull(pull, [])]));
+    return { state: "read", reason: "", pulls: kept(root, { ...cache, pulls: { ...cache.pulls, ...withoutFiles } }) };
 }
 
 export function findingsOf(view: MergedView): FindingsView {
@@ -263,68 +296,72 @@ export function findingsOf(view: MergedView): FindingsView {
     };
 }
 
+interface OpenListed {
+    number: number;
+    branch: string;
+    commit: string;
+    body: string;
+}
+
+async function openPulls(root: string, run: Gh): Promise<OpenListed[] | null> {
+    const items = await askAll(root, "pulls?state=open", run);
+    if (typeof items === "string") return null;
+    return items.flatMap((item) => {
+        const { number, head, body } = item as { number?: unknown; head?: { ref?: unknown; sha?: unknown } | null; body?: unknown };
+        return typeof number === "number" && typeof head?.ref === "string" && typeof head.sha === "string"
+            ? [{ number, branch: head.ref, commit: head.sha, body: typeof body === "string" ? body : "" }]
+            : [];
+    });
+}
+
 export async function openGardenPulls(root: string, run: Gh = gh): Promise<{ number: number; branch: string }[] | null> {
-    const result = await run(root, ["pr", "list", "--state", "open", "--json", "number,headRefName", "--limit", PULL_LIMIT]);
-    if (!result.ok) return null;
-    try {
-        const listed: unknown = JSON.parse(result.stdout);
-        if (!Array.isArray(listed)) return null;
-        return listed.flatMap((item) => {
-            const { number, headRefName } = item as { number?: unknown; headRefName?: unknown };
-            return typeof number === "number" && typeof headRefName === "string" && isGardenBranch(headRefName)
-                ? [{ number, branch: headRefName }]
-                : [];
-        });
-    } catch {
-        return null;
-    }
+    const listed = await openPulls(root, run);
+    return listed?.flatMap(({ number, branch }) => (isGardenBranch(branch) ? [{ number, branch }] : [])) ?? null;
 }
 
 const PROOF_LINK = /PR proof[\s\S]{0,400}?https?:\/\/\S+/i;
-const GREEN = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
+const GREEN = new Set(["success", "skipped", "neutral"]);
 
 interface Check {
-    conclusion?: unknown;
-    state?: unknown;
-    completedAt?: unknown;
+    outcome: string;
+    at: string | null;
 }
 
-function openPullOf(value: unknown): OpenPull | null {
-    const item = value as { number?: unknown; headRefName?: unknown; body?: unknown; statusCheckRollup?: unknown };
-    if (typeof item.number !== "number" || typeof item.headRefName !== "string") return null;
-    const checks = (Array.isArray(item.statusCheckRollup) ? (item.statusCheckRollup as Check[]) : []).map((check) => {
-        const outcome = check.conclusion ?? check.state;
-        return {
-            outcome: typeof outcome === "string" ? outcome : "",
-            at: typeof check.completedAt === "string" ? check.completedAt : null,
-        };
-    });
-    const finished = checks.flatMap((check) => (check.at === null || Number.isNaN(Date.parse(check.at)) ? [] : [check.at]));
-    return {
-        number: item.number,
-        branch: item.headRefName,
-        proof: PROOF_LINK.test(typeof item.body === "string" ? item.body : ""),
-        green: checks.length > 0 && checks.every((check) => GREEN.has(check.outcome)),
-        checkedAt: finished.length === 0 ? null : finished.reduce((a, b) => (Date.parse(a) > Date.parse(b) ? a : b)),
-    };
+function checkOf(outcome: unknown, at: unknown): Check {
+    return { outcome: typeof outcome === "string" ? outcome : "", at: typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : null };
+}
+
+async function checksOf(root: string, commit: string, run: Gh): Promise<Check[] | null> {
+    const [runs, statuses] = await Promise.all([
+        askAll(root, `commits/${commit}/check-runs`, run, "check_runs"),
+        askAll(root, `commits/${commit}/status`, run, "statuses"),
+    ]);
+    if (typeof runs === "string" || typeof statuses === "string") return null;
+    return [
+        ...runs.map((item) => {
+            const { conclusion, completed_at: at } = item as { conclusion?: unknown; completed_at?: unknown };
+            return checkOf(conclusion, at);
+        }),
+        ...statuses.map((item) => {
+            const { state, updated_at: at } = item as { state?: unknown; updated_at?: unknown };
+            return checkOf(state, at);
+        }),
+    ];
 }
 
 export async function readOpenPulls(root: string, run: Gh = gh): Promise<OpenPull[]> {
-    const result = await run(root, [
-        "pr",
-        "list",
-        "--state",
-        "open",
-        "--json",
-        "number,headRefName,body,statusCheckRollup",
-        "--limit",
-        PULL_LIMIT,
-    ]);
-    if (!result.ok) return [];
-    try {
-        const listed: unknown = JSON.parse(result.stdout);
-        return Array.isArray(listed) ? listed.flatMap((item) => openPullOf(item) ?? []) : [];
-    } catch {
-        return [];
-    }
+    const listed = (await openPulls(root, run)) ?? [];
+    return Promise.all(
+        listed.map(async ({ number, branch, commit, body }) => {
+            const checks = (await checksOf(root, commit, run)) ?? [];
+            const finished = checks.flatMap((check) => check.at ?? []);
+            return {
+                number,
+                branch,
+                proof: PROOF_LINK.test(body),
+                green: checks.length > 0 && checks.every((check) => GREEN.has(check.outcome)),
+                checkedAt: finished.length === 0 ? null : finished.reduce((a, b) => (Date.parse(a) > Date.parse(b) ? a : b)),
+            };
+        }),
+    );
 }

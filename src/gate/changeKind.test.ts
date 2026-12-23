@@ -83,6 +83,13 @@ describe("the kind of a change", () => {
         expect(changeOf(root, LAYOUT, [])).toEqual({ kind: "behaviour change", productLines: 0 });
     });
 
+    it("AC-dashboard-51: is a behaviour change when a criterion was removed", () => {
+        const { root } = repository();
+        commit(root, { [SPEC]: spec("Nothing is promised any more.") });
+
+        expect(changeOf(root, LAYOUT, [])).toEqual({ kind: "behaviour change", productLines: 0 });
+    });
+
     it("AC-dashboard-51: is a bug fix when a test step was red at the merge base with the branch's test put in", () => {
         const { root, base } = repository();
         commit(root, { "App.Web/src/one.ts": "export const one = 2;\n", "App.Web/src/one.test.ts": "test" });

@@ -9,7 +9,7 @@ argument-hint: "[empty: the current repository]"
 
 A short run that keeps the repository's words true and shows the owner what the gate
 says about itself. It fixes documentation, untangles code only in step 5 (refactors with the behaviour
-unchanged) and keeps the exceptions of step 6. It never changes behaviour, the gate, hooks or specs, and it
+unchanged) and keeps the exceptions of step 6. It fixes flaky tests (step 2). It never changes behaviour, the gate, hooks or specs, and it
 never edits `suwgate.yml`.
 
 Start from the main branch, up to date and clean; if the tree is dirty, say so and stop. Read
@@ -41,7 +41,8 @@ GitHub, so every machine and the cloud see the same date.
    as candidates for the owner; each step of `rounds.redSteps` whose fix is "garden: impossible earlier", with the
    earlier place that would catch it; each row of `asked.rows` with the fix "allow rule" (the rule Claude Code offered,
    added only after the owner's yes) or "split" (teach the agent to run the parts as separate commands); anything in
-   `now`, as it is. Read the numbers before calling a guard useless: a quiet guard in a short period proves nothing,
+   `now`, as it is, except a flaky test: fix its cause in a pull request of its own through `/suwgate:ship` (wait for a
+   state, own data, nothing shared; never a retry or a skip), and list only one whose cause you did not find, with what you ruled out. Read the numbers before calling a guard useless: a quiet guard in a short period proves nothing,
    so name the period.
 3. **Findings of the reviews nobody acted on.** `/suwgate:ship` writes every finding of its review, fixed or not,
    under the heading `## Review findings` of the pull request description: one line
@@ -49,14 +50,15 @@ GitHub, so every machine and the cloud see the same date.
    without `fixed` or `left:` is an older one and counts as fixed); a pull request without the section had no review
    that counts, the older heading `## Guard candidates` included. Read the pull requests merged since the last run (`garden.since` of `suwgate dashboard --json`; the last 30
    days when it is `null` or the repository has no suwgate):
-   `gh pr list --state merged --search "merged:>=<date>" --limit 200 --json number,body`, and take the lines of
-   those sections. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
+   `gh api "repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100"` and on, a hundred at a time, while
+   one merged since then comes back (`gh pr list` does not answer in a cloud session), and take the lines of those sections. Drop the guards the repository already has now (check the gate's config, lint config, tests). List
    the rest, grouped when several name the same guard.
 
     **Mistakes that got past the review.** The row of fixes of fresh code in question 6 counts the merged bug fixes
     of code written since the last cleaning (`findings.freshFixes` lists their pull requests). Read each fix and
     treat it as a finding of its own: the guard that would have caught it goes into the list above, and a kind it
-    shares with others into the next paragraph.
+    shares with others into the next paragraph. When the reviewer had read the code with that mistake, it also goes to
+    the reviewer's test set, as `/suwagent:agent-review` says.
 
     **A new kind of mistake.** The kinds are the closed list of `suwgate review-kinds`; a finding of no kind on it counts
     under `other`. When the row `other` of question 6 in `suwgate dashboard --json` grows faster than its trend,

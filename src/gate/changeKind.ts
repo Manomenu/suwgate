@@ -12,7 +12,7 @@ function criteriaChange(root: string, base: string, specs: readonly string[]): "
         const before = at(base, spec);
         const after = at("HEAD", spec);
         if ([...after.keys()].some((id) => !before.has(id))) return "new";
-        changed ||= [...after].some(([id, text]) => before.has(id) && before.get(id) !== text);
+        changed ||= [...before].some(([id, text]) => after.get(id) !== text);
     }
     return changed ? "changed" : null;
 }
@@ -39,6 +39,12 @@ function kindOf(criteria: "new" | "changed" | null, redBeforeTheChange: () => bo
     return productLines === 0 ? "no code" : "refactor";
 }
 
+export function changedSpecs(root: string, files: readonly string[]): string[] {
+    const criteria = path.join(root, CRITERIA_FILE);
+    const folder = `${specsFolderOf(existsSync(criteria) ? readFileSync(criteria, "utf8") : null)}/`;
+    return files.filter((file) => file.startsWith(folder) && !file.slice(folder.length).includes("/") && file.endsWith(".html"));
+}
+
 export function changeOf(root: string, layout: CodeLayout, runs: readonly RunRecord[]): { kind: ChangeKind; productLines: number } | null {
     const base = branchPoint(root);
     if (base === null) return null;
@@ -50,9 +56,9 @@ export function changeOf(root: string, layout: CodeLayout, runs: readonly RunRec
             return { file, lines: (Number(added) || 0) + (Number(deleted) || 0) };
         });
     const productLines = changes.filter((change) => isProductCode(change.file, layout)).reduce((sum, change) => sum + change.lines, 0);
-    const folder = `${specsFolderOf(existsSync(path.join(root, CRITERIA_FILE)) ? readFileSync(path.join(root, CRITERIA_FILE), "utf8") : null)}/`;
-    const specs = changes
-        .map((change) => change.file)
-        .filter((file) => file.startsWith(folder) && !file.slice(folder.length).includes("/") && file.endsWith(".html"));
+    const specs = changedSpecs(
+        root,
+        changes.map((change) => change.file),
+    );
     return { kind: kindOf(criteriaChange(root, base, specs), () => redBefore(root, base, runs), productLines), productLines };
 }
