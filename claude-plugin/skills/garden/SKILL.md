@@ -1,7 +1,7 @@
 ---
 name: garden
-description: One gardening run over a repository, in a fixed order. It finds where the documentation has drifted from the repository (commands, files, skills, guards or flags that no longer exist, wrong counts, one rule stated in several files with different words), reads what the gate says about itself (`suwgate stats` and `suwgate doctor`) collects the guard candidates that reviews wrote into merged pull requests and nobody acted on, and finds the mistakes that came back (the same step red again, the same correction given twice, a revert) with the highest place each could be fixed for good. It fixes documentation and, when the dashboard says the cleaning pays off, untangles the worst files of the code with the behaviour unchanged, in small pull requests through /suwgate:ship, and lists everything else for the owner in at most ten lines. Start it when the user asks for it or the session-start context of suwgate says it is time for garden; never on your own initiative otherwise.
-when_to_use: The user says "garden", "ogródek", "cleanup", "sprawdź czy dokumentacja się nie rozjechała", or the suwgate context at session start says "Time for garden".
+description: One cleaning run over a repository: docs that drifted, flaky tests, mistakes that came back, tangled code, exceptions. Start it when the user asks or the session start says "Time for garden"; never on your own initiative otherwise.
+when_to_use: "garden", "ogródek", "cleanup", "sprawdź czy dokumentacja się nie rozjechała".
 argument-hint: "[empty: the current repository]"
 ---
 
@@ -153,7 +153,7 @@ GitHub, so every machine and the cloud see the same date.
 - **Everything else** goes on one short list in chat: at most ten lines, most valuable first, each line
   one finding and who decides (the owner, or the next task). More than ten: keep the ten that save
   the most work and say how many were left out.
-- End with the status line. The cleaning leaves no trace of its own: its merged pull requests are the trace.
+- The cleaning leaves no trace of its own: its merged pull requests are the trace.
 
 ## When it runs
 

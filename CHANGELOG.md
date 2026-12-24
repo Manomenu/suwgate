@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.51.0
+
+### Minor Changes
+
+- The shared rules hold only what an agent cannot know: decisions of the owner, facts it cannot guess and bans on what cannot be undone. What the tools, their skills and the guards already say is gone, and one short section names the tools that exist. After the upgrade run `suwgate agents-shared` and commit the copy.
+
 ## 0.50.0
 
 ### Minor Changes

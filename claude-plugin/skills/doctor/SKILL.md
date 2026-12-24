@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: Check that the repository's main branch takes only a change whose gate passed in CI, with suwgate doctor, and report each finding with its fix sentence as it is. Use when the user types /suwgate:doctor or asks whether the main branch is protected, the wall is up or the gate can be bypassed. Changing a GitHub setting is the owner's click, not the agent's.
+description: Check with suwgate doctor that the main branch takes only a change whose gate passed in CI: whether it is protected, or the gate can be bypassed.
 ---
 
 # Doctor

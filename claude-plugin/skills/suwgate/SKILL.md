@@ -1,14 +1,14 @@
 ---
 name: suwgate
-description: Work with suwgate, the one quality gate of a repository (steps of the profiles in suwgate.yml, repository guards, hooks), through its CLI. Use when the user mentions suwgate, the gate, a guard, suwgate.yml, a failed check or step, suwgate ship, or when a repository has a suwgate.yml and you are about to check, finish or hand in a change, or the user asks how tangled the code is, what review keeps finding, which exceptions exist or whether garden is due.
-when_to_use: A repository has suwgate.yml and you run its gate, read a red step, add an exception, ship a change, or need to know which suwgate command does what; or a suwgate command is missing or fails.
+description: Work with suwgate, the one quality gate of a repository, through its CLI: which command does what and how to read its output.
+when_to_use: A repository has suwgate.yml and you run its gate, read a red step or guard, add an exception, or a suwgate command is missing or fails.
 ---
 
 # suwgate
 
 suwgate is the one quality gate of a repository: `suwgate.yml` names the profiles, `suwgate check` runs their steps plus the repository guards. Hooks run the quick gate when a turn leaves uncommitted changes and before every commit, and refuse a push or a pull request without a ship record.
 
-Describes suwgate 0.50.0.
+Describes suwgate 0.51.0.
 
 Use the repository's own binary: `pnpm exec suwgate`, or the line `AGENTS.md` names (in the suwgate repository, `node src/cli.ts`). `suwgate --help` describes every command and flag; this skill lists only what an agent uses.
 

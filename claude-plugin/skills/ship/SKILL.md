@@ -1,17 +1,13 @@
 ---
 name: ship
-description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent of its own so the conversation stays clean. When the size of the change calls for it, a separate subagent reviews the diff before anything is pushed, and the shipper simplifies it first; then it runs `suwgate ship` (every step of the gate except the e2e tests that did not change, which writes the ship record the push hook asks for), pushes, opens the pull request, waits for CI (the only run of the full gate), fixes a red run, and writes the PR proof page with before/after recordings of the project's own recorder (both through the suwagent plugin, which is required for them), made before the push so a fault they show is fixed before the first CI run. A refactor, optimisation, performance or stability change gets no PR proof, only a line saying the behaviour is unchanged.
-when_to_use: The change is built and committed on its feature branch; or a push or `gh pr create` was refused for a missing ship record; or the user says "ship", "shipuj", "wypchnij", "zrób PR".
+description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent: review, gate, push, CI until green.
+when_to_use: The change is built and committed; a push or `gh pr create` was refused for a missing ship record; or "ship", "shipuj", "wypchnij", "zrób PR".
 argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, bez upraszczania, with simplify; empty: the current branch, the size rule decides]"
 context: fork
 agent: suwgate:shipper
 ---
 
 # Ship
-
-The user's whole process is a prompt that ends in a pull request or in a page. Ship is the
-part between "the code is written" and "the pull request is ready to approve", and the user
-never watches it: not the tests, not CI.
 
 You run in a fork: you do not see the conversation. Everything comes from the repository:
 the branch, its diff against `master` on `origin`, the living specs in `docs/visual/spec/`, the
@@ -30,10 +26,8 @@ ship from a folder you did not check:
 3. Check it, in that folder: `git rev-parse --show-toplevel` answers, `suwgate.yml` is at that root,
    and the current branch is not `master` and has commits `master` on `origin` lacks
    (`git fetch --quiet origin master` then `git rev-list --count origin/master..HEAD`; the local `master` only when
-   there is no `origin`, because in a worktree the local `master` is often behind and counts merged work as the branch's). When any of these fails, stop and change nothing. Say in
-   one message which folder you looked at and what it lacked, and that ship takes the path of the
-   repository or worktree as its first argument. Doing nothing in the wrong folder and reporting a
-   ship is the failure this section exists for.
+   there is no `origin`, because in a worktree the local `master` is often behind and counts merged work as the branch's). When any of these fails, stop, change nothing, and say
+   which folder you looked at, what it lacked, and that ship takes the path of the repository or worktree as its first argument.
 
 ## What this change takes: `suwgate ship --plan`
 
@@ -50,13 +44,11 @@ the PR proof shows and the phases to run; follow it. It cannot see two things, s
 The owner's words in the arguments win: "without review" ("bez review"), "with review", "without simplify" ("bez
 upraszczania"), "with simplify". The review of a careful change is never removed: say so in one line and run it.
 The hand-back always carries the size line and which phases ran or were skipped and why. A skipped phase is never silent.
-An older suwgate refuses `--plan`: run every phase, read the kind from the criteria (a new id is a feature, a changed one
-a behaviour change, changed snapshots of the `visual` step are UI, none is no PR proof), and say in the hand-back that the repository needs a newer suwgate.
+When `--plan` fails, stop and report its message. When it does not know `--plan`, the repository's suwgate must be upgraded.
 
 ## The suwagent plugin is required for the review and the PR proof
 
-This skill assumes the suwagent plugin, which reviews the diff and returns its findings as a list
-(`/suwagent:agent-review`) and writes the PR proof (`/suwagent:pr-proof`). Check at the start that it is installed: `claude plugin list` shows
+suwagent reviews the diff (`/suwagent:agent-review`) and writes the PR proof (`/suwagent:pr-proof`). Check at the start that it is installed: `claude plugin list` shows
 `suwagent@...`. When it is not, and the size calls for a review or the kind calls for a PR proof, stop before
 pushing, change nothing, and say in one message: suwagent is required for the review and the PR proof; install it
 with `/plugin marketplace add Manomenu/suwalski-agent-plugin` and `/plugin install suwagent@suwalski-agent-plugin`;
@@ -85,8 +77,7 @@ needs neither goes through without suwagent.
    `/suwagent:pr-proof record`. It makes the recordings of the PR proof on the branch and on `master`, and walks the change
    like a user, looking for faults. Fix each fault that belongs to the change, commit, and record again the scenes the fix
    touches; one that is older than the change goes to steps 9 and 10. A fault found now costs a fix; found after CI it costs a second run of CI
-   too. Keep the folder it returns for step 9. An older suwagent has no `record` (the `argument-hint` of its pr-proof does
-   not name it): skip this step, and say in the hand-back that suwagent needs `/suwagent:update`.
+   too. Keep the folder it returns for step 9.
 5. **Review**, when the plan says so, before anything is pushed: run `/suwagent:agent-review` on the branch, and pass it
    the output of `suwgate review-kinds` as the list of kinds of mistake. It starts
    suwagent's own read-only reviewer in a clean context and returns its findings as a short list, each with a kind
