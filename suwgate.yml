@@ -28,9 +28,6 @@ exceptions:
     target: layers.json
     reason: the .NET projects of suwgate are guard packages, not a layered server, so there are no layers to describe
   - guard: docs-paths
-    target: docs/inventory.md
-    reason: the inventory names files of the template and of suwfrontkit, which are not paths of suwgate
-  - guard: docs-paths
     target: docs/dev.md
     reason: the dev guide maps the template's dev scripts (db.sh, logs.sh, server.sh and the rest) onto suwgate dev, so it names files of the consuming repositories
   - guard: docs-paths

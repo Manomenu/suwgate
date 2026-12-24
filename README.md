@@ -144,86 +144,7 @@ self-hosted runners: [ci/self-hosted](ci/self-hosted/README.md).
   <img alt="Which command, when. While an agent works, after a turn with uncommitted changes: suwgate check --quick (the Stop hook). Before calling a change done: suwgate ship (every step except the e2e tests that did not change; CI runs them all). What did the gate catch: suwgate stats. Is the main branch protected: suwgate doctor. Which steps does this repository have: suwgate step (lists them). One step, with what it needs, and its tool's flags: suwgate step e2e -- --headed. Run the whole local stack: suwgate dev tmux start. The server failed, why: suwgate dev logs. A linked worktree needs its own databases and ports: suwgate dev checkout-env, with eval. A sibling repository's images are behind its checkout: suwgate dev sibling name up. suwgate was upgraded and agents-shared is red: suwgate agents-shared (writes the copy)." src="docs/visual/board/img/readme/choose-light.png" width="100%">
 </picture>
 
-<details>
-<summary>suwgate --help</summary>
-
-```text
-usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verbose] [-- <args>]] | suwgate hook <guard-edit|guard-pr|stop|pre-commit|pre-push|timing> | suwgate ship [--plan] | suwgate stats [--days <n>] [--json] | suwgate doctor | suwgate context | suwgate dashboard [--days <n>] [--no-ci] [--out <path>] [--open | --json] | suwgate review-kinds [--json] | suwgate reworded <criterion id> | suwgate dev <command> | suwgate agents-shared | suwgate --help | --version
-  suwgate check            every step of the repository's profiles (suwgate.yml) and the repository guards
-  suwgate check --quick    the guards, and the quick steps only for what changed since master; has a time budget
-                           (SUWGATE_QUICK_LIMIT seconds, default 20) because the Stop hook runs it after an agent's turn
-  --verbose                list every step with its time, also when all pass, and the whole output of a failed step; suwgate step also of a passed one
-  suwgate step             the steps of this repository, with their titles and the tool that takes -- arguments
-  suwgate step <id>        one step and the steps it needs (after, transitively), with the same report; not a gate
-                           pass: the Stop hook does not count it. --only: that step alone. After --, arguments for the
-                           step's tool: suwgate step e2e -- --headed -g notes (Playwright), suwgate step unit-tests --
-                           -t "name" (Vitest), suwgate step dotnet-test -- --filter-method "*Notes*" (xUnit v3)
-  suwgate hook guard-edit  Claude Code PreToolUse hook: refuses an agent's edit of generated files and of an existing
-                           migration, and tells it when an edit mixes the gate with product code on one branch; only
-                           files of its own project (CLAUDE_PROJECT_DIR, else the git checkout it runs in), with the
-                           lists of its profiles
-  suwgate hook guard-pr    Claude Code PreToolUse hook for Bash: refuses gh pr create and the commands of
-                           settings.hooks.prCommands while the HEAD tree has no ship record, and --no-verify always;
-                           only in a repository with suwgate.yml
-  suwgate hook stop        Claude Code Stop hook: runs the quick gate when the turn left uncommitted changes that did not pass it yet
-  suwgate hook pre-commit  git pre-commit hook: gitleaks on the staged changes, Prettier on them, then the quick gate unless the files are the ones it
-                           last passed on (the Stop hook and pre-commit share that mark)
-  suwgate hook pre-push    git pre-push hook: refuses a push of a branch whose tree has no ship record
-  suwgate hook timing      Claude Code hook, wired by the plugin to run in the background: appends one line to suwgate-timing.jsonl in
-                           the git common directory for a subagent's start and stop, a Skill call, a Bash command that is a step of
-                           shipping (suwgate ship and step, waiting for CI, opening and merging the pull request, the recordings, git
-                           commit and push), a permission prompt and the tool call that ends it, the end of a turn and the next
-                           prompt; never blocks and never fails
-  suwgate ship             needs a clean working tree and a branch that holds master of origin (it fetches it first, and only
-                           says so when it cannot): runs every step of the gate except the e2e tests whose files did
-                           not change on the branch (CI runs those); the new or changed ones run 10 times in a row without
-                           retries, and one failure stops ship as flaky; then records the tree (the pre-push and guard-pr hooks let a
-                           push of it through); the run records why this round runs (first, main, ship, review, proof, ci,
-                           flaky or change) and the kind of the change with its lines of product code, both worked out from the
-                           branch
-  suwgate ship --plan      what shipping this branch takes, and runs nothing: its size (small: at most 50 lines of product code
-                           and no spec changed), its kind, what its PR proof shows and which phases of /suwgate:ship run
-  suwgate stats            what the gate caught: runs and red share per mode, quick gate times and budget overruns, the slowest
-                           steps, the guards by findings and the guards with none, from suwgate-runs.jsonl in the git common
-                           directory (every run of check, ship, step, the Stop and pre-commit hooks appends a line there)
-                           --days <n> the period (30 by default), --json the same numbers as one JSON object
-  suwgate doctor           is the wall up: reads the rules and the branch protection of the main branch through gh and fails
-                           when it needs no pull request, requires no status check or not the gate's, allows force pushes or
-                           deletion, or when core.hooksPath and the hooks are not wired here; exit 2 when gh cannot answer
-                           (not installed, not logged in, no GitHub remote); read-only, needs the network, never part of the gate
-  suwgate context          a short plain-text map for an agent (at most 1,800 characters): how work reaches a pull request here,
-                           the version, profiles, unwired hooks and the last run on this branch, where to look; local data only, no
-                           network, no gate run; empty output without a valid suwgate.yml; the plugin's SessionStart hook prints it
-  suwgate dashboard        one self-contained, read-only HTML page with what needs the owner now (a wall check that does not
-                           hold, an unwired hook, a live branch left red, flaky and machine-dependent tests, data not read), when a
-                           garden is due, then the eight questions: Speed (cost of a change, where the agent's time goes, why
-                           ship runs again, what stops the agent for your yes) and Quality (structure of the code,
-                           mistakes, exceptions to the rules), each number with its change since the last cleaning and its trend;
-                           written to suwgate-dashboard.html in the git common directory (--out <path> elsewhere, --open opens it),
-                           the path is printed; --days <n> the period (90 by default and at most); never runs the gate; exit 2 on a
-                           bad suwgate.yml; asks GitHub (gh) for the merged pull requests, their review findings and the
-                           gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
-  suwgate dashboard --json
-                           the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
-                           stdout (schemaVersion 9, repository, days, generated, sources, now, later, garden, cost, work, rounds,
-                           asked, structure, findings, exceptions, breakouts, flaky, machine, broken), no file
-  suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
-                           the local stack of the repository (the dev section of suwgate.yml), and the images of the
-                           sibling repositories it runs, rebuilt from their checkouts when stale, the API contract and types regenerated
-                           from the server, and a report of the slowest tests; suwgate dev --help
-  suwgate agents-shared    writes AGENTS.shared.md, the rules every repository shares, as this suwgate ships it, into the
-                           repository root (the agents-shared guard fails until the copy is current)
-  suwgate reworded <criterion id>
-                           confirms that only the wording of a criterion changed on the branch: writes the SHA-256 of its
-                           current text into criteria-reworded.json, which the criterion-tests guard reads; commit that file
-  suwgate verdict <tests|holdout|guards|tsconfig|eslint> ...
-                           what the steps call after their tool: did tests run, did the .NET guards run (evidence),
-                           are the strict compiler options and the eslint rules in effect, which holdout scenarios failed
-Every step has a ceiling (SUWGATE_STEP_LIMIT seconds overrides them all). A step whose tool is missing is SKIP,
-and a SKIP fails the gate when CI is set. Exit code: 0 green, 1 red, 2 a usage or suwgate.yml problem.
-```
-
-</details>
+`suwgate --help` describes every command and its options; `suwgate dev --help` the local stack.
 
 ## The dashboard
 
@@ -353,9 +274,8 @@ The schema ships in the package (`schema/suwgate.schema.json`); VS Code checks t
 
 ## Work on suwgate
 
-[AGENTS.md](AGENTS.md) holds the rules, [docs/development.md](docs/development.md) the setup, [docs/architecture.md](docs/architecture.md)
-the contract of a guard and a step, and [docs/inventory.md](docs/inventory.md) what is still to be moved here from the template and
-the kits. The pictures of this README are panels of `docs/visual/board/readme.html`: edit the board, then redraw them with
+[AGENTS.md](AGENTS.md) holds the rules, [docs/development.md](docs/development.md) the setup and [docs/architecture.md](docs/architecture.md)
+the contract of a guard and a step. The pictures of this README are panels of `docs/visual/board/readme.html`: edit the board, then redraw them with
 `vdoc.py render docs/visual/board/readme.html` of the suwagent plugin.
 
 ## License
