@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       runs-on:
-        description: The runner label of every job; empty takes the caller's repository variable CI_RUNNER (the self-hosted fallback), else ubuntu-24.04
+        description: The runner label of every job; empty takes the caller's repository variable CI_RUNNER (a Ubicloud label), else ubuntu-24.04
         type: string
         default: ""
       command:
@@ -19,11 +19,11 @@ on:
         type: string
         default: .
       browser:
-        description: The Playwright browser the tests need, e.g. chromium, empty for none; its system packages are installed on GitHub-hosted runners only, a self-hosted runner brings its own
+        description: The Playwright browser the tests need, e.g. chromium, empty for none
         type: string
         default: ""
       smoke:
-        description: Build the compose stack and smoke-test it with suwgate dev smoke --ci, beside the gate where every job gets a machine of its own (GitHub-hosted and Ubicloud runners) and after it on another self-hosted one
+        description: Build the compose stack and smoke-test it with suwgate dev smoke --ci in a job beside the gate
         type: boolean
         default: false
       smoke-env:
@@ -83,7 +83,6 @@ jobs:
     outputs:
       proven: ${{ steps.proof.outputs.proven }}
       tree: ${{ steps.proof.outputs.tree }}
-      hosted: ${{ steps.proof.outputs.hosted }}
     steps:
       - name: The stack-e2e inputs fit together (it needs smoke and browser)
         if: inputs.stack-e2e
@@ -101,10 +100,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           SHA: ${{ github.sha }}
           EVENT: ${{ github.event_name }}
-          HOSTED: ${{ runner.environment == 'github-hosted' || startsWith(inputs.runs-on || vars.CI_RUNNER, 'ubicloud') }}
         run: |
           set -uo pipefail
-          echo "hosted=$HOSTED" >> "$GITHUB_OUTPUT"
           tree="$(gh api "repos/$REPOSITORY/git/commits/$SHA" --jq .tree.sha)" || tree=""
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           stamped() {
@@ -201,14 +198,14 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
         with:
           package_json_file: ${{ inputs.working-directory }}/package.json
-      - name: actions/setup-node v7.1.0 (the pnpm cache on GitHub-hosted runners only; a self-hosted runner keeps its store)
+      - name: actions/setup-node v7.1.0 (the pnpm cache on GitHub's runners only)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: ${{ inputs.node-version }}
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           package-manager-cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: ${{ inputs.working-directory }}/pnpm-lock.yaml
-      - name: actions/setup-dotnet v6.0.0 (the NuGet cache on GitHub-hosted runners only; a self-hosted runner keeps its packages)
+      - name: actions/setup-dotnet v6.0.0 (the NuGet cache on GitHub's runners only)
         if: hashFiles('global.json') != ''
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
@@ -290,7 +287,7 @@ jobs:
       - name: Install the packages
         working-directory: ${{ inputs.working-directory }}
         run: pnpm install --frozen-lockfile
-      - name: Install the browser's system packages (GitHub-hosted runners only; a self-hosted runner brings its own)
+      - name: Install the browser's system packages (GitHub's runners only)
         if: inputs.browser != '' && runner.environment == 'github-hosted'
         working-directory: ${{ inputs.working-directory }}
         env:
@@ -302,7 +299,7 @@ jobs:
         env:
           BROWSER: ${{ inputs.browser }}
         run: pnpm exec playwright install "$BROWSER"
-      - name: Install gitleaks and shellcheck (pinned, checksum verified, in the runner's temp folder because the repository guards count every untracked file, and without root so a self-hosted runner needs no sudo), so the gate never skips them
+      - name: Install gitleaks and shellcheck (pinned, checksum verified, in the runner's temp folder because the repository guards count every untracked file), so the gate never skips them
         working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
@@ -327,18 +324,6 @@ jobs:
           install oasdiff bin/oasdiff
       - name: The gate
         run: ${{ inputs.command || format('"{0}/node_modules/.bin/suwgate" check --verbose', inputs.working-directory) }}
-      - name: The stack, built and smoke-tested after the gate on a self-hosted runner without a machine for every job, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
-        if: inputs.smoke && needs.proof.outputs.hosted != 'true'
-        env:
-          SMOKE_ENV: ${{ inputs.smoke-env }}
-          STACK_E2E: ${{ inputs.stack-e2e }}
-          SUWGATE: ${{ inputs.working-directory }}/node_modules/.bin/suwgate
-        run: |
-          set -euo pipefail
-          while IFS= read -r variable; do [ -z "$variable" ] || export "${variable?}"; done <<< "$SMOKE_ENV"
-          options=(--ci)
-          [ "$STACK_E2E" != true ] || options+=(--e2e)
-          "$SUWGATE" dev smoke "${options[@]}"
       - name: Copy the record of this run, green or red, out of the git directory for suwgate dashboard
         id: history
         if: always() && inputs.consumer == ''
@@ -367,7 +352,7 @@ jobs:
 
   stack:
     needs: proof
-    if: inputs.smoke && inputs.consumer == '' && needs.proof.outputs.hosted == 'true' && needs.proof.outputs.proven != 'true'
+    if: inputs.smoke && inputs.consumer == '' && needs.proof.outputs.proven != 'true'
     runs-on: ${{ inputs.runs-on || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     concurrency:
@@ -406,7 +391,7 @@ jobs:
         env:
           BROWSER: ${{ inputs.browser }}
         run: pnpm exec playwright install --with-deps "$BROWSER"
-      - name: The stack, built and smoke-tested beside the gate on a GitHub-hosted or Ubicloud runner, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
+      - name: The stack, built and smoke-tested beside the gate, and with stack-e2e the browser tests run against it (suwgate dev smoke --ci)
         env:
           SMOKE_ENV: ${{ inputs.smoke-env }}
           SUWGATE: ${{ inputs.working-directory }}/node_modules/.bin/suwgate

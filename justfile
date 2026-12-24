@@ -38,18 +38,6 @@ fmt:
     pnpm exec prettier --write --log-level warn .
     dotnet tool restore >/dev/null && dotnet csharpier format .
 
-# Move the CI of private repositories onto the local runners while the account's Actions minutes are used up, back when not (ci/self-hosted/README.md)
-[group('ci')]
-[positional-arguments]
-ci-runner-switch *args:
-    ci/self-hosted/runner-switch.sh "$@"
-
-# Where the self-hosted fallback stands: private Actions minutes used, CI_RUNNER per repository, the runners' services and jobs, the switch timer
-[group('ci')]
-[positional-arguments]
-ci-runner-status *args:
-    ci/self-hosted/runner-switch.sh status "$@"
-
 # Install packages and tools from the lockfiles, and enable the git hooks
 [group('maintenance')]
 sync:
