@@ -608,9 +608,9 @@ describe("the contract steps", () => {
         const root = onMaster({ "contract/openapi.json": "{}" });
         const fork = git(root, "rev-parse", "HEAD");
         git(root, "switch", "-q", "-c", "feature/change");
-        commit(root, {}, { message: "the branch" });
+        commit(root, {}, { message: "the branch", empty: true });
         git(root, "switch", "-q", "master");
-        commit(root, {}, { message: "merged since" });
+        commit(root, {}, { message: "merged since", empty: true });
         git(root, "switch", "-q", "feature/change");
 
         expect(line(step("api-version").run, context(root))).toContain(`base=${fork}\n`);

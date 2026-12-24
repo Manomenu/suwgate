@@ -200,9 +200,9 @@ describe("readMergedPulls", () => {
 
     it("takes the files of a pull request from its squash commit when the clone has it, else from GitHub, also for the last commit of a rebase", async () => {
         const root = repository();
-        commit(root, {});
+        commit(root, {}, { empty: true });
         const squashed = commit(root, { "local.ts": "" }, { message: "one (#1)" });
-        const lastOfThree = commit(root, {}, { message: "the last of three" });
+        const lastOfThree = commit(root, {}, { message: "the last of three", empty: true });
         const at = "2026-12-10T10:00:00Z";
         const { run, asked } = github([
             { number: 1, mergedAt: at, body: "", mergeCommit: squashed },
@@ -239,7 +239,7 @@ describe("readMergedPulls", () => {
     it("AC-dashboard-51: marks a pull request a bug fix when its description says so on a line of its own, or its title or its commit on master starts with fix:", async () => {
         const root = repository();
         const at = "2026-12-10T10:00:00Z";
-        const squashed = commit(root, {}, { message: "fix: the list keeps its order (#6)" });
+        const squashed = commit(root, {}, { message: "fix: the list keeps its order (#6)", empty: true });
 
         const read = await readMergedPulls(
             root,

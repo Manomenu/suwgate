@@ -84,7 +84,7 @@ describe("what suwgate dashboard reads from git and GitHub", () => {
         const worktree = path.join(temporaryFolder(), "leftovers-done");
         git(root, "worktree", "add", "-q", worktree, "feature/done");
         git(root, "checkout", "-q", "-b", "feature/idea");
-        commit(root, {});
+        commit(root, {}, { empty: true });
         git(root, "checkout", "-q", "master");
         const now = Date.now() + 3_600_000;
         const merged: MergedPull[] = [

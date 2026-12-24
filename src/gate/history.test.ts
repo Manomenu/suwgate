@@ -24,7 +24,7 @@ const record = (at: string): RunRecord => ({
 describe("the run history", () => {
     it("lives in the git common directory, which every worktree of a repository shares", () => {
         const root = repository();
-        commit(root, {});
+        commit(root, {}, { empty: true });
         const linked = path.join(root, "linked");
         git(root, "worktree", "add", "-q", "-b", "other", linked);
 
