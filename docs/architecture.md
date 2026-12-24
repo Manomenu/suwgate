@@ -92,8 +92,8 @@ records nothing for it.
 
 `suwgate context` (`src/gate/context.ts`) renders a short plain-text block from the same collectors (`hookRows`, `attentionOf`, `classifyTests`) and local data only; the plugin's hook prints it at session start.
 
-The runs of CI come through `src/gate/ciHistory.ts`. `gate.yml` uploads the run's `suwgate-runs.jsonl` as the artifact `gate-history-<attempt>`
-(the file is removed before the gate, so a runner that keeps its checkout sends only this run). `syncCi()` lists the artifacts through
+The runs of CI come through `src/gate/ciHistory.ts`. `gate.yml` uploads the run's `suwgate-runs.jsonl` as the artifact `gate-history-<attempt>`.
+`syncCi()` lists the artifacts through
 `gh api`, takes those not read yet (the time of the last one read and the ids read in the hour before it are kept beside that file,
 `CI_SYNC_FILE`; never older than 90 days), downloads them with `gh run download` six at a time, keeps only the lines that are run
 records, stamps each with the branch, commit and address of its workflow run, and joins them with what the file holds at that moment,

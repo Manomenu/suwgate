@@ -18,7 +18,11 @@ where a repository has its own script).
 
 A caller passes nothing for `CI_RUNNER`: in a called workflow GitHub reads the variables of the caller's repository. A job of the caller's
 own uses the same expression in its `runs-on`. Playwright is the calling repository's dependency, not suwgate's, so `knip.json` ignores
-the binary `playwright` that `gate.yml` names.
+the binary `playwright` that `gate.yml` names. `release-npm.yml` and
+`release-nuget.yml` do not read `CI_RUNNER`: they take `runs-on`, else `ubuntu-24.04`.
+
+In the job `gate`, the pnpm and NuGet caches and `playwright install-deps` run only where `runner.environment` is `github-hosted`. A Ubicloud runner
+reports `self-hosted`, so it goes without them: the gate has always run there this way, and turning them on is a change to measure first.
 
 In CI the full gate reruns the failed tests of a red step once, alone, on the same commit (`vitest -t`, `playwright --grep`,
 `dotnet test --filter-method`, from the names the step's report holds); a step without test names is not rerun. The run stays red

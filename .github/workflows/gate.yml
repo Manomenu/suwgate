@@ -160,9 +160,6 @@ jobs:
           ref: ${{ inputs.consumer-ref }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Start the record of this run empty, so a runner that keeps its checkout sends only this run
-        if: inputs.consumer == ''
-        run: rm -f "$(git rev-parse --git-common-dir)/suwgate-runs.jsonl"
       - name: actions/checkout v7.0.1 (this repository's package, inside the consumer until it is packed)
         if: inputs.consumer != ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
