@@ -297,12 +297,14 @@ describe("readMergedPulls", () => {
             github([
                 { number: 1, mergedAt: at, body: "", title: "Garden: the docs match the code" },
                 { number: 2, mergedAt: at, body: "", title: "Garden runs in a thread of its own" },
+                { number: 3, mergedAt: at, body: "", title: "garden: the skill asks for a goal" },
             ]).run,
         );
 
         expect(read.pulls.map((pull) => [pull.number, pull.garden])).toEqual([
             [1, true],
             [2, false],
+            [3, false],
         ]);
     });
 

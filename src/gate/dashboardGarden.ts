@@ -2,7 +2,7 @@ import type { MergedPull } from "./dashboardSpeed.ts";
 
 const GARDEN_BRANCH = "chore/garden-";
 const GARDEN_DAY = /^chore\/garden-(\d{4}-\d{2}-\d{2})/;
-const GARDEN_TITLE = /^garden:/i;
+const GARDEN_TITLE = "Garden:";
 const PULLS_BETWEEN_GARDENS = 50;
 
 export interface GardenView {
@@ -18,7 +18,7 @@ export interface GardenDue {
     every: number;
 }
 
-export const isGardenPull = (branch: string, title: string): boolean => branch.startsWith(GARDEN_BRANCH) || GARDEN_TITLE.test(title);
+export const isGardenPull = (branch: string, title: string): boolean => branch.startsWith(GARDEN_BRANCH) || title.startsWith(GARDEN_TITLE);
 
 export function gardensOf(merged: readonly MergedPull[]): GardenView[] {
     const runs = new Map<string, MergedPull[]>();
