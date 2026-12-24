@@ -43,7 +43,8 @@ export function commit(root: string, files: Files, { message = "change", at }: {
     write(root, files);
     git(root, "add", "-A");
     const env = at === undefined ? process.env : { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at };
-    gitAt(root, env, ["commit", "-q", "--allow-empty", "-m", message]);
+    const empty = Object.keys(files).length === 0 ? ["--allow-empty"] : [];
+    gitAt(root, env, ["commit", "-q", ...empty, "-m", message]);
     return git(root, "rev-parse", "HEAD");
 }
 

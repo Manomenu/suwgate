@@ -1,4 +1,3 @@
-import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -51,31 +50,23 @@ describe("the guard-pr hook", () => {
         const call = (command: string, cwd: string) =>
             guardPr(JSON.stringify({ cwd, tool_name: "Bash", tool_input: { command } }), outside, []).exitCode;
 
-        try {
-            expect(call(`cd ${worktree} && gh pr create --fill`, root)).toBe(0);
-            expect(call(`cd "wt" && gh pr create --fill`, root)).toBe(0);
-            expect(call("gh pr create --fill", worktree)).toBe(0);
-            expect(call("gh pr create --fill", root)).toBe(2);
-            expect(call(`cd ${worktree} && cd ${root} && gh pr create`, root)).toBe(2);
-        } finally {
-            rmSync(outside, { recursive: true, force: true });
-        }
+        expect(call(`cd ${worktree} && gh pr create --fill`, root)).toBe(0);
+        expect(call(`cd "wt" && gh pr create --fill`, root)).toBe(0);
+        expect(call("gh pr create --fill", worktree)).toBe(0);
+        expect(call("gh pr create --fill", root)).toBe(2);
+        expect(call(`cd ${worktree} && cd ${root} && gh pr create`, root)).toBe(2);
     });
 
     it("leaves a repository without suwgate alone, even when the session's own repository uses it", () => {
         const plain = repository();
         const call = (command: string) => guardPr(JSON.stringify({ cwd: root, tool_name: "Bash", tool_input: { command } }), root, []);
 
-        try {
-            expect(call(`cd ${plain} && gh pr create --fill`)).toEqual({ exitCode: 0, message: "" });
-            expect(call(`cd ${plain} && git push --no-verify`)).toEqual({ exitCode: 0, message: "" });
-            expect(call("gh pr create --fill").exitCode).toBe(2);
-            expect(call(`cd ${tmpdir()} && git -C ${root} push --no-verify`).exitCode).toBe(2);
-            expect(call(`cd ${plain} && git -C ${root} push --no-verify`).exitCode).toBe(2);
-            expect(call(`cd ${tmpdir()} && gh pr create --repo other/repo --fill`)).toEqual({ exitCode: 0, message: "" });
-        } finally {
-            rmSync(plain, { recursive: true, force: true });
-        }
+        expect(call(`cd ${plain} && gh pr create --fill`)).toEqual({ exitCode: 0, message: "" });
+        expect(call(`cd ${plain} && git push --no-verify`)).toEqual({ exitCode: 0, message: "" });
+        expect(call("gh pr create --fill").exitCode).toBe(2);
+        expect(call(`cd ${tmpdir()} && git -C ${root} push --no-verify`).exitCode).toBe(2);
+        expect(call(`cd ${plain} && git -C ${root} push --no-verify`).exitCode).toBe(2);
+        expect(call(`cd ${tmpdir()} && gh pr create --repo other/repo --fill`)).toEqual({ exitCode: 0, message: "" });
     });
 
     it("lets gh pr create through once the tree of HEAD has a ship record", () => {

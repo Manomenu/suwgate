@@ -1,10 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { repository, write } from "../testRepository.ts";
+import { commit, git, repository, write } from "../testRepository.ts";
 import { everyRepositorySteps } from "./everyRepository.ts";
 
 const KEY = ["AKIA", "QYLPMN5HHHFPZAM2"].join("");
@@ -49,17 +49,15 @@ describe("the gitleaks step", () => {
     });
 
     it("finds a secret in a committed file changed since, and one in the history", () => {
-        writeFileSync(path.join(root, "notes.txt"), "nothing\n");
-        execFileSync("git", ["add", "-A"], { cwd: root });
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "notes"], { cwd: root });
+        commit(root, { "notes.txt": "nothing\n" });
         expect(scan()).toBe(0);
 
         secretIn("notes.txt");
         expect(scan()).toBe(1);
 
-        execFileSync("git", ["add", "-A"], { cwd: root });
+        git(root, "add", "-A");
         expect(scan()).toBe(1);
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "key"], { cwd: root });
+        commit(root, {});
         rmSync(path.join(root, "notes.txt"));
         expect(scan()).toBe(1);
     });

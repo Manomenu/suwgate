@@ -1,10 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { repository, temporaryFolder } from "../testRepository.ts";
+import { commit, git, repository, temporaryFolder } from "../testRepository.ts";
 import { HISTORY_FILE, historyFile, readRuns, recordRun, type RunRecord } from "./history.ts";
 
 const record = (at: string): RunRecord => ({
@@ -25,9 +24,9 @@ const record = (at: string): RunRecord => ({
 describe("the run history", () => {
     it("lives in the git common directory, which every worktree of a repository shares", () => {
         const root = repository();
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"], { cwd: root });
+        commit(root, {});
         const linked = path.join(root, "linked");
-        execFileSync("git", ["worktree", "add", "-q", "-b", "other", linked], { cwd: root });
+        git(root, "worktree", "add", "-q", "-b", "other", linked);
 
         expect(historyFile(linked)).toBe(historyFile(root));
         expect(historyFile(root)).toBe(path.join(root, ".git", HISTORY_FILE));

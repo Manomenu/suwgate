@@ -1,10 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { commit, repository } from "../testRepository.ts";
+import { commit, git, repository } from "../testRepository.ts";
 import type { GardenRegistry } from "./contract.ts";
 import { ruleExceptions, type RuleException } from "./ruleExceptions.ts";
 
@@ -134,7 +133,7 @@ describe("the exceptions to the rules", () => {
     it("AC-dashboard-78: reads the code of the main branch, not the files and the branch of this checkout", () => {
         const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", { "suwgate.yml": "profiles: [library]\n", "a.test.ts": `test.${SKIP}(true, "no clock");\n` });
-        execFileSync("git", ["checkout", "-q", "-b", "feature/x"], { cwd: root });
+        git(root, "checkout", "-q", "-b", "feature/x");
         commit("2026-12-06T12:00:00", { "b.test.ts": `test.${SKIP}(true, "on the branch");\n` });
         writeFileSync(path.join(root, "a.test.ts"), "");
 

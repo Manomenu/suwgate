@@ -27,10 +27,7 @@ beforeEach(() => {
 
 describe("migrations-unchanged", () => {
     it("passes a new script and a change elsewhere", async () => {
-        write(root, { [`${UP}/0003_add_tags.sql`]: "create table tags ();" });
-        write(root, { "README.md": "y" });
-        git(root, "add", ".");
-        git(root, "commit", "-q", "-m", "new");
+        commit(root, { [`${UP}/0003_add_tags.sql`]: "create table tags ();", "README.md": "y" });
 
         expect(await findings()).toEqual([]);
     });

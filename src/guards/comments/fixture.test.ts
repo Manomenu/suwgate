@@ -1,6 +1,6 @@
 import { symlinkSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";

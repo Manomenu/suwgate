@@ -9,11 +9,7 @@ import { repository, temporaryFolder } from "../testRepository.ts";
 import { holdoutStep } from "./holdout.ts";
 import { junitCases } from "./reports.ts";
 
-const repositoryWith = (holdout: string): string =>
-    repository({
-        "suwgate.yml": `profiles: [library]
-${holdout}`,
-    });
+const repositoryWith = (holdout: string): string => repository({ "suwgate.yml": `profiles: [library]\n${holdout}` });
 
 afterEach(() => {
     vi.unstubAllEnvs();

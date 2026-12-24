@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -151,10 +151,7 @@ describe("what suwgate dashboard reads from git and GitHub", () => {
     it("AC-dashboard-77: compares the suwgate that counts the page with the version master pins, in the root or one folder down, and says nothing when master names no version", async () => {
         const root = libraryOnMaster();
         const kindsWith = async (file: string, pin: string) => {
-            mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-            writeFileSync(path.join(root, file), JSON.stringify({ devDependencies: { "@maniumek/suwgate": pin } }));
-            git(root, "add", ".");
-            git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", pin);
+            commit(root, { [file]: JSON.stringify({ devDependencies: { "@maniumek/suwgate": pin } }) });
             const json = JSON.parse((await dashboardAsJson(request(root, Date.now(), []))).text) as { now: { kind: string }[] };
             return json.now.map((item) => item.kind).filter((kind) => kind === "outdated");
         };
