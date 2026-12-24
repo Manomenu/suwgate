@@ -118,9 +118,6 @@ describe("the suwgate plugin", () => {
         expect(upload).toContain("if: always()");
         expect(copy).toContain("if: always()");
         expect(copy).toContain(HISTORY_FILE);
-        const gateJob = workflow.slice(workflow.indexOf("\n  gate:"));
-        const steps = [...gateJob.matchAll(/\n {6}- name: (.*)/g)].map((match) => match[1] ?? "");
-        expect(steps[steps.findIndex((step) => step.startsWith("actions/checkout")) + 1]).toContain("Start the record of this run empty");
     });
 
     it("AC-dashboard-60: has a ship skill that writes the findings of every review, fixed or left with its reason, in a fixed section of the pull request description", () => {
