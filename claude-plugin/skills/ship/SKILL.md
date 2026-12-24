@@ -44,7 +44,7 @@ the PR proof shows and the phases to run; follow it. It cannot see two things, s
 The owner's words in the arguments win: "without review" ("bez review"), "with review", "without simplify" ("bez
 upraszczania"), "with simplify". The review of a careful change is never removed: say so in one line and run it.
 The hand-back always carries the size line and which phases ran or were skipped and why. A skipped phase is never silent.
-When `--plan` is refused, the repository's suwgate is too old: stop and say it must be upgraded.
+When `--plan` fails, stop and report its message. When it does not know `--plan`, the repository's suwgate must be upgraded.
 
 ## The suwagent plugin is required for the review and the PR proof
 

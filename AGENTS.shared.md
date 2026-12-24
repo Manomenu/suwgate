@@ -36,9 +36,12 @@ Look here before you write anything of your own that checks, measures or ships; 
 - Agents do not rewrite or discard history: no amend, reset, rebase, stash, force-push or deleting an unmerged branch.
 - An agent merges a pull request on a green CI, and one with a PR proof only after the owner agreed with that proof; the owner never has to click
   the merge. An agent may release. Only CI publishes: nobody logs in to a registry.
-- The main checkout (the repository root) is the owner's and may run his dev server: nothing is checked out, switched, pulled or merged there.
-- A merged branch is deleted right away: local, remote and its worktree. When `git branch -d` refuses only because the local `master` is behind,
-  `-D` is fine once the pull request is `MERGED`.
+- A branch merged into `master` is deleted right after the merge: local, remote and its worktree. The main checkout (the
+  repository root) is the owner's and may run his dev server: nothing is checked out, switched, pulled or merged there, also
+  not to make a delete pass. Run `git fetch --prune origin` and `git worktree remove <path>`, then `git branch -d <branch>`;
+  when it refuses only because the local `master` is behind, delete with `git branch -D <branch>` once
+  `git merge-base --is-ancestor <branch> origin/master` passes or, after a squash merge, `gh pr view <branch> --json state`
+  says `MERGED`.
 - A change with a red gate is not committed: it stays in the working tree and the summary says why.
 - One task, one branch. An unrelated fix, rename or version bump goes to its own branch or into `TODO.md`; say so once.
 - Personal rules go in the gitignored `CLAUDE.local.md`.
