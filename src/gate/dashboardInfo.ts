@@ -206,7 +206,7 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
             return [
                 watch("what will garden take on next, and how close is it?"),
                 counts(["the count", "every PR merged since the last garden, whatever its size, except the garden's own"]),
-                grows([["the count reaches 50", "garden starts by itself in the next agent session"]]),
+                grows([[`the count reaches ${data.garden.every}`, "garden starts by itself in the next agent session"]]),
             ];
     }
 }

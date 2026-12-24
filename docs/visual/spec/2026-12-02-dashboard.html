@@ -435,7 +435,7 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
 <!-- CONTENT START -->
 <header class="doc-head">
   <span class="doc-kind">Spec</span>
-  <h1>Dashboard suwgate mówi, co czeka na Ciebie teraz, co mieć na uwadze i kiedy opłaca się sprzątanie</h1>
+  <h1>Dashboard suwgate mówi, co czeka na Ciebie teraz, co mieć na uwadze i kiedy pora na sprzątanie</h1>
   <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-16</span><span>dopisek: struktura kodu, koszt zmiany, panel w dwóch częściach</span></div>
   <ul class="marks">
     <li class="mark">16 nowych kryteriów, 17 zmienionych, 4 usunięte</li>
@@ -528,12 +528,12 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
     <tr><td>6. Błędy</td><td>który rodzaj błędu uczynić niemożliwym</td><td>zasada repo: błąd niemożliwy albo głośny</td><td>trend liczby od ostatniego sprzątania</td><td>garden dodaje albo naprawia strażnika; błąd, który przeszedł review, liczy się tak samo</td></tr>
     <tr><td>7. Wyjątki od zasad</td><td>czy każdy wyjątek jeszcze trzyma: obejście, wyłączony strażnik, liczba bez uzasadnienia, obietnica bez strażnika</td><td>zasady repo, od których to wyjątki</td><td>normą jest 0 w każdej grupie, i trend</td><td>garden usuwa, co może; liczby i obietnice rozstrzygasz Ty</td></tr>
   </table>
-  <p>Pętla sprzątania: koszt zmiany mówi, kiedy sprzątanie się opłaca, struktura mówi, gdzie sprzątać, a następny pomiar pokazuje, czy pomogło.</p>
+  <p>Pętla sprzątania: liczba scalonych PR-ów mówi, kiedy sprzątać, struktura mówi, gdzie, a następny pomiar kosztu zmiany pokazuje, czy pomogło.</p>
   <div class="flow">
-    <div><span class="tag accent">AC-dashboard-37</span><h4>Pytanie 1</h4><p class="when">PR-y drożeją</p></div>
     <div><span class="tag accent">AC-dashboard-9</span><h4>Do pamiętania</h4><p class="when">scalono 50 PR-ów od ostatniego</p></div>
     <div><span class="tag accent">AC-dashboard-48, 49</span><h4>Pytanie 5</h4><p class="when">gdzie sprzątać</p></div>
     <div class="alt"><span class="tag note">agent</span><h4>Garden</h4><p class="when">odplątuje w małych PR</p></div>
+    <div><span class="tag accent">AC-dashboard-37</span><h4>Pytanie 1</h4><p class="when">czy PR-y potaniały</p></div>
   </div>
 </section>
 

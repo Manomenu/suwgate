@@ -162,7 +162,7 @@ describe("the dashboard page", () => {
         const colourful = rules.filter((rule) => /var\(--(worse|better)\)/.test(rule) && !rule.startsWith(":root"));
 
         expect(colourful.length).toBeGreaterThan(0);
-        expect(colourful.every((rule) => /^(\.mark|\.better|svg \.dot|svg \.broke|svg (text)?\.threshold)/.test(rule))).toBe(true);
+        expect(colourful.every((rule) => /^(\.mark|\.better|svg \.dot|svg \.broke)/.test(rule))).toBe(true);
         expect(css.replace(/:root[^{]*\{[^}]*\}/g, "").replace(/rgba\(0,0,0,\.12\)/, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsl/i);
         expect(css).toContain("prefers-color-scheme:dark");
         expect(html).toContain('<meta name="color-scheme" content="light dark">');
