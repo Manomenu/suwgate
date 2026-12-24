@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       runs-on:
-        description: The runner label of every job, e.g. a self-hosted runner's label while the account's Actions minutes are used up
+        description: The runner label of every job
         type: string
         default: ubuntu-24.04
       pack-target:
@@ -29,7 +29,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: actions/setup-dotnet v6.0.0 (the NuGet cache on GitHub-hosted runners only; a self-hosted runner keeps its packages)
+      - name: actions/setup-dotnet v6.0.0 (the NuGet cache on GitHub's runners only)
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
           global-json-file: global.json
