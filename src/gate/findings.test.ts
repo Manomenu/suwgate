@@ -1,23 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { repository } from "../testRepository.ts";
 import type { Gh } from "./ciHistory.ts";
 import { findingsOf, openGardenPulls, parseFindings, readMergedPulls, readOpenPulls } from "./findings.ts";
 import { formatReviewKinds, kindOf, REVIEW_KINDS } from "./reviewKinds.ts";
-
-let parent = "";
-let counter = 0;
-
-function repository(): string {
-    counter += 1;
-    const root = path.join(parent, `repo-${counter}`);
-    execFileSync("git", ["init", "-q", "-b", "master", root]);
-    return root;
-}
 
 type Answers = (path: string) => unknown;
 
@@ -59,14 +49,6 @@ function github(pulls: readonly Given[]) {
         return listed.toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice((page - 1) * 100, page * 100);
     });
 }
-
-beforeAll(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "suwgate-findings-"));
-});
-
-afterAll(() => {
-    rmSync(parent, { recursive: true, force: true });
-});
 
 describe("review kinds", () => {
     it("AC-dashboard-54: suwgate review-kinds prints the closed list, as text and as data", () => {

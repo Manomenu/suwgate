@@ -1,35 +1,19 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { repository, temporaryFolder } from "../testRepository.ts";
 import { findOwnInstall } from "./ownInstall.ts";
 
 const CLI = path.resolve(import.meta.dirname, "..", "cli.ts");
-const folders: string[] = [];
-
-function repository(files: Record<string, string>): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-own-"));
-    folders.push(root);
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    for (const [file, text] of Object.entries(files)) {
-        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-        writeFileSync(path.join(root, file), text);
-    }
-    return root;
-}
 
 const DECLARING = JSON.stringify({ devDependencies: { "@maniumek/suwgate": "0.20.0" } });
 const INSTALLED = "node_modules/@maniumek/suwgate";
 const installed = (folder: string) => ({
     [`${folder}${INSTALLED}/package.json`]: JSON.stringify({ bin: { suwgate: "dist/cli.js" } }),
     [`${folder}${INSTALLED}/dist/cli.js`]: 'console.log("own " + process.argv.slice(2).join(" ")); process.exit(7);',
-});
-
-afterEach(() => {
-    for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true });
 });
 
 describe("the repository's own suwgate", () => {
@@ -94,8 +78,7 @@ describe("suwgate started anywhere", () => {
     });
 
     it("runs itself outside a repository and in a repository that declares no suwgate", () => {
-        const outside = mkdtempSync(path.join(tmpdir(), "suwgate-outside-"));
-        folders.push(outside);
+        const outside = temporaryFolder();
         const undeclared = repository({ "README.md": "x" });
 
         expect(start(outside, "--version").stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/);

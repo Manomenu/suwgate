@@ -1,24 +1,15 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { git, repository, temporaryFolder } from "../testRepository.ts";
 import { renderContext, readContext, type ContextData } from "./context.ts";
 import { fakeCatalog, many, NOW, run, type Shipped } from "./dashboardTesting.ts";
 import type { MergedView } from "./findings.ts";
 
 const CLI = path.resolve(import.meta.dirname, "../cli.ts");
-let parent = "";
-
-beforeAll(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "suwgate-context-"));
-});
-
-afterAll(() => {
-    rmSync(parent, { recursive: true, force: true });
-});
 
 function data(overrides: Partial<ContextData> = {}): ContextData {
     return {
@@ -36,10 +27,9 @@ function data(overrides: Partial<ContextData> = {}): ContextData {
     };
 }
 
-function repository(name: string, config: string | null = "profiles: [library]\n"): string {
-    const root = path.join(parent, name);
-    execFileSync("git", ["init", "-q", "-b", "feature/here", root]);
-    if (config !== null) writeFileSync(path.join(root, "suwgate.yml"), config);
+function onBranch(config: string | null = "profiles: [library]\n"): string {
+    const root = repository(config === null ? {} : { "suwgate.yml": config });
+    git(root, "checkout", "-q", "-b", "feature/here");
     return root;
 }
 
@@ -135,7 +125,7 @@ describe("suwgate context", () => {
     });
 
     it("context: reads the runs of this machine and asks GitHub only for the merged and the open pull requests", async () => {
-        const root = repository("local-only");
+        const root = onBranch();
         const request = requestFor(root);
         appendFileSync(
             path.join(root, ".git", "suwgate-runs.jsonl"),
@@ -152,7 +142,7 @@ describe("suwgate context", () => {
     });
 
     it("AC-garden-trigger-4: tells the agent to ask the project's coordinator for a thread that cleans, or to run garden itself without one, with the count, and never to ask the owner", async () => {
-        const root = repository("garden-due");
+        const root = onBranch();
         const shipped = enough();
         recorded(root, shipped);
 
@@ -168,7 +158,7 @@ describe("suwgate context", () => {
     });
 
     it("AC-dashboard-80: tells the agent to fix a flaky test at its cause, without asking the owner, and leaves it out of what needs the owner", async () => {
-        const root = repository("flaky");
+        const root = onBranch();
         const at = (minute: number) => new Date(NOW.getTime() - minute * 60_000).toISOString();
         const failed = { id: "unit-tests", verdict: "fail" as const, seconds: 1, failed: ["keeps the order"] };
         const passed = { id: "unit-tests", verdict: "pass" as const, seconds: 1 };
@@ -194,7 +184,7 @@ describe("suwgate context", () => {
     });
 
     it("AC-garden-trigger-5: names the open cleaning pull request instead of calling garden a second time", async () => {
-        const root = repository("garden-open");
+        const root = onBranch();
         const shipped = enough();
         recorded(root, shipped);
 
@@ -211,15 +201,14 @@ describe("suwgate context", () => {
     });
 
     it("context: prints nothing without a suwgate.yml or with an invalid one, and exits 0", () => {
-        const none = repository("none", null);
-        const invalid = repository("invalid", "profiles: [nonsense]\n");
-        mkdirSync(path.join(parent, "outside"), { recursive: true });
+        const none = onBranch(null);
+        const invalid = onBranch("profiles: [nonsense]\n");
 
-        for (const cwd of [none, invalid, path.join(parent, "outside")]) {
+        for (const cwd of [none, invalid, temporaryFolder()]) {
             const result = spawnSync(process.execPath, [CLI, "context"], { cwd, encoding: "utf8" });
             expect([result.status, result.stdout, result.stderr]).toEqual([0, "", ""]);
         }
-        const filled = spawnSync(process.execPath, [CLI, "context"], { cwd: repository("filled"), encoding: "utf8" });
+        const filled = spawnSync(process.execPath, [CLI, "context"], { cwd: onBranch(), encoding: "utf8" });
         expect(filled.status).toBe(0);
         expect(filled.stdout).toContain("/suwgate:ship");
     });

@@ -1,12 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Profile, Run, Step, StepContext } from "../gate/contract.ts";
+import { commit, git, repository, temporaryFolder, write } from "../testRepository.ts";
 import { contractPins, apiContract, discoverApiIn } from "./contract.ts";
 import { criteria, criteriaConfig } from "./criteria.ts";
 import { guardTests, inCheckoutEnv } from "./dotnet.ts";
@@ -15,22 +15,8 @@ import { attw, consumerApp, visual } from "./library.ts";
 import { lint, typecheck, unitTests } from "./node.ts";
 import { readRun } from "./reports.ts";
 
-const folders: string[] = [];
-
-function repository(files: Record<string, string>): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-profiles-"));
-    folders.push(root);
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    for (const [file, text] of Object.entries(files)) {
-        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-        writeFileSync(path.join(root, file), text);
-    }
-    return root;
-}
-
 afterEach(() => {
     vi.unstubAllEnvs();
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
 interface Where {
@@ -538,16 +524,9 @@ describe("e2e", () => {
     });
 });
 
-function commit(root: string, message: string): void {
-    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", message], {
-        cwd: root,
-    });
-}
-
 function onMaster(files: Record<string, string>): string {
-    const root = repository(files);
-    execFileSync("git", ["add", "-A"], { cwd: root });
-    commit(root, "start");
+    const root = repository();
+    commit(root, files);
     return root;
 }
 
@@ -627,12 +606,12 @@ describe("the contract steps", () => {
 
     it("compare the contract from where the branch left master, so what master gained since is not the branch's", () => {
         const root = onMaster({ "contract/openapi.json": "{}" });
-        const fork = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-        execFileSync("git", ["switch", "-q", "-c", "feature/change"], { cwd: root });
-        commit(root, "the branch");
-        execFileSync("git", ["switch", "-q", "master"], { cwd: root });
-        commit(root, "merged since");
-        execFileSync("git", ["switch", "-q", "feature/change"], { cwd: root });
+        const fork = git(root, "rev-parse", "HEAD");
+        git(root, "switch", "-q", "-c", "feature/change");
+        commit(root, {}, { message: "the branch" });
+        git(root, "switch", "-q", "master");
+        commit(root, {}, { message: "merged since" });
+        git(root, "switch", "-q", "feature/change");
 
         expect(line(step("api-version").run, context(root))).toContain(`base=${fork}\n`);
     });
@@ -672,10 +651,8 @@ describe("the contract steps", () => {
 
 describe("criteria", () => {
     function tool(): { cache: string; pin: { repository: string; commit: string; sha256: string } } {
-        const cache = mkdtempSync(path.join(tmpdir(), "suwgate-cache-"));
-        folders.push(cache);
-        mkdirSync(path.join(cache, "suwagent"));
-        writeFileSync(path.join(cache, "suwagent", "vdoc-abc.py"), "print('vdoc')");
+        const cache = temporaryFolder();
+        write(cache, { "suwagent/vdoc-abc.py": "print('vdoc')" });
         vi.stubEnv("XDG_CACHE_HOME", cache);
         return { cache, pin: { repository: "x/y", commit: "abc", sha256: createHash("sha256").update("print('vdoc')").digest("hex") } };
     }
@@ -742,10 +719,12 @@ describe("criteria", () => {
 
     it("is SKIP when the pinned tool cannot be downloaded", () => {
         tool();
-        vi.stubEnv("PATH", path.dirname(execFileSync("bash", ["-c", "command -v python3"], { encoding: "utf8" }).trim()));
+        const root = repository({ "bin/python3": "", "bin/curl": "#!/bin/sh\nexit 1\n" });
+        for (const name of ["python3", "curl"]) chmodSync(path.join(root, "bin", name), 0o755);
+        vi.stubEnv("PATH", path.join(root, "bin"));
 
-        expect(criteria({ repository: "x/y", commit: "missing", sha256: "0" })(context(repository({})))).toEqual({
-            skip: expect.stringMatching(/cannot be downloaded|curl not installed/) as unknown,
+        expect(criteria({ repository: "x/y", commit: "missing", sha256: "0" })(context(root))).toEqual({
+            skip: expect.stringContaining("cannot be downloaded") as unknown,
         });
     });
 });

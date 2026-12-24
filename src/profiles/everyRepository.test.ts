@@ -1,10 +1,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { repository, write } from "../testRepository.ts";
 import { everyRepositorySteps } from "./everyRepository.ts";
 
 const KEY = ["AKIA", "QYLPMN5HHHFPZAM2"].join("");
@@ -17,8 +17,7 @@ function gitleaksStep(): string {
 }
 
 function secretIn(file: string): void {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), `aws_access_key_id = ${KEY}\n`);
+    write(root, { [file]: `aws_access_key_id = ${KEY}\n` });
 }
 
 function scan(): number | null {
@@ -26,13 +25,7 @@ function scan(): number | null {
 }
 
 beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-gitleaks-"));
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    writeFileSync(path.join(root, ".gitignore"), ".claude/worktrees/\n");
-});
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    root = repository({ ".gitignore": ".claude/worktrees/\n" });
 });
 
 describe("the gitleaks step", () => {

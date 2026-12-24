@@ -1,24 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { repository, temporaryFolder } from "../testRepository.ts";
 import { HISTORY_FILE, historyFile, readRuns, recordRun, type RunRecord } from "./history.ts";
-
-const folders: string[] = [];
-
-function repository(): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-history-"));
-    folders.push(root);
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    return root;
-}
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
 
 const record = (at: string): RunRecord => ({
     at,
@@ -95,8 +82,7 @@ describe("the run history", () => {
     });
 
     it("reads no history outside a repository and skips lines that are not records", () => {
-        const outside = mkdtempSync(path.join(tmpdir(), "suwgate-history-outside-"));
-        folders.push(outside);
+        const outside = temporaryFolder();
         expect(readRuns(outside)).toEqual([]);
 
         const root = repository();

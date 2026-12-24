@@ -1,33 +1,22 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { check, step } from "../gate/check.ts";
 import type { Catalog } from "../gate/config.ts";
+import { repository, temporaryFolder } from "../testRepository.ts";
 import { holdoutStep } from "./holdout.ts";
 import { junitCases } from "./reports.ts";
 
-const folders: string[] = [];
-
-function folder(): string {
-    const made = mkdtempSync(path.join(tmpdir(), "suwgate-holdout-"));
-    folders.push(made);
-    return made;
-}
-
-function repository(holdout: string): string {
-    const root = folder();
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    writeFileSync(path.join(root, "suwgate.yml"), `profiles: [library]\n${holdout}`);
-    return root;
-}
+const repositoryWith = (holdout: string): string =>
+    repository({
+        "suwgate.yml": `profiles: [library]
+${holdout}`,
+    });
 
 afterEach(() => {
     vi.unstubAllEnvs();
-    for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true });
 });
 
 const catalog: Catalog = {
@@ -50,7 +39,7 @@ const FAILING = suite(
 );
 
 function scenarios(report: string | null, exitCode = 0): string {
-    const directory = folder();
+    const directory = temporaryFolder();
     mkdirSync(path.join(directory, "scenarios"));
     writeFileSync(path.join(directory, "report.xml"), report ?? "");
     const write = report === null ? "" : `cp "$SUWGATE_HOLDOUT/report.xml" "$SUWGATE_HOLDOUT_REPORT"; `;
@@ -76,9 +65,9 @@ const CONFIG = `holdout:\n  ${RUN}\n`;
 
 describe("the holdout step", () => {
     it("is absent without the holdout key and present with it, after the steps the key names", async () => {
-        const without = await step({ cwd: repository(""), id: undefined, only: false, args: [], verbose: false, env: {}, catalog });
+        const without = await step({ cwd: repositoryWith(""), id: undefined, only: false, args: [], verbose: false, env: {}, catalog });
         const withKey = await step({
-            cwd: repository(`holdout:\n  run: "true"\n  after: [build]\n`),
+            cwd: repositoryWith(`holdout:\n  run: "true"\n  after: [build]\n`),
             id: undefined,
             only: false,
             args: [],
@@ -92,16 +81,16 @@ describe("the holdout step", () => {
     });
 
     it("is not in the quick gate", async () => {
-        const result = await gate(repository(CONFIG), null, {}, true);
+        const result = await gate(repositoryWith(CONFIG), null, {}, true);
 
         expect(result.text).not.toContain("holdout");
     });
 
     it("is skipped without the directory: not verified here, a failure in CI, with the fix", async () => {
-        const root = repository(CONFIG);
+        const root = repositoryWith(CONFIG);
 
         const local = await gate(root, null);
-        const ci = await gate(root, path.join(folder(), "missing"), { CI: "true" });
+        const ci = await gate(root, path.join(temporaryFolder(), "missing"), { CI: "true" });
 
         expect(local.exitCode).toBe(0);
         expect(local.text).toContain("NOT VERIFIED: holdout");
@@ -111,14 +100,14 @@ describe("the holdout step", () => {
     });
 
     it("is green when the report shows scenarios that passed, and prints nothing of the command", async () => {
-        const result = await gate(repository(CONFIG), scenarios(PASSING));
+        const result = await gate(repositoryWith(CONFIG), scenarios(PASSING));
 
         expect(result.exitCode).toBe(0);
         expect(result.text).not.toContain(SECRET);
     });
 
     it("is red with the count and the names of the failed scenarios, never the output of the command", async () => {
-        const result = await gate(repository(CONFIG), scenarios(FAILING, 1));
+        const result = await gate(repositoryWith(CONFIG), scenarios(FAILING, 1));
 
         expect(result.exitCode).toBe(1);
         expect(result.text).toContain("2 of 3 holdout scenarios failed:");
@@ -130,8 +119,8 @@ describe("the holdout step", () => {
     });
 
     it("fails when no scenario ran", async () => {
-        const none = await gate(repository(CONFIG), scenarios(suite("")));
-        const skipped = await gate(repository(CONFIG), scenarios(suite('<testcase name="x"><skipped/></testcase>')));
+        const none = await gate(repositoryWith(CONFIG), scenarios(suite("")));
+        const skipped = await gate(repositoryWith(CONFIG), scenarios(suite('<testcase name="x"><skipped/></testcase>')));
 
         expect(none.exitCode).toBe(1);
         expect(none.text).toContain("ran 0 scenarios");
@@ -141,8 +130,8 @@ describe("the holdout step", () => {
     });
 
     it("fails with the fix when the command wrote no report or an unreadable one", async () => {
-        const missing = await gate(repository(CONFIG), scenarios(null));
-        const garbage = await gate(repository(CONFIG), scenarios("not xml"));
+        const missing = await gate(repositoryWith(CONFIG), scenarios(null));
+        const garbage = await gate(repositoryWith(CONFIG), scenarios("not xml"));
 
         for (const result of [missing, garbage]) {
             expect(result.exitCode).toBe(1);
@@ -152,7 +141,7 @@ describe("the holdout step", () => {
     });
 
     it("fails when the command exits with an error although no scenario failed in the report", async () => {
-        const result = await gate(repository(CONFIG), scenarios(PASSING, 3));
+        const result = await gate(repositoryWith(CONFIG), scenarios(PASSING, 3));
 
         expect(result.exitCode).toBe(1);
         expect(result.text).toContain("exited with status 3");
@@ -160,7 +149,7 @@ describe("the holdout step", () => {
     });
 
     it("is part of the plan only through the key: an added step cannot take its id", async () => {
-        const result = await gate(repository(`${CONFIG}steps:\n  add:\n    - { name: holdout, run: "true" }\n`), null);
+        const result = await gate(repositoryWith(`${CONFIG}steps:\n  add:\n    - { name: holdout, run: "true" }\n`), null);
 
         expect(result.exitCode).toBe(2);
         expect(result.text).toContain("pick another name, or delete the holdout key");

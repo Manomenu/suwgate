@@ -1,28 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { repository } from "../testRepository.ts";
 import { check, step } from "./check.ts";
-import { readRuns } from "./history.ts";
 import type { Catalog } from "./config.ts";
 import type { Guard, Step } from "./contract.ts";
-
-const folders: string[] = [];
-
-function repository(files: Record<string, string>): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-check-"));
-    folders.push(root);
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    for (const [file, text] of Object.entries(files)) writeFileSync(path.join(root, file), text);
-    return root;
-}
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
+import { readRuns } from "./history.ts";
 
 const readme: Guard = {
     id: "has-readme",

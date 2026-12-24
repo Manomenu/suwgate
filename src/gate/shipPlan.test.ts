@@ -1,40 +1,22 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { commit, git, repository } from "../testRepository.ts";
 import { run } from "./dashboardTesting.ts";
 
 const CLI = path.resolve(import.meta.dirname, "../cli.ts");
 const SPEC = "docs/visual/spec/thing.html";
 const id = (number: number): string => ["AC", "thing", String(number)].join("-");
-const folders: string[] = [];
-
-function git(root: string, ...args: string[]): string {
-    return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, encoding: "utf8" }).trim();
-}
-
-function commit(root: string, files: Record<string, string>): string {
-    for (const [file, content] of Object.entries(files)) {
-        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-        writeFileSync(path.join(root, file), content);
-    }
-    git(root, "add", ".");
-    git(root, "commit", "-q", "-m", "change");
-    return git(root, "rev-parse", "HEAD");
-}
-
 const spec = (...criteria: string[]): string =>
     `<section data-role="acceptance"><ul>${criteria.map((text) => `<li>${text}</li>`).join("")}</ul></section>\n`;
 
 const lines = (count: number): string => Array.from({ length: count }, (_, index) => `export const n${index} = ${index};\n`).join("");
 
-function repository(): { root: string; base: string } {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-plan-"));
-    folders.push(root);
-    git(root, "init", "-q", "-b", "master");
+function featureBranch(): { root: string; base: string } {
+    const root = repository();
     const base = commit(root, { "suwgate.yml": "profiles: [library]\n", [SPEC]: spec(`<code>${id(1)}</code> It works.`) });
     git(root, "checkout", "-q", "-b", "feature/x");
     return { root, base };
@@ -46,20 +28,16 @@ function plan(root: string): string[] {
     return result.stdout.trimEnd().split("\n").slice(0, 4);
 }
 
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
-
 describe("suwgate ship --plan", () => {
     it("AC-ship-plan-1: calls a change small up to 50 lines of product code with no spec, and normal above it or with a spec, and says the numbers", () => {
-        const { root } = repository();
+        const { root } = featureBranch();
         commit(root, { "src/a.ts": lines(50), "src/a.test.ts": lines(200), "docs/a.md": "text\n" });
         expect(plan(root)[0]).toBe("size: small change (50 lines of code, no spec)");
 
         commit(root, { "src/b.ts": lines(1) });
         expect(plan(root)[0]).toBe("size: normal change (51 lines of code, no spec)");
 
-        const other = repository().root;
+        const other = featureBranch().root;
         commit(other, { [SPEC]: spec(`<code>${id(1)}</code> It works twice.`) });
         expect(plan(other)[0]).toBe("size: normal change (0 lines of code, 1 spec)");
     });
@@ -97,14 +75,14 @@ describe("suwgate ship --plan", () => {
             ],
         ];
         for (const [files, expected] of kinds) {
-            const { root } = repository();
+            const { root } = featureBranch();
             commit(root, files);
             expect(plan(root).slice(1)).toEqual(expected);
         }
     });
 
     it("AC-ship-plan-2: calls it a bug fix once the branch's test was seen red on the merge base", () => {
-        const { root, base } = repository();
+        const { root, base } = featureBranch();
         commit(root, { "src/a.ts": lines(1), "src/a.test.ts": "test" });
         const red = run({
             at: new Date(Date.now() + 60_000).toISOString(),
@@ -122,7 +100,7 @@ describe("suwgate ship --plan", () => {
     });
 
     it("AC-ship-plan-3: runs no step, writes no ship record, and refuses with a reason where there is nothing to ship", () => {
-        const { root } = repository();
+        const { root } = featureBranch();
         const refused = spawnSync(process.execPath, [CLI, "ship", "--plan"], { cwd: root, encoding: "utf8" });
         expect(refused.status).toBe(2);
         expect(refused.stderr).toContain("on a feature branch with commits master lacks");

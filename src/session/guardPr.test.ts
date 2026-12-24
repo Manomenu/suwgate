@@ -1,34 +1,22 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { commit, git, repository, temporaryFolder } from "../testRepository.ts";
 import { guardPr } from "./guardPr.ts";
 import { treeOf, writeShipRecord } from "./shipRecord.ts";
 
 let root = "";
-
-function git(...args: string[]): void {
-    execFileSync("git", args, { cwd: root });
-}
 
 function run(command: string, prCommands: string[] = []) {
     return guardPr(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), root, prCommands);
 }
 
 beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-guardpr-"));
-    git("init", "-q", "-b", "master");
-    writeFileSync(path.join(root, "a.txt"), "a");
-    writeFileSync(path.join(root, "suwgate.yml"), "profiles: [web]\n");
-    git("add", "-A");
-    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a");
-});
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    root = repository();
+    commit(root, { "a.txt": "a", "suwgate.yml": "profiles: [web]\n" });
 });
 
 describe("the guard-pr hook", () => {
@@ -57,9 +45,9 @@ describe("the guard-pr hook", () => {
 
     it("checks the ship record of the worktree the command changes into, not of the session's folder", () => {
         const worktree = path.join(root, "wt");
-        git("worktree", "add", "-q", "-b", "feature/x", worktree);
+        git(root, "worktree", "add", "-q", "-b", "feature/x", worktree);
         writeShipRecord(worktree, treeOf(worktree, "HEAD"));
-        const outside = mkdtempSync(path.join(tmpdir(), "suwgate-guardpr-session-"));
+        const outside = temporaryFolder();
         const call = (command: string, cwd: string) =>
             guardPr(JSON.stringify({ cwd, tool_name: "Bash", tool_input: { command } }), outside, []).exitCode;
 
@@ -75,8 +63,7 @@ describe("the guard-pr hook", () => {
     });
 
     it("leaves a repository without suwgate alone, even when the session's own repository uses it", () => {
-        const plain = mkdtempSync(path.join(tmpdir(), "suwgate-guardpr-plain-"));
-        execFileSync("git", ["init", "-q"], { cwd: plain });
+        const plain = repository();
         const call = (command: string) => guardPr(JSON.stringify({ cwd: root, tool_name: "Bash", tool_input: { command } }), root, []);
 
         try {

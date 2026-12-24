@@ -1,36 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { commit, repository } from "../testRepository.ts";
 import type { GardenRegistry } from "./contract.ts";
 import { ruleExceptions, type RuleException } from "./ruleExceptions.ts";
 
 const SKIP = "skip";
-const roots: string[] = [];
 
-function repository(): { root: string; commit: (when: string, files: Record<string, string>) => void } {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-rules-"));
-    roots.push(root);
-    const git = (when: string, ...args: string[]) =>
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-            cwd: root,
-            env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when },
-        });
-    git("2026-12-01T12:00:00", "init", "-q", "-b", "master");
-    return {
-        root,
-        commit: (when, files) => {
-            for (const [file, text] of Object.entries(files)) {
-                mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-                writeFileSync(path.join(root, file), text);
-            }
-            git(when, "add", ".");
-            git(when, "commit", "-q", "-m", when);
-        },
-    };
+function datedRepository(): { root: string; commit: (when: string, files: Record<string, string>) => void } {
+    const root = repository();
+    return { root, commit: (at, files) => commit(root, files, { message: at, at }) };
 }
 
 const CONFIG = `profiles: [library]
@@ -81,13 +63,9 @@ const REGISTRY: GardenRegistry = {
 
 const statusOf = (items: readonly RuleException[], place: string) => items.find((item) => item.place === place)?.status;
 
-afterEach(() => {
-    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 describe("the exceptions to the rules", () => {
     it("reads the reason of an attribute or a skip spread over several lines", () => {
-        const { root, commit } = repository();
+        const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", {
             "A.cs": [
                 "[SuppressMessage(",
@@ -123,7 +101,7 @@ describe("the exceptions to the rules", () => {
     });
 
     it("AC-dashboard-56: lists every switched-off guard with its place, reason, since and whether its code changed after garden", () => {
-        const { root, commit } = repository();
+        const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", FILES);
         commit("2026-12-10T12:00:00", { "src/a.ts": "export function retryLocked() {}\nexport const more = 1;\n" });
 
@@ -154,7 +132,7 @@ describe("the exceptions to the rules", () => {
     });
 
     it("AC-dashboard-78: reads the code of the main branch, not the files and the branch of this checkout", () => {
-        const { root, commit } = repository();
+        const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", { "suwgate.yml": "profiles: [library]\n", "a.test.ts": `test.${SKIP}(true, "no clock");\n` });
         execFileSync("git", ["checkout", "-q", "-b", "feature/x"], { cwd: root });
         commit("2026-12-06T12:00:00", { "b.test.ts": `test.${SKIP}(true, "on the branch");\n` });
@@ -166,7 +144,7 @@ describe("the exceptions to the rules", () => {
     });
 
     it("AC-dashboard-56: takes a switched-off test only from code, never from a string, a template text or a fixture", () => {
-        const { root, commit } = repository();
+        const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", {
             "suwgate.yml": "profiles: [library]\n",
             "src/b.test.ts": [
@@ -187,7 +165,7 @@ describe("the exceptions to the rules", () => {
     });
 
     it("AC-dashboard-56: asks garden to check every switched-off guard when garden never ran or the line is newer than its run", () => {
-        const { root, commit } = repository();
+        const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", FILES);
         commit("2026-12-10T12:00:00", { "run.sh": "#!/usr/bin/env bash\n# shellcheck disable=SC2086,SC2046\n" });
 
@@ -206,7 +184,7 @@ describe("the exceptions to the rules", () => {
     });
 
     it("AC-dashboard-56: a workaround holds at its garden check until a commit after that day touches its file", () => {
-        const { root, commit } = repository();
+        const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", FILES);
         commit("2026-12-10T12:00:00", { "src/a.ts": "export function retryLocked() {}\nexport const more = 1;\n" });
 
@@ -237,7 +215,7 @@ describe("the exceptions to the rules", () => {
     });
 
     it("AC-dashboard-56: gives every number without a reason garden's proposal and every promise without a guard the guard it waits for", () => {
-        const { root, commit } = repository();
+        const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", { "suwgate.yml": "profiles: [library]\n" });
 
         const found = ruleExceptions({ root, ref: "master", registry: REGISTRY, lastGarden: null, now: new Date("2026-12-17T12:00:00") });
@@ -260,7 +238,7 @@ describe("the exceptions to the rules", () => {
     });
 
     it("AC-dashboard-56: has all four groups, empty, in a repository with no exception, and the three of garden's registry not checked without it", () => {
-        const { root, commit } = repository();
+        const { root, commit } = datedRepository();
         commit("2026-12-05T12:00:00", { "suwgate.yml": "profiles: [library]\n" });
 
         expect(

@@ -1,28 +1,15 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { describe, expect, it } from "vitest";
 
-import { afterEach, describe, expect, it } from "vitest";
-
+import { git, repository, write } from "../testRepository.ts";
 import { doctor, gateCheck } from "./doctor.ts";
 import type { RunTool, ToolResult } from "./preCommit.ts";
 
-const folders: string[] = [];
-
-function repository(workflows: Record<string, string>, hooksPath: string | null = ".githooks"): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-doctor-"));
-    folders.push(root);
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    if (hooksPath !== null) execFileSync("git", ["config", "core.hooksPath", hooksPath], { cwd: root });
-    mkdirSync(path.join(root, ".github", "workflows"), { recursive: true });
-    for (const [file, text] of Object.entries(workflows)) writeFileSync(path.join(root, ".github", "workflows", file), text);
+function withWorkflows(workflows: Record<string, string>, hooksPath: string | null = ".githooks"): string {
+    const root = repository();
+    if (hooksPath !== null) git(root, "config", "core.hooksPath", hooksPath);
+    write(root, Object.fromEntries(Object.entries(workflows).map(([file, text]) => [`.github/workflows/${file}`, text])));
     return root;
 }
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
 
 const caller = "jobs:\n  gate:\n    uses: ./.github/workflows/gate.yml\n";
 const reusable = "on:\n  workflow_call:\njobs:\n  proof:\n    runs-on: x\n  gate:\n    runs-on: x\n";
@@ -62,7 +49,7 @@ const none = { hookFindings: () => Promise.resolve([]) };
 
 describe("suwgate doctor", () => {
     it("is green on a branch with a pull request rule, the gate's check, no force pushes and no deletion", async () => {
-        const verdict = await doctor(repository(workflows), gh({ rules: ok(wallRules) }), none);
+        const verdict = await doctor(withWorkflows(workflows), gh({ rules: ok(wallRules) }), none);
 
         expect({ exitCode: verdict.exitCode, text: verdict.text }).toEqual({
             exitCode: 0,
@@ -71,13 +58,13 @@ describe("suwgate doctor", () => {
     });
 
     it("is green on a classic branch protection too", async () => {
-        const verdict = await doctor(repository(workflows), gh({ protection: ok(protectedBranch) }), none);
+        const verdict = await doctor(withWorkflows(workflows), gh({ protection: ok(protectedBranch) }), none);
 
         expect(verdict.exitCode).toBe(0);
     });
 
     it("reports every missing part of an unprotected branch with its fix", async () => {
-        const verdict = await doctor(repository(workflows), gh({}), none);
+        const verdict = await doctor(withWorkflows(workflows), gh({}), none);
 
         expect(verdict.exitCode).toBe(1);
         const lines = verdict.text.split("\n");
@@ -97,7 +84,7 @@ describe("suwgate doctor", () => {
             { type: "required_status_checks", parameters: { required_status_checks: [{ context: "lint" }] } },
         ]);
 
-        const verdict = await doctor(repository(workflows), gh({ rules: ok(rules) }), none);
+        const verdict = await doctor(withWorkflows(workflows), gh({ rules: ok(rules) }), none);
 
         expect(verdict.exitCode).toBe(1);
         expect(verdict.text).toContain('the required checks (lint) lack the gate\'s check "gate / gate"');
@@ -112,13 +99,13 @@ describe("suwgate doctor", () => {
             { type: "required_status_checks", parameters: { required_status_checks: [{ context: "the gate / gate" }] } },
         ]);
 
-        const verdict = await doctor(repository(named), gh({ rules: ok(rules) }), none);
+        const verdict = await doctor(withWorkflows(named), gh({ rules: ok(rules) }), none);
 
         expect(verdict.exitCode).toBe(0);
     });
 
     it("lists the required checks and asks the owner to confirm when no workflow calls the gate", async () => {
-        const verdict = await doctor(repository({ "ci.yml": "jobs:\n  build:\n    runs-on: x\n" }), gh({ rules: ok(wallRules) }), none);
+        const verdict = await doctor(withWorkflows({ "ci.yml": "jobs:\n  build:\n    runs-on: x\n" }), gh({ rules: ok(wallRules) }), none);
 
         expect(verdict.exitCode).toBe(0);
         expect(verdict.text).toContain(
@@ -127,7 +114,7 @@ describe("suwgate doctor", () => {
     });
 
     it("reports core.hooksPath and the findings of the hooks guard", async () => {
-        const verdict = await doctor(repository(workflows, null), gh({ rules: ok(wallRules) }), {
+        const verdict = await doctor(withWorkflows(workflows, null), gh({ rules: ok(wallRules) }), {
             hookFindings: () => Promise.resolve([{ target: ".claude/settings.json", message: "no Stop hook: add it" }]),
         });
 
@@ -139,7 +126,7 @@ describe("suwgate doctor", () => {
     });
 
     it("exits 2 and says what to do without gh, without a login and without a GitHub remote", async () => {
-        const root = repository(workflows);
+        const root = withWorkflows(workflows);
         const missing = await doctor(root, () => Promise.resolve({ missing: true, exitCode: 1, text: "spawn gh ENOENT" }), none);
         const loggedOut = await doctor(
             root,
@@ -166,8 +153,8 @@ describe("suwgate doctor", () => {
     });
 
     it("AC-dashboard-7: lists every check as holds or broken, with the same fix sentence the findings carry", async () => {
-        const unprotected = await doctor(repository(workflows), gh({}), none);
-        const protectedWall = await doctor(repository(workflows), gh({ rules: ok(wallRules) }), none);
+        const unprotected = await doctor(withWorkflows(workflows), gh({}), none);
+        const protectedWall = await doctor(withWorkflows(workflows), gh({ rules: ok(wallRules) }), none);
 
         expect(unprotected.checks.map((check) => [check.name, check.state])).toEqual([
             ["pull request required before merging", "broken"],
@@ -184,7 +171,7 @@ describe("suwgate doctor", () => {
 
     it("AC-dashboard-7: lists the remote checks as not checked with the reason when gh cannot answer, and still reads the local hooks", async () => {
         const verdict = await doctor(
-            repository(workflows, null),
+            withWorkflows(workflows, null),
             () => Promise.resolve({ missing: true, exitCode: 1, text: "spawn gh ENOENT" }),
             none,
         );
@@ -197,7 +184,7 @@ describe("suwgate doctor", () => {
 
     it("exits 2 when the login cannot read the branch protection", async () => {
         const verdict = await doctor(
-            repository(workflows),
+            withWorkflows(workflows),
             gh({ protection: { missing: false, exitCode: 1, text: "gh: Resource not accessible (HTTP 403)" } }),
             none,
         );
@@ -209,10 +196,10 @@ describe("suwgate doctor", () => {
 
 describe("the gate's check name", () => {
     it("is the caller's job and the gate.yml job it runs", () => {
-        expect(gateCheck(repository(workflows))).toEqual({ names: ["gate / gate"] });
+        expect(gateCheck(withWorkflows(workflows))).toEqual({ names: ["gate / gate"] });
     });
 
     it("cannot be read when no workflow calls gate.yml", () => {
-        expect(gateCheck(repository({}))).toHaveProperty("unknown");
+        expect(gateCheck(withWorkflows({}))).toHaveProperty("unknown");
     });
 });

@@ -1,18 +1,11 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { GuardContext } from "../../gate/contract.ts";
+import { commit, git, repository, write } from "../../testRepository.ts";
 import { authorProblems, specAuthors } from "./specAuthors.ts";
-
-const roots: string[] = [];
-
-afterEach(() => {
-    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
 
 function spec(...notes: string[]): string {
     const leads = notes.map((note) => `<li><b>A rule.</b> Why.${note}</li>`).join("");
@@ -21,32 +14,16 @@ function spec(...notes: string[]): string {
 
 const note = (text: string) => `<span class="note">${text}</span>`;
 
-function git(root: string, ...args: string[]): void {
-    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd: root, stdio: "ignore" });
-}
-
-function write(root: string, files: Readonly<Record<string, string>>): void {
-    for (const [file, text] of Object.entries(files)) {
-        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-        writeFileSync(path.join(root, file), text);
-    }
-}
-
 function branchOf(onMaster: Readonly<Record<string, string>>, onBranch: Readonly<Record<string, string>>): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-spec-authors-"));
-    roots.push(root);
-    write(root, { "README.md": "x\n", ...onMaster });
-    git(root, "init", "-q");
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "start");
-    git(root, "branch", "-M", "master");
+    const root = repository();
+    commit(root, { "README.md": "x\n", ...onMaster });
     git(root, "switch", "-q", "-c", "feature/change");
     write(root, onBranch);
     return root;
 }
 
 function contextOf(root: string): GuardContext {
-    const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" })
+    const files = git(root, "ls-files", "--cached", "--others", "--exclude-standard")
         .split("\n")
         .filter((file) => file !== "");
     return {
