@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.52.2
+
+### Patch Changes
+
+- The `garden` skill has a header that is valid YAML, so a cloud session can list it, and so do the four other skills whose header was not. Garden says that it needs the whole git history, where to see a step of CI slow down over the weeks, and that each pull request can be reverted alone, with all fixes of the docs in one. `/suwgate:ship` says that a ship agent that cannot start another agent does the review itself.
+
 ## 0.52.1
 
 ### Patch Changes
