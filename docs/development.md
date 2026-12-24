@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Node 24 and pnpm 11 (`corepack enable`), `just`.
+- Node 24 and pnpm 12 (`corepack enable`), `just`.
 - The .NET 10 SDK (`global.json`; tests run on Microsoft.Testing.Platform).
 - For the full gate: `shellcheck`, `gitleaks`, `python3` and `curl` (the `criteria` step downloads its pinned `vdoc.py` once into
   `~/.cache/suwagent/`; without network it is SKIP). A missing tool is reported as SKIP (a failure in CI), and the report ends with
@@ -29,14 +29,15 @@ the gate it changes.
 
 ## Trying a change in another repository
 
-In the other repository: `pnpm add -D link:../suwgate` after one `pnpm run build` here, or run
-`node ../suwgate/src/cli.ts check` from its root. For the .NET packages, `just pack` and add `.artifacts/nupkg` of this repository
+In the other repository: `pnpm add -D link:../suwgate` after one `pnpm run build` here. Running `node ../suwgate/src/cli.ts`
+from its root does not try the change: the CLI hands over to the suwgate that repository has installed. For the .NET packages, `just pack` and add `.artifacts/nupkg` of this repository
 as a local source in that repository's `nuget.config`. Neither a `link:` nor a local source reaches its commit.
 
 ## Releases
 
 The CLI: every change of the package carries its new version and CHANGELOG entry, written by `just changeset` in its own branch (the `changeset` step refuses a changeset left unversioned); the merge into `master` publishes
-`@maniumek/suwgate` with npm trusted publishing (provenance included). The .NET packages are not published yet (TODO.md).
+`@maniumek/suwgate` with npm trusted publishing (provenance included). The .NET packages: the version in
+`Directory.Build.props` and a `nuget-v<version>` tag ([ci.md](ci.md#nuget-versions-and-tags)).
 
 ## Merging a branch
 

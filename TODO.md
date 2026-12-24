@@ -1,10 +1,5 @@
 # TODO
 
-- Move the guards and steps of [docs/inventory.md](docs/inventory.md) here, in the work packages it lists: until then the template
-  and suwfrontkit keep their own gates, and two copies of a rule drift apart.
-- A dependency-direction guard: a repository with the profile `library` must not depend at runtime on an application's packages,
-  and suwgate depends on none of the kits (suwfrontkit, suwbackkit), so a library never pulls an app in and the gate never needs
-  the code it checks.
 - How a repository without Node (a .NET-only one) runs the CLI: `pnpm dlx @maniumek/suwgate@<version>`, a global install, or a
   pinned version in `suwgate.yml`. Decide before the first such repository switches.
 - `suwgate criteria [id]` and `suwgate contracts [name@version]`: lookups of where a criterion is guarded and which tests pin a
