@@ -1,11 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach } from "vitest";
-
 import type { Finding, Guard, GuardContext } from "../../gate/contract.ts";
+import { git, repository } from "../../testRepository.ts";
 
 function contextOf(files: Readonly<Record<string, string>>, extra: Partial<GuardContext> = {}): GuardContext {
     return {
@@ -36,26 +33,9 @@ export function shown(findings: readonly Finding[]): string[] {
     return findings.map((finding) => `${finding.target}${finding.line === undefined ? "" : `:${finding.line}`}`);
 }
 
-const folders: string[] = [];
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
-
-export function temporaryFolder(): string {
-    const folder = mkdtempSync(path.join(tmpdir(), "suwgate-repository-"));
-    folders.push(folder);
-    return folder;
-}
-
 export function gitRepository(files: Readonly<Record<string, string>>, executable: readonly string[] = []): string {
-    const root = temporaryFolder();
-    for (const [file, text] of Object.entries(files)) {
-        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-        writeFileSync(path.join(root, file), text);
-        if (executable.includes(file)) chmodSync(path.join(root, file), 0o755);
-    }
-    execFileSync("git", ["init", "-q"], { cwd: root });
-    execFileSync("git", ["add", "-A"], { cwd: root });
+    const root = repository(files);
+    for (const file of executable) chmodSync(path.join(root, file), 0o755);
+    git(root, "add", "-A");
     return root;
 }

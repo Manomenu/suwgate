@@ -1,24 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { commit, git, repository, temporaryFolder } from "../testRepository.ts";
 import { HISTORY_FILE, historyFile, readRuns, recordRun, type RunRecord } from "./history.ts";
-
-const folders: string[] = [];
-
-function repository(): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-history-"));
-    folders.push(root);
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    return root;
-}
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
 
 const record = (at: string): RunRecord => ({
     at,
@@ -38,9 +24,9 @@ const record = (at: string): RunRecord => ({
 describe("the run history", () => {
     it("lives in the git common directory, which every worktree of a repository shares", () => {
         const root = repository();
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"], { cwd: root });
+        commit(root, {}, { empty: true });
         const linked = path.join(root, "linked");
-        execFileSync("git", ["worktree", "add", "-q", "-b", "other", linked], { cwd: root });
+        git(root, "worktree", "add", "-q", "-b", "other", linked);
 
         expect(historyFile(linked)).toBe(historyFile(root));
         expect(historyFile(root)).toBe(path.join(root, ".git", HISTORY_FILE));
@@ -95,8 +81,7 @@ describe("the run history", () => {
     });
 
     it("reads no history outside a repository and skips lines that are not records", () => {
-        const outside = mkdtempSync(path.join(tmpdir(), "suwgate-history-outside-"));
-        folders.push(outside);
+        const outside = temporaryFolder();
         expect(readRuns(outside)).toEqual([]);
 
         const root = repository();

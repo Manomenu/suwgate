@@ -1,41 +1,16 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { commit, git, repository, temporaryFolder } from "../testRepository.ts";
 import { fixedBy } from "./fixedTests.ts";
 import { fetchMain, filesAt, mainRef, textsAt } from "./mainCode.ts";
 
-const folders: string[] = [];
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
-
-const git = (root: string, ...args: string[]): string =>
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-        cwd: root,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-
-function commit(root: string, file: string, text: string): string {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), text);
-    git(root, "add", ".");
-    git(root, "commit", "-q", "-m", file);
-    return git(root, "rev-parse", "HEAD");
-}
-
 function repositories(): { origin: string; clone: string } {
-    const parent = mkdtempSync(path.join(tmpdir(), "suwgate-main-code-"));
-    folders.push(parent);
-    const [origin, clone] = [path.join(parent, "origin"), path.join(parent, "clone")];
-    git(parent, "init", "-q", "-b", "master", origin);
-    commit(origin, "a.ts", "old");
-    git(parent, "clone", "-q", origin, clone);
+    const origin = repository();
+    commit(origin, { "a.ts": "old" });
+    const clone = path.join(temporaryFolder(), "clone");
+    git(origin, "clone", "-q", origin, clone);
     return { origin, clone };
 }
 
@@ -43,7 +18,7 @@ describe("the code of the main branch", () => {
     it("AC-dashboard-2, AC-dashboard-78: is the newest one fetched from origin, and leaves the checkout and its branches as they were", () => {
         const { origin, clone } = repositories();
         const before = git(clone, "for-each-ref", "refs/heads", "refs/remotes");
-        commit(origin, "a.ts", "new");
+        commit(origin, { "a.ts": "new" });
 
         fetchMain(clone);
         const text = () => textsAt(clone, mainRef(clone), ["a.ts", "gone.ts"]);
@@ -52,7 +27,7 @@ describe("the code of the main branch", () => {
         expect(filesAt(clone, mainRef(clone))).toEqual(["a.ts"]);
         expect([git(clone, "for-each-ref", "refs/heads", "refs/remotes"), git(clone, "status", "--porcelain")]).toEqual([before, ""]);
 
-        commit(origin, "a.ts", "newest");
+        commit(origin, { "a.ts": "newest" });
         git(clone, "fetch", "-q", "origin");
         expect([...text()]).toEqual([["a.ts", "newest"]]);
     });
@@ -81,10 +56,10 @@ describe("a flaky test a merged bug fix repaired", () => {
     it("AC-dashboard-70: is fixed when every failure after the fix of its file ran code without the fix", () => {
         const { origin: root } = repositories();
         const file = "tests/ClockTests.cs";
-        const old = commit(root, file, "void Reads_the_clock() {}");
+        const old = commit(root, { [file]: "void Reads_the_clock() {}" });
         git(root, "branch", "feature/old");
-        const fix = commit(root, file, "void Reads_the_clock() { }");
-        const newer = commit(root, "b.ts", "b");
+        const fix = commit(root, { [file]: "void Reads_the_clock() { }" });
+        const newer = commit(root, { "b.ts": "b" });
         const after = (commitId: string) => [{ at: "2026-12-10T12:00:00Z", commit: commitId }];
         const ask = (pull: ReturnType<typeof merged>, failures: { at: string; commit: string }[], test = NAME) =>
             fixedBy(root, "master", [pull], false)(test, failures);

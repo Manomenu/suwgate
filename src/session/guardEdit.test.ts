@@ -1,10 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { describe, expect, it } from "vitest";
 
-import { afterEach, describe, expect, it } from "vitest";
-
+import { git, repository } from "../testRepository.ts";
 import { guardEdit, type EditHookSettings } from "./guardEdit.ts";
 
 const PROJECT = "/work/app";
@@ -22,21 +18,9 @@ function edit(file: string, options: { profiles?: string[]; settings?: EditHookS
     );
 }
 
-const temporary: string[] = [];
-
-afterEach(() => {
-    for (const root of temporary.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 function repositoryWith(files: string[]): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-hook-"));
-    temporary.push(root);
-    for (const file of files) {
-        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-        writeFileSync(path.join(root, file), "");
-    }
-    execFileSync("git", ["init", "-q"], { cwd: root });
-    execFileSync("git", ["add", "-A"], { cwd: root });
+    const root = repository(Object.fromEntries(files.map((file) => [file, ""])));
+    git(root, "add", "-A");
     return root;
 }
 

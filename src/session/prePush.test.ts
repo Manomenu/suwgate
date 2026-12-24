@@ -1,39 +1,21 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
+import { commit, repository } from "../testRepository.ts";
 import { prePush } from "./prePush.ts";
 import { treeOf, writeShipRecord } from "./shipRecord.ts";
 
 const ZEROS = "0".repeat(40);
 let root = "";
 
-function git(...args: string[]): string {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-}
-
-function commit(name: string): string {
-    writeFileSync(path.join(root, name), name);
-    git("add", "-A");
-    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", name);
-    return git("rev-parse", "HEAD");
-}
+const committed = (file: string): string => commit(root, { [file]: file });
 
 beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-prepush-"));
-    git("init", "-q", "-b", "master");
-});
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    root = repository();
 });
 
 describe("the pre-push hook", () => {
     it("refuses a branch whose tree has no ship record", () => {
-        const sha = commit("a.txt");
+        const sha = committed("a.txt");
 
         const verdict = prePush(`refs/heads/feature/x ${sha} refs/heads/feature/x ${ZEROS}\n`, root);
 
@@ -44,27 +26,27 @@ describe("the pre-push hook", () => {
     });
 
     it("lets a branch through whose tree is recorded", () => {
-        const sha = commit("a.txt");
+        const sha = committed("a.txt");
         writeShipRecord(root, treeOf(root, sha));
 
         expect(prePush(`refs/heads/feature/x ${sha} refs/heads/feature/x ${ZEROS}\n`, root)).toEqual({ exitCode: 0, message: "" });
     });
 
     it("refuses once a later commit changed the tree", () => {
-        writeShipRecord(root, treeOf(root, commit("a.txt")));
-        const later = commit("b.txt");
+        writeShipRecord(root, treeOf(root, committed("a.txt")));
+        const later = committed("b.txt");
 
         expect(prePush(`refs/heads/feature/x ${later} refs/heads/feature/x ${ZEROS}\n`, root).exitCode).toBe(1);
     });
 
     it("lets the cloud's records through, which the sender pushes as a commit with no branch of its own", () => {
-        const sha = commit("a.txt");
+        const sha = committed("a.txt");
 
         expect(prePush(`${sha} ${sha} refs/heads/suwgate-history ${ZEROS}\n`, root).exitCode).toBe(0);
     });
 
     it("lets tags and deletions through", () => {
-        const sha = commit("a.txt");
+        const sha = committed("a.txt");
 
         expect(prePush(`refs/tags/v1 ${sha} refs/tags/v1 ${ZEROS}\nrefs/heads/old ${ZEROS} refs/heads/old ${sha}\n`, root).exitCode).toBe(
             0,

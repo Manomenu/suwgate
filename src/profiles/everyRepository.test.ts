@@ -1,10 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { commit, git, repository, write } from "../testRepository.ts";
 import { everyRepositorySteps } from "./everyRepository.ts";
 
 const KEY = ["AKIA", "QYLPMN5HHHFPZAM2"].join("");
@@ -17,8 +17,7 @@ function gitleaksStep(): string {
 }
 
 function secretIn(file: string): void {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), `aws_access_key_id = ${KEY}\n`);
+    write(root, { [file]: `aws_access_key_id = ${KEY}\n` });
 }
 
 function scan(): number | null {
@@ -26,13 +25,7 @@ function scan(): number | null {
 }
 
 beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-gitleaks-"));
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    writeFileSync(path.join(root, ".gitignore"), ".claude/worktrees/\n");
-});
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    root = repository({ ".gitignore": ".claude/worktrees/\n" });
 });
 
 describe("the gitleaks step", () => {
@@ -56,17 +49,15 @@ describe("the gitleaks step", () => {
     });
 
     it("finds a secret in a committed file changed since, and one in the history", () => {
-        writeFileSync(path.join(root, "notes.txt"), "nothing\n");
-        execFileSync("git", ["add", "-A"], { cwd: root });
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "notes"], { cwd: root });
+        commit(root, { "notes.txt": "nothing\n" });
         expect(scan()).toBe(0);
 
         secretIn("notes.txt");
         expect(scan()).toBe(1);
 
-        execFileSync("git", ["add", "-A"], { cwd: root });
+        git(root, "add", "-A");
         expect(scan()).toBe(1);
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "key"], { cwd: root });
+        commit(root, {});
         rmSync(path.join(root, "notes.txt"));
         expect(scan()).toBe(1);
     });

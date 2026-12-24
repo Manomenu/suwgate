@@ -1,6 +1,11 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+
+import { commit, repository } from "../testRepository.ts";
 import type { Catalog } from "./config.ts";
-import { isGardenPull } from "./dashboardGarden.ts";
 import { collectDashboard, hookRows, type DashboardInput, type MergedPull } from "./dashboard.ts";
+import type { DashboardRequest } from "./dashboardFile.ts";
+import { isGardenPull } from "./dashboardGarden.ts";
 import type { ChangeKind, RunRecord, ShipReason } from "./history.ts";
 import type { TimingEvent } from "./timing.ts";
 
@@ -215,4 +220,52 @@ export function gardenPull(day: number, number = 900 + day): MergedPull {
 export function gardened(input: Partial<DashboardInput>, ...days: number[]): Partial<DashboardInput> {
     const read = input.pulls ?? { state: "read" as const, reason: "", pulls: [] };
     return { ...input, pulls: { ...read, pulls: [...read.pulls, ...days.map((day) => gardenPull(day))] } };
+}
+
+export function request(root: string, now: number, merged: readonly MergedPull[]): DashboardRequest {
+    return {
+        cwd: root,
+        days: 90,
+        out: undefined,
+        now: () => new Date(now),
+        catalog: fakeCatalog,
+        wall: () => Promise.resolve([]),
+        ci: () => Promise.resolve({ state: "off", syncedTo: null, reason: "" }),
+        merged: () =>
+            Promise.resolve({
+                state: "read",
+                reason: "",
+                pulls: merged.map((pull) => ({
+                    ...pull,
+                    reviewed: false,
+                    saysNoReview: false,
+                    findings: [],
+                    files: [],
+                    gateSection: false,
+                    gateReason: null,
+                })),
+            }),
+        exceptions: () => ({ workarounds: [], disabledGuards: [], unbackedNumbers: [], unguardedPromises: [] }),
+        gateChanges: () => [],
+        online: false,
+        fetch: () => undefined,
+        open: () => Promise.resolve([]),
+    };
+}
+
+export const CLI = path.resolve(import.meta.dirname, "../cli.ts");
+
+export function libraryOnMaster(config = "profiles: [library]\n"): string {
+    const root = repository();
+    commit(root, { "suwgate.yml": config });
+    return root;
+}
+
+export function suwgate(root: string, ...args: string[]) {
+    const result = spawnSync(process.execPath, [CLI, ...args], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, CI: "" },
+    });
+    return { exitCode: result.status, out: result.stdout.trim(), err: result.stderr.trim() };
 }

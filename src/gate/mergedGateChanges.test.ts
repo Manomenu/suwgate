@@ -1,23 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { describe, expect, it } from "vitest";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
+import { repository } from "../testRepository.ts";
 import type { Gh } from "./ciHistory.ts";
 import { readMergedPulls } from "./findings.ts";
 import { gateChangeReason, gateChangesOf } from "./mergedGateChanges.ts";
-
-let parent = "";
-let counter = 0;
-
-function repository(): string {
-    counter += 1;
-    const root = path.join(parent, `repo-${counter}`);
-    execFileSync("git", ["init", "-q", "-b", "master", root]);
-    return root;
-}
 
 interface Listed {
     number: number;
@@ -72,14 +58,6 @@ const PULLS: Listed[] = [
     },
     { number: 9, mergedAt: "2026-12-01T10:00:00Z", body: "## Gate changes\nold", files: [{ path: "suwgate.yml" }] },
 ];
-
-beforeAll(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "suwgate-gate-changes-"));
-});
-
-afterAll(() => {
-    rmSync(parent, { recursive: true, force: true });
-});
 
 describe("the gate changes merged into master", () => {
     it("AC-gate-changes-3: lists every pull request merged since a date that changed gate files, with its gate files and the reason from its description", async () => {

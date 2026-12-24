@@ -1,59 +1,35 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { changedFiles } from "../gate/repository.ts";
+import { commit, git, temporaryFolder } from "../testRepository.ts";
 import { ship } from "./ship.ts";
 
 let folder = "";
 let root = "";
 
-function gitIn(cwd: string, ...args: string[]): string {
-    return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-}
-
-function git(...args: string[]): string {
-    return gitIn(root, ...args);
-}
-
-function commitIn(cwd: string, file: string): void {
-    mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
-    writeFileSync(path.join(cwd, file), file);
-    gitIn(cwd, "add", "-A");
-    gitIn(cwd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", file);
-}
-
-function commit(file: string): void {
-    commitIn(root, file);
-}
-
 function record(): string {
-    return readFileSync(path.resolve(root, git("rev-parse", "--git-path", "suwgate-ship")), "utf8").trim();
+    return readFileSync(path.resolve(root, git(root, "rev-parse", "--git-path", "suwgate-ship")), "utf8").trim();
 }
 
 const green = () => Promise.resolve({ exitCode: 0, text: "PASS", failed: [] });
 
 beforeEach(() => {
-    folder = mkdtempSync(path.join(tmpdir(), "suwgate-ship-"));
+    folder = temporaryFolder();
     root = path.join(folder, "work");
-    gitIn(folder, "init", "-q", "--bare", "-b", "master", "origin.git");
-    gitIn(folder, "init", "-q", "-b", "master", "work");
-    git("remote", "add", "origin", path.join(folder, "origin.git"));
-    commit("a.txt");
-    git("push", "-q", "origin", "master");
-});
-
-afterEach(() => {
-    rmSync(folder, { recursive: true, force: true });
+    git(folder, "init", "-q", "--bare", "-b", "master", "origin.git");
+    git(folder, "init", "-q", "-b", "master", "work");
+    git(root, "remote", "add", "origin", path.join(folder, "origin.git"));
+    commit(root, { "a.txt": "a.txt" });
+    git(root, "push", "-q", "origin", "master");
 });
 
 function moveMasterOnOrigin(): void {
-    gitIn(folder, "clone", "-q", "origin.git", "other");
-    commitIn(path.join(folder, "other"), "b.txt");
-    gitIn(path.join(folder, "other"), "push", "-q", "origin", "master");
+    git(folder, "clone", "-q", "origin.git", "other");
+    commit(path.join(folder, "other"), { "b.txt": "b.txt" });
+    git(path.join(folder, "other"), "push", "-q", "origin", "master");
 }
 
 describe("ship", () => {
@@ -69,8 +45,8 @@ describe("ship", () => {
     it("records the tree of HEAD when the gate is green", async () => {
         const verdict = await ship(root, { changedFiles: () => changedFiles(root), gate: green, e2e: green });
 
-        expect(verdict).toEqual({ exitCode: 0, message: `ship record written for tree ${git("rev-parse", "HEAD^{tree}")}` });
-        expect(record()).toBe(git("rev-parse", "HEAD^{tree}"));
+        expect(verdict).toEqual({ exitCode: 0, message: `ship record written for tree ${git(root, "rev-parse", "HEAD^{tree}")}` });
+        expect(record()).toBe(git(root, "rev-parse", "HEAD^{tree}"));
     });
 
     it("writes nothing and shows the output when the gate is red", async () => {
@@ -86,8 +62,8 @@ describe("ship", () => {
     });
 
     it("runs only the e2e tests that changed on the branch", async () => {
-        git("checkout", "-qb", "feature/x");
-        commit("web/e2e/notes.e2e.ts");
+        git(root, "checkout", "-qb", "feature/x");
+        commit(root, { "web/e2e/notes.e2e.ts": "web/e2e/notes.e2e.ts" });
         let received: readonly string[] = [];
 
         const verdict = await ship(root, {
@@ -104,8 +80,8 @@ describe("ship", () => {
     });
 
     it("AC-test-bindings-2: ship runs each new or changed e2e test 10 times in a row without retries, each run a fresh e2e step, and one failure stops it naming the test as flaky before merge", async () => {
-        git("checkout", "-qb", "feature/x");
-        commit("web/e2e/notes.e2e.ts");
+        git(root, "checkout", "-qb", "feature/x");
+        commit(root, { "web/e2e/notes.e2e.ts": "web/e2e/notes.e2e.ts" });
         const runs: (readonly string[])[] = [];
 
         const passed = await ship(root, {
@@ -117,7 +93,7 @@ describe("ship", () => {
         expect(passed.exitCode).toBe(0);
         expect(runs).toEqual(Array.from({ length: 10 }, () => ["web/e2e/notes.e2e.ts", "--retries=0", "--max-failures=1"]));
 
-        rmSync(path.resolve(root, git("rev-parse", "--git-path", "suwgate-ship")));
+        rmSync(path.resolve(root, git(root, "rev-parse", "--git-path", "suwgate-ship")));
         let calls = 0;
         const failed = await ship(root, {
             changedFiles: () => changedFiles(root),
@@ -142,9 +118,9 @@ describe("ship", () => {
     it("does not run e2e when no e2e test changed, and writes nothing when they fail", async () => {
         let runs = 0;
         await ship(root, { changedFiles: () => changedFiles(root), gate: green, e2e: () => (runs++, green()) });
-        git("checkout", "-qb", "feature/x");
-        commit("a.e2e.ts");
-        rmSync(path.resolve(root, git("rev-parse", "--git-path", "suwgate-ship")));
+        git(root, "checkout", "-qb", "feature/x");
+        commit(root, { "a.e2e.ts": "a.e2e.ts" });
+        rmSync(path.resolve(root, git(root, "rev-parse", "--git-path", "suwgate-ship")));
 
         const verdict = await ship(root, {
             changedFiles: () => changedFiles(root),
@@ -158,8 +134,8 @@ describe("ship", () => {
     });
 
     it("AC-test-bindings-4: ship refuses a branch behind master on origin before any step, writes no record and says to merge master, never rebase", async () => {
-        git("checkout", "-qb", "feature/x");
-        commit("c.txt");
+        git(root, "checkout", "-qb", "feature/x");
+        commit(root, { "c.txt": "c.txt" });
         moveMasterOnOrigin();
         let gates = 0;
 
@@ -171,30 +147,30 @@ describe("ship", () => {
         expect(verdict.message).toContain("git merge origin/master, a plain merge, never a rebase");
         expect(() => record()).toThrow();
 
-        git("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-edit", "origin/master");
+        git(root, "merge", "-q", "--no-edit", "origin/master");
         const merged = await ship(root, { changedFiles: () => changedFiles(root), gate: green, e2e: green });
 
         expect(merged.exitCode).toBe(0);
-        expect(record()).toBe(git("rev-parse", "HEAD^{tree}"));
+        expect(record()).toBe(git(root, "rev-parse", "HEAD^{tree}"));
     });
 
     it("AC-test-bindings-4: ship goes on when it cannot fetch master and says in one line that it did not check", async () => {
-        git("checkout", "-qb", "feature/x");
-        commit("c.txt");
-        git("remote", "remove", "origin");
+        git(root, "checkout", "-qb", "feature/x");
+        commit(root, { "c.txt": "c.txt" });
+        git(root, "remote", "remove", "origin");
 
         const verdict = await ship(root, { changedFiles: () => changedFiles(root), gate: green, e2e: green });
 
         expect(verdict.exitCode).toBe(0);
         expect(verdict.message).toContain("so it did not check that the branch has the latest master");
-        expect(record()).toBe(git("rev-parse", "HEAD^{tree}"));
+        expect(record()).toBe(git(root, "rev-parse", "HEAD^{tree}"));
     });
 
     it("AC-test-bindings-4: ship goes on in a shallow clone, where it cannot tell whether the branch holds master, and says it did not check", async () => {
-        git("checkout", "-qb", "feature/x");
-        commit("c.txt");
-        git("push", "-q", "origin", "feature/x");
-        gitIn(folder, "clone", "-q", "--depth", "1", "--branch", "feature/x", `file://${path.join(folder, "origin.git")}`, "shallow");
+        git(root, "checkout", "-qb", "feature/x");
+        commit(root, { "c.txt": "c.txt" });
+        git(root, "push", "-q", "origin", "feature/x");
+        git(folder, "clone", "-q", "--depth", "1", "--branch", "feature/x", `file://${path.join(folder, "origin.git")}`, "shallow");
         const shallow = path.join(folder, "shallow");
 
         const verdict = await ship(shallow, { changedFiles: () => changedFiles(shallow), gate: green, e2e: green });

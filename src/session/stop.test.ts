@@ -1,22 +1,15 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { commit, repository } from "../testRepository.ts";
 import { stop } from "./stop.ts";
 
 let root = "";
 
 beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-stop-"));
-    execFileSync("git", ["init", "-q"], { cwd: root });
-    writeFileSync(path.join(root, "a.txt"), "one");
-});
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    root = repository({ "a.txt": "one" });
 });
 
 describe("the stop hook", () => {
@@ -45,8 +38,7 @@ describe("the stop hook", () => {
     });
 
     it("runs no quick gate after a turn that left nothing uncommitted", async () => {
-        execFileSync("git", ["add", "--all"], { cwd: root });
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"], { cwd: root });
+        commit(root, {});
         let runs = 0;
 
         const verdict = await stop("{}", root, () => {

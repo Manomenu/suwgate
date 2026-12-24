@@ -1,17 +1,14 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { repository } from "../testRepository.ts";
 import { allRuns, CI_ARTIFACT, CI_ARTIFACT_FILE, CI_HISTORY_FILE, readCiRuns, syncCi, syncedTo, type Gh } from "./ciHistory.ts";
 import { run } from "./dashboardTesting.ts";
 import type { RunRecord } from "./history.ts";
 
 const NOW = new Date("2026-12-03T12:00:00.000Z");
-let parent = "";
-let counter = 0;
 
 interface Uploaded {
     runId: number;
@@ -20,13 +17,6 @@ interface Uploaded {
     branch: string;
     records: RunRecord[];
     expired?: boolean;
-}
-
-function repository(): string {
-    counter += 1;
-    const root = path.join(parent, `repo-${counter}`);
-    execFileSync("git", ["init", "-q", "-b", "master", root]);
-    return root;
 }
 
 function github(uploads: readonly Uploaded[]) {
@@ -60,14 +50,6 @@ function nameOf(upload: Uploaded): string {
 }
 
 const full = (at: string, verdict: RunRecord["verdict"] = "green") => run({ at, mode: "full", branch: "HEAD", verdict, ci: true });
-
-beforeAll(() => {
-    parent = mkdtempSync(path.join(tmpdir(), "suwgate-ci-history-"));
-});
-
-afterAll(() => {
-    rmSync(parent, { recursive: true, force: true });
-});
 
 describe("the runs of CI", () => {
     it("AC-dashboard-23: reads, the first time, every run of CI of the last 90 days and gives each the branch, commit and page of its run", async () => {
