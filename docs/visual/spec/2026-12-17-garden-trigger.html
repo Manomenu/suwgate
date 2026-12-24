@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Garden rusza sam</title>
+<title>Garden rusza sam co 50 scalonych PR-ów</title>
 <!--
   suwagent visual document. Copy this file, then replace only TITLE and the
   content between CONTENT START and CONTENT END. Leave the <style> and <script>
@@ -434,69 +434,62 @@ ol.seq > li.bad { border-left-color: var(--bad); } ol.seq > li.ok { border-left-
 <!-- CONTENT START -->
 <header class="doc-head">
   <span class="doc-kind">Spec</span>
-  <h1>Garden rusza sam, gdy sprzątanie się opłaca</h1>
-  <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-17</span></div>
+  <h1>Garden rusza sam co 50 scalonych PR-ów</h1>
+  <div class="doc-meta"><span><b>Status:</b> <span class="status approved">approved</span></span><span>2026-12-24</span></div>
   <ul class="marks">
-    <li class="mark">4 kryteria</li>
+    <li class="mark">3 kryteria</li>
     <li class="mark">zatwierdzony 2026-12-17</li>
+    <li class="mark">wyzwalacz zmieniony 2026-12-24</li>
   </ul>
 </header>
 
 <section data-role="goal">
   <h2>Cel i stałe</h2>
-  <p><b>Cel:</b> sprzątanie dzieje się wtedy, gdy się opłaca, bez Ciebie i bez pamiętania o nim. Przykład: w suwstocks scalono 101 PR-ów, a garden nie uruchomił się ani razu, choć dashboard by go wołał.</p>
+  <p><b>Cel:</b> następne 50 PR-ów robi się łatwiej niż ostatnie 50, a Ty nie musisz o tym pamiętać.</p>
   <ul class="leads">
-    <li><b>Kiedy sprzątać, jest już ustalone.</b> „Czas na garden” zapala się, gdy suma nadwyżek kosztu PR-ów od ostatniego sprzątania dorówna kosztowi sprzątania (reguła „wypożyczyć albo kupić”).<span class="note">AC-dashboard-9, Twoja decyzja 2026-12-16</span></li>
-    <li><b>Nadwyżka rośnie tylko wtedy, gdy agenci scalają PR-y.</b> Przerwa w pracy niczego nie dodaje, więc moment pracy agenta wystarcza, żeby zauważyć wyzwalacz. Zegar nie jest potrzebny.<span class="note">AC-dashboard-9</span></li>
-    <li><b>Ty nie prowadzisz repozytorium ręcznie.</b> Nie pytamy Cię, kiedy sprzątać.<span class="note">Twoja zasada</span></li>
+    <li><b>Nie musisz pamiętać o sprzątaniu.</b> Samo wywoływanie go ręcznie odpada.<span class="note">Twoja decyzja: 2026-12-24, ręczne wołanie przerzuca pamiętanie na Ciebie</span></li>
+    <li><b>Próg to 50 scalonych PR-ów.</b> Bałagan przybywa ze zmianami, a PR-y da się policzyć bez pomiaru czasu.<span class="note">Twoja decyzja: 2026-12-24, co 30 to za często</span></li>
+    <li><b>Nie da się z góry wypisać wszystkich oznak bałaganu.</b> Licznik mówi więc tylko, kiedy zajrzeć, a co poprawić, ustala agent na miejscu: z własnego przeglądu i ze zgłoszeń w PR-ach.<span class="note">Twoja decyzja: 2026-12-24, wielu oznak nikt wcześniej nie przewidzi</span></li>
+    <li><b>Przerwa w pracy niczego nie dodaje.</b> PR-ów przybywa tylko wtedy, gdy pracują agenci, więc start sesji wystarcza, żeby zauważyć próg. Zegar nie jest potrzebny.<span class="note">Fakt: PR w tym repo scala agent (AGENTS.shared.md)</span></li>
   </ul>
-  <p class="muted">Usunięte: „zaproponuj właścicielowi garden w jednym zdaniu” na starcie sesji. Ta propozycja nic nie uruchamiała.</p>
 </section>
 
 <section data-role="scenarios">
   <h2>Jak to wygląda</h2>
-  <table>
-    <tr><th>PR po sprzątaniu</th><th>gdzie</th><th>rodzaj, rozmiar</th><th>praca agenta</th><th>zwykle tam, tuż po sprzątaniu</th><th>do sumy</th><th>suma</th></tr>
-    <tr><td>1</td><td>laptop</td><td>funkcja, średni</td><td>50 min</td><td>40 min</td><td>+0,25</td><td>0,25</td></tr>
-    <tr><td>2</td><td>chmura</td><td>funkcja, średni</td><td>60 min</td><td>60 min</td><td>0</td><td>0,25</td></tr>
-    <tr><td>3</td><td>laptop</td><td>poprawka, mały</td><td>12 min</td><td>15 min</td><td>−0,20</td><td>0,05</td></tr>
-    <tr><td>…</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-    <tr><td>21</td><td>chmura</td><td>refaktor, średni</td><td>66 min</td><td>45 min</td><td>+0,47</td><td><b>4,6</b></td></tr>
-  </table>
-  <p>Ostatnie sprzątanie kosztowało tyle, co 4,5 zwykłego refaktoru średniego rozmiaru. Po PR-ze 21 suma 4,6 ≥ 4,5, więc zapala się „czas na garden”. PR 2 trwał w chmurze dłużej niż PR 1 na laptopie, a nic nie dołożył, bo w chmurze to zwykły czas. Liczby są przykładowe. Definicja: AC-dashboard-9.</p>
   <ol class="flow">
-    <li><b>PR scalony.</b> Suma nadwyżek przekracza koszt ostatniego sprzątania.</li>
-    <li><b>Najbliższa sesja agenta, na laptopie albo w chmurze.</b> Kontekst na starcie mówi: garden jest należny, uruchom go teraz na własnej gałęzi, przed nową pracą. AC-garden-trigger-4, 5.</li>
-    <li><b>Garden sprząta</b> małymi PR-ami przez ship, od miejsc, gdzie kod najczęściej się zmienia × zasięg, aż jego koszt dorówna nadwyżce. AC-garden-trigger-7.</li>
-    <li><b>Scalenie ostatniego PR-a sprzątania</b> zeruje sumę. Data sprzątania pochodzi z historii master, więc widzą ją wszystkie maszyny i CI. AC-garden-trigger-6.</li>
+    <li><b>Każdy PR mówi, co przeszkadzało.</b> W opisie jest sekcja „What got in the way”: co, gdzie i ile to kosztowało, albo „nothing”.</li>
+    <li><b>Scala się 50. PR od ostatniego sprzątania.</b> Liczą się wszystkie, także sama dokumentacja, poza PR-ami sprzątania. AC-dashboard-9.</li>
+    <li><b>Startuje najbliższa sesja agenta.</b> W projekcie z koordynatorem prosi go o osobny wątek na sprzątanie i wraca do swojego zadania. Bez koordynatora sprząta od razu sama. AC-garden-trigger-4, 5.</li>
+    <li><b>Garden przegląda kod, dokumentację i czasy,</b> czyta zgłoszenia i poprawia to, co najbardziej utrudnia pracę, małymi PR-ami przez ship.</li>
+    <li><b>PR bez wątpliwości scala się sam:</b> produkt działa tak samo, CI jest zielone, review nie zostawiło otwartych uwag. Resztę garden daje Ci na krótkiej liście.</li>
+    <li><b>Scalenie PR-a sprzątania</b> zeruje licznik na każdej maszynie. AC-garden-trigger-6.</li>
   </ol>
 </section>
 
 <section data-role="acceptance">
   <h2>Co obiecujemy</h2>
-  <h3>Gdy sprzątanie się opłaca</h3>
+  <h3>Gdy przyszła pora</h3>
   <ul class="checks">
-    <li><code>AC-garden-trigger-4</code> <b>Agent uruchamia garden sam.</b> Gdy „czas na garden” się świeci i żaden PR sprzątania nie jest otwarty, kontekst na starcie sesji agenta każe uruchomić /suwgate:garden teraz, na własnej gałęzi, przed inną pracą, i podaje obie liczby: sumę nadwyżek i koszt sprzątania. Nie każe pytać właściciela.</li>
-    <li><code>AC-garden-trigger-5</code> <b>Jedno sprzątanie naraz.</b> Gdy jest otwarty PR sprzątania (gałąź <code>chore/garden-*</code>), kontekst nie woła garden drugi raz, tylko podaje ten PR.</li>
+    <li><code>AC-garden-trigger-4</code> <b>Agent uruchamia garden sam.</b> Gdy „czas na garden” się świeci i żaden PR sprzątania nie jest otwarty, kontekst na starcie sesji podaje liczbę scalonych PR-ów i próg oraz mówi, co zrobić: w projekcie z koordynatorem poprosić go raz o osobny wątek na /suwgate:garden, a bez koordynatora uruchomić je teraz, przed inną pracą. Nie każe pytać właściciela.</li>
+    <li><code>AC-garden-trigger-5</code> <b>Jedno sprzątanie naraz.</b> Gdy jest otwarty PR sprzątania, kontekst nie woła garden drugi raz, tylko podaje ten PR.</li>
   </ul>
   <h3>Gdy sprzątanie się skończyło</h3>
   <ul class="checks">
-    <li><code>AC-garden-trigger-6</code> <b>Data sprzątania z historii master.</b> Ostatnie sprzątanie to najnowszy PR z gałęzi <code>chore/garden-*</code> scalony do master. Dashboard, kontekst i CI liczą od niego tak samo, na każdej maszynie i w chmurze.</li>
-    <li><code>AC-garden-trigger-7</code> <b>Sprzątanie zna swoją miarę.</b> <code>suwgate dashboard --json</code> podaje przy „czas na garden” nadwyżkę, która je wywołała, i ile pracy agenta zużyły już PR-y sprzątania, więc garden wie, kiedy przestać.</li>
+    <li><code>AC-garden-trigger-6</code> <b>Data sprzątania z GitHuba.</b> Ostatnie sprzątanie to najnowszy scalony PR z tytułem zaczynającym się od „Garden:” albo z gałęzi <code>chore/garden-*</code>. Tytuł wystarcza, bo wątek w chmurze ma narzuconą nazwę gałęzi. Dashboard, kontekst i CI liczą od niego tak samo, na każdej maszynie i w chmurze.</li>
   </ul>
 </section>
 
 <section data-role="decisions">
   <h2>Czego nie obiecujemy i dlaczego</h2>
   <ul class="leads">
-    <li><b>Że sprzątanie poprawi kod.</b> To praca agenta; skutek widać w trendach pytań 1 i 6.</li>
-    <li><b>Że sprzątanie ruszy, gdy nikt nie pracuje.</b> Wtedy nadwyżka nie rośnie, więc nie ma czego odrabiać.</li>
+    <li><b>Że sprzątanie poprawi kod, a zgłoszenia coś wniosą.</b> To praca agenta, której test nie sprawdzi. Każde sprzątanie mówi, które zgłoszenia doprowadziły do poprawki; jeśli żadne, sekcję usuwamy.</li>
+    <li><b>Że sprzątanie ruszy, gdy nikt nie pracuje.</b> Wtedy PR-ów nie przybywa.</li>
   </ul>
   <div class="cols">
-    <div class="rejected"><h4>Co N PR-ów</h4><p>50 drobnych PR-ów w czystym kodzie wołałoby sprzątanie na darmo, a 5 drogich w splątanym czekałoby. N byłoby arbitralne.</p></div>
-    <div class="rejected"><h4>Harmonogram, np. co tydzień</h4><p>W tygodniu bez pracy sprząta na darmo, a w tygodniu z 30 PR-ami za późno. Zegar nie mierzy kosztu.</p></div>
+    <div class="rejected"><h4>Nadwyżka kosztu PR-ów (do 2026-12-24)</h4><p>Sygnał był losowy. W symulacji na 38 PR-ach suwstocks z kodem wołał w 53% przypadków, choć koszt się nie zmienił, a przy progu z 10% fałszywych wezwań przegapiał co drugie podwojenie kosztu.</p></div>
+    <div class="rejected"><h4>Pomijanie PR-ów bez zmian w kodzie</h4><p>Dokumentację czyta każdy agent przed pracą, a poprzednie sprzątania poprawiały głównie ją.</p></div>
+    <div class="rejected"><h4>Harmonogram, np. co tydzień</h4><p>W tygodniu bez pracy sprząta na darmo, a w tygodniu z setką PR-ów za późno.</p></div>
     <div class="rejected"><h4>Agent w CI po każdym scaleniu</h4><p>Wymaga klucza API w sekretach i osobnego rachunku, a robi to samo, co najbliższa sesja, która i tak zaraz ruszy.</p></div>
-    <div class="rejected"><h4>Ślad sprzątania tylko lokalnie</h4><p>Każda maszyna i chmura widziałaby inną datę ostatniego sprzątania. Historia master jest jedna.</p></div>
   </div>
 </section>
 <!-- CONTENT END -->

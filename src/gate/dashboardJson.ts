@@ -1,6 +1,6 @@
 import type { DashboardData } from "./dashboard.ts";
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 export function dashboardJson(data: DashboardData): Record<string, unknown> {
     const { name, generated, ci, pulls, findingsSource, ...rest } = data;

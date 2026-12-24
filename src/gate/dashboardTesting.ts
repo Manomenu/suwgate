@@ -1,4 +1,5 @@
 import type { Catalog } from "./config.ts";
+import { isGardenPull } from "./dashboardGarden.ts";
 import { collectDashboard, hookRows, type DashboardInput, type MergedPull } from "./dashboard.ts";
 import type { ChangeKind, RunRecord, ShipReason } from "./history.ts";
 import type { TimingEvent } from "./timing.ts";
@@ -177,7 +178,14 @@ export function shipped(day: number, branch: string, number: number, options: Sh
                   ),
                   event(start + MINUTE + work * MINUTE, "Stop"),
               ];
-    const pull: MergedPull = { number, branch, createdAt: iso(start + 1.5 * HOUR), mergedAt: iso(start + 3 * HOUR), bugFix: false };
+    const pull: MergedPull = {
+        number,
+        branch,
+        createdAt: iso(start + 1.5 * HOUR),
+        mergedAt: iso(start + 3 * HOUR),
+        bugFix: false,
+        garden: isGardenPull(branch, ""),
+    };
     return { runs, pull, events };
 }
 
@@ -201,7 +209,7 @@ export function withPulls(items: readonly Shipped[], others: readonly MergedPull
 
 export function gardenPull(day: number, number = 900 + day): MergedPull {
     const at = iso(START + day * 24 * HOUR);
-    return { number, branch: `chore/garden-${at.slice(0, 10)}`, createdAt: at, mergedAt: at, bugFix: false };
+    return { number, branch: `chore/garden-${at.slice(0, 10)}`, createdAt: at, mergedAt: at, bugFix: false, garden: true };
 }
 
 export function gardened(input: Partial<DashboardInput>, ...days: number[]): Partial<DashboardInput> {

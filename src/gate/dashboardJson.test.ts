@@ -8,7 +8,7 @@ describe("suwgate dashboard --json", () => {
     it("AC-dashboard-21: is one object with a schema version, the sources, the panel and every question", () => {
         const json = JSON.parse(JSON.stringify(dashboardJson(collected()))) as Record<string, unknown>;
 
-        expect(json["schemaVersion"]).toBe(8);
+        expect(json["schemaVersion"]).toBe(9);
         expect(json["generated"]).toBe("2026-12-02T10:40:00.000Z");
         for (const key of [
             "sources",
@@ -91,7 +91,7 @@ describe("suwgate dashboard --json", () => {
         expect(json.breakouts[0]?.figure.trend.channel).not.toBeNull();
     });
 
-    it("AC-dashboard-61: lists every item waiting for garden and every pull request of the sum with what it adds", () => {
+    it("AC-dashboard-61: lists every item waiting for garden and every pull request merged since the last one", () => {
         const data = collected({
             ...withPulls(many(6, 0, { kind: "feature", lines: 50, workMinutes: 20 })),
             gateChanges: [
@@ -99,13 +99,10 @@ describe("suwgate dashboard --json", () => {
             ],
         });
         const json = JSON.parse(JSON.stringify(dashboardJson(data))) as {
-            garden: { countedPulls: { number: number; adds: number }[]; queue: { gateChanges: { pull: number; files: string[] }[] } };
+            garden: { mergedPulls: number[]; every: number; queue: { gateChanges: { pull: number; files: string[] }[] } };
         };
 
         expect(json.garden.queue.gateChanges.map((one) => [one.pull, one.files])).toEqual([[139, ["suwgate.yml", "ci.yml"]]]);
-        expect(json.garden.countedPulls.map((one) => [one.number, one.adds])).toEqual(
-            data.garden.countedPulls.map((one) => [one.number, 0]),
-        );
-        expect(json.garden.countedPulls).toHaveLength(6);
+        expect([json.garden.mergedPulls, json.garden.every]).toEqual([[0, 1, 2, 3, 4, 5], 50]);
     });
 });
