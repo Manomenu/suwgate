@@ -11,10 +11,18 @@ They are `workflow_call` workflows in `.github/workflows/` of this repository.
 
 Inputs exist only for what differs between repositories and cannot be read from the repository. Everything else (timeouts, action
 pins, tool versions) is fixed here. `gate.yml` derives the rest: the runner is `runs-on`, else the caller's repository variable
-`CI_RUNNER` ([self-hosted fallback](#self-hosted-fallback)), else `ubuntu-24.04`; the command is `suwgate check --verbose` from the
+`CI_RUNNER` (a Ubicloud label, so a private repository spends no GitHub minutes), else `ubuntu-24.04`; the command is `suwgate check --verbose` from the
 `node_modules` of `working-directory`; the .NET SDK comes with a `global.json`, oasdiff with a tracked `openapi.json`; the gate's own
 `database-up` step starts the database, in CI as on a laptop (`suwgate dev db up` with a `dev` section, which runs `dev.database.up`
 where a repository has its own script).
+
+A caller passes nothing for `CI_RUNNER`: in a called workflow GitHub reads the variables of the caller's repository. A job of the caller's
+own uses the same expression in its `runs-on`. Playwright is the calling repository's dependency, not suwgate's, so `knip.json` ignores
+the binary `playwright` that `gate.yml` names. `release-npm.yml` and
+`release-nuget.yml` do not read `CI_RUNNER`: they take `runs-on`, else `ubuntu-24.04`.
+
+In the job `gate`, the pnpm and NuGet caches and `playwright install-deps` run only where `runner.environment` is `github-hosted`. A Ubicloud runner
+reports `self-hosted`, so it goes without them: the gate has always run there this way, and turning them on is a change to measure first.
 
 In CI the full gate reruns the failed tests of a red step once, alone, on the same commit (`vitest -t`, `playwright --grep`,
 `dotnet test --filter-method`, from the names the step's report holds); a step without test names is not rerun. The run stays red
@@ -142,10 +150,8 @@ block of its own. Tested once in a called workflow: suwstockdrill#9.
 
 `smoke: true` builds the images of the compose file and smoke-tests the running stack with `suwgate dev smoke --ci` ([dev.md](dev.md)):
 its own compose project `<dev.name>-ci`, the image tag `ci`, every published port moved to a free loopback port, the logs on failure
-and `down --volumes` at the end. On a GitHub-hosted runner, and on a Ubicloud one (a label that starts with `ubicloud`), every job
-gets a machine of its own, so it is the job `stack`, beside `gate`, and a run takes the longer of the two, not their sum. On another
-self-hosted runner, where jobs of a repository run one after the other anyway, it is the last step of `gate`, after the gate passed,
-so a red gate costs no image build. The main branch must require both `gate / gate` and `gate / stack`: a skipped job counts as passed,
+and `down --volumes` at the end. It is the job `stack`, beside `gate`, because every job gets a machine of its own on GitHub's
+runners and on Ubicloud: a run takes the longer of the two, not their sum. The main branch must require both `gate / gate` and `gate / stack`: a skipped job counts as passed,
 and without the second a red stack beside the gate would not stop a merge. `smoke-env` hands the stack variables it needs, one `NAME=value` per line (a model
 the server must name and never calls, for example). The registry push of a repository's images stays in its own `ci.yml`.
 
@@ -402,30 +408,6 @@ jobs:
 The pins used here: checkout v7.0.1, pnpm/action-setup v6.1.1, setup-node v7.1.0, setup-dotnet v6.0.0, upload-artifact v7.0.2,
 changesets/action v2.1.2 (as in `gate.yml` and `release-npm.yml`), download-artifact v8.0.2 (`9000827ccba6bdab643e8b6fd33ac0654aef8333`),
 NuGet/login v1.2.0 (`8d196754b4036150537f80ac539e15c2f1028841`).
-
-## Self-hosted fallback
-
-A private repository of a GitHub Free account gets 2,000 Linux minutes a month (12 USD at 0.006 USD a minute); once they are
-used up, GitHub refuses its jobs until the month ends. The fallback moves those jobs onto self-hosted runners on the owner's
-machine meanwhile. `gate.yml` runs every job on `${{ inputs.runs-on || vars.CI_RUNNER || 'ubuntu-24.04' }}`, and GitHub's
-variables reference says "For reusable workflows, the variables from the caller workflow's repository are used", so a caller passes
-nothing: the repository variable `CI_RUNNER` moves its gate. A job of the caller's own uses the same expression in its `runs-on`.
-`release-npm.yml` and `release-nuget.yml` still take `runs-on` (default `ubuntu-24.04`); only the public kits call them. With no
-variable `CI_RUNNER` nothing changes. The switch that sets and deletes it from the account's billing usage, the systemd
-units and the setup of the runners are in [ci/self-hosted](../ci/self-hosted/README.md).
-
-So that `gate.yml` runs on a self-hosted Linux runner that is not Ubuntu and has no sudo:
-
-- gitleaks, shellcheck and oasdiff go into `bin/` of the runner's temp folder, which the step adds to the `PATH` of the job, not
-  into `/usr/local/bin` with sudo;
-- `browser: chromium` runs `playwright install-deps chromium` only where `runner.environment` is `github-hosted`: it installs the
-  system packages with apt, which a Fedora runner has not, and a self-hosted runner brings its own. `playwright install chromium`
-  then installs the browser alone, into the runner's home (Playwright is the calling repository's dependency, not suwgate's, so
-  `knip.json` ignores the binary `playwright` that `gate.yml` names);
-- pnpm, Node and .NET come from their setup actions as on GitHub; a self-hosted runner sets `DOTNET_INSTALL_DIR` to a folder it
-  may write (setup-dotnet's README: the default `/usr/share/dotnet` "may not be writable by the runner user");
-- the pnpm cache of setup-node and the NuGet cache of setup-dotnet are used on GitHub-hosted runners only: a self-hosted runner
-  keeps its pnpm store and NuGet packages in its home, and restoring and saving GitHub's cache there only costs time.
 
 ## NuGet versions and tags
 
