@@ -1,6 +1,6 @@
 ---
 name: suwgate
-description: Work with suwgate, the one quality gate of a repository, through its CLI: which command does what and how to read its output.
+description: "Work with suwgate, the one quality gate of a repository, through its CLI: which command does what and how to read its output."
 when_to_use: A repository has suwgate.yml and you run its gate, read a red step or guard, add an exception, or a suwgate command is missing or fails.
 ---
 

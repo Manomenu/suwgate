@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 import { CI_ARTIFACT, CI_ARTIFACT_FILE, RETENTION_DAYS } from "./gate/ciHistory.ts";
 import { dashboardJson } from "./gate/dashboardJson.ts";
@@ -24,13 +25,7 @@ function json(...parts: string[]): Record<string, unknown> {
 }
 
 function frontmatter(text: string): Record<string, string> {
-    const block = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
-    return Object.fromEntries(
-        block.split("\n").flatMap((line) => {
-            const match = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
-            return match === null ? [] : [[match[1] ?? "", match[2] ?? ""]];
-        }),
-    );
+    return parse(/^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "") as Record<string, string>;
 }
 
 function skill(name: string): string {
@@ -86,7 +81,7 @@ describe("the suwgate plugin", () => {
         expect(manifest.version).toBeUndefined();
     });
 
-    it("has exactly the expected skills, each in a folder of its name with a name and a description", () => {
+    it("has exactly the expected skills, each in a folder of its name with a name and a description in valid YAML, without which a cloud session does not list it", () => {
         const folders = readdirSync(path.join(PLUGIN, "skills")).toSorted();
 
         expect(folders).toEqual(SKILLS);
