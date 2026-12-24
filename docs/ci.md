@@ -425,8 +425,7 @@ before anything is pushed. Switch to MinVer when the packages are versioned inde
 
 The `publish-nuget` job runs on a `nuget-v*` tag only when the repository variable `NUGET_USER` is set, in the environment `nuget-org`,
 with `id-token: write` on that job alone. A trusted-publishing policy on nuget.org names owner, repository, the workflow file name
-`ci.yml` and that environment. Symbols are packed as `.snupkg` next to each package and pushed with it. The first release is described in
-[first-release.md](first-release.md).
+`ci.yml` and that environment. Symbols are packed as `.snupkg` next to each package and pushed with it.
 
 ## suwgate itself
 

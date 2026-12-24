@@ -7,7 +7,7 @@ One line per top-level folder (at most 300 characters each).
 - `src/` — the CLI: `cli.ts` (commands, wires all), `gate/` (the gate), `guards/` (repository guards, a folder per package), `profiles/` (steps per profile; `presets/`: tool configs for apps), `session/` (hooks), `eslint/` (exported ESLint rule, presets), `dev/` (`suwgate dev`: [dev.md](dev.md)).
 - `schema/` — `suwgate.schema.json`, the JSON Schema of `suwgate.yml`; shipped in the npm package, read by the CLI and by VS Code (`yaml.schemas`).
 - `dotnet/` — the .NET guards: `Suwgate.Architecture` (with the contract in `Verification/`), `Suwgate.Database`, and `Suwgate.Tests` (xUnit v3, one folder per package).
-- `docs/` — for users: `usage.md`, `dev.md`, `ci.md`; for people working on suwgate: this map and the contracts, `development.md`, `inventory.md`, decisions in `adr/`, specs in `visual/spec/`, drafts in `draft/spec/`, the README's pictures in `visual/board/`.
+- `docs/` — for users: `usage.md`, `dev.md`, `ci.md`; for people working on suwgate: this map and the contracts, `development.md`, decisions in `adr/`, specs in `visual/spec/`, drafts in `draft/spec/`, the README's pictures in `visual/board/`.
 - `.claude-plugin/` — `marketplace.json`: the marketplace `suwgate` with the one plugin `suwgate` (`source: ./claude-plugin`), installed from git, not from npm.
 - `claude-plugin/` — the Claude Code plugin: `.claude-plugin/plugin.json`, eight skills in `skills/`, two agents in `agents/`, one SessionStart hook that prints `suwgate context`; `src/plugin.test.ts` keeps its skills equal to the CLI.
 - `.changeset/` — the changesets config (base branch `master`, only `src/` and `schema/` need one); a changeset is versioned in its own branch, so none waits here.
