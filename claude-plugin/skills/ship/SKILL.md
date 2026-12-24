@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent: review, gate, push, CI until green.
+description: "Take a finished change from its feature branch to a pull request with its PR proof, in a subagent: review, gate, push, CI until green."
 when_to_use: The change is built and committed; a push or `gh pr create` was refused for a missing ship record; or "ship", "shipuj", "wypchnij", "zrób PR".
 argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, bez upraszczania, with simplify] [everything that got in your way while you made the change: what, where, what it cost; empty: the current branch, the size rule decides]"
 context: fork
@@ -85,6 +85,9 @@ needs neither goes through without suwagent.
    commit. Keep every finding left unfixed, with its guard, for steps 7 and 9 and the hand-back. Reviewing before the
    push lets its fixes ride the first CI run instead of a second one.
    A fix that changes what a recording shows is recorded again.
+   When you have no `Agent` tool (some sessions give a subagent none), you are the separate reviewer, because you did not
+   write the change: review it yourself by the rules of the suwagent agent `reviewer`, do not look for another reviewer, and add
+   `Reviewed by the ship agent itself` to the section of step 7.
 6. **`suwgate ship`.** A package released with changesets carries its new version: when
    `.changeset/` holds a changeset, run `pnpm changeset version` and commit, so the merge
    publishes with no second pull request. Then run `suwgate ship`. A branch behind `master` on `origin`

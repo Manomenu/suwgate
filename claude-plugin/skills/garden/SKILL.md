@@ -1,7 +1,7 @@
 ---
 name: garden
-description: One cleaning of a repository: finds and removes what makes the work in it harder (drifted docs, tangled code, slow or flaky tests, needless exceptions) and merges what changes no behaviour. Start it when the user asks or the session start says "Time for garden"; never on your own initiative otherwise.
-when_to_use: "garden", "ogródek", "cleanup", "zrób porządki", "sprawdź czy dokumentacja się nie rozjechała".
+description: 'One cleaning of a repository: finds and removes what makes the work in it harder (drifted docs, tangled code, slow or flaky tests, needless exceptions) and merges what changes no behaviour. Start it when the user asks or the session start says "Time for garden"; never on your own initiative otherwise.'
+when_to_use: '"garden", "ogródek", "cleanup", "zrób porządki", "sprawdź czy dokumentacja się nie rozjechała".'
 argument-hint: "[empty: the current repository]"
 ---
 
@@ -10,7 +10,8 @@ argument-hint: "[empty: the current repository]"
 The goal: the next 50 pull requests are easier to make than the last 50. You decide what serves it most. There is no
 list of signals to check, because the worst problem is often one nobody thought to watch.
 
-Start from the newest main branch and a clean tree, and read `AGENTS.md` first. The last cleaning is `garden.since` of
+Start from the newest main branch and a clean tree, with the whole history (a cloud clone may be shallow: `git fetch --unshallow`), and
+read `AGENTS.md` first. The last cleaning is `garden.since` of
 `suwgate dashboard --json` (the newest merged pull request titled `Garden: …` or from a `chore/garden-*` branch); without
 one, or without suwgate, look at the last 30 days. When a cleaning's pull request is open that is not yours, stop: one at a time.
 
@@ -33,7 +34,8 @@ since then comes back. Their descriptions hold:
 
 `suwgate dashboard --json` (read as the `insights` skill says) has what can be counted: `garden.queue`, `breakouts`,
 `flaky` and `flakyRuns`, `structure[].worst`, `findings.freshFixes`, `rounds.redSteps`; `suwgate stats --json` has the slowest steps,
-and `suwgate dev slow-tests` the slowest tests. A few pull requests are a small sample: read a number before you act on it.
+and `suwgate dev slow-tests` the slowest tests. Whether a step slows down in CI is in `suwgate-ci-runs.jsonl` of the git common directory, which
+`suwgate dashboard --json` fills: one line per run, with `at` and `steps[].seconds`; compare the weeks. A few pull requests are a small sample: read a number before you act on it.
 
 A mistake that came back is worth more than a new one: end it at the highest level that works, first the structure, then a type,
 a lint rule or a guard, then a test, and a sentence in `AGENTS.md` only for what nothing can check.
@@ -42,7 +44,7 @@ a lint rule or a guard, then a test, and a sentence in `AGENTS.md` only for what
 
 Most valuable first, until what is left is not worth a pull request. Each pull request:
 
-- holds one kind of fix, starts from the newest main branch and is never stacked;
+- can be reverted alone without losing another fix (all fixes of the docs go in one), starts from the newest main branch and is never stacked;
 - has a title that starts with `Garden: `: suwgate knows a cleaning by it. The branch is `chore/garden-<YYYY-MM-DD>` (then `-2`, `-3`),
   or the one your session was told to use;
 - goes through `/suwgate:ship`.

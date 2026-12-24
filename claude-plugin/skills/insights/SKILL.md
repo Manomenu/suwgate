@@ -1,6 +1,6 @@
 ---
 name: insights
-description: Answer from suwgate's data how shipping and the gate are doing: what is stuck or flaky, where the time goes, what a change costs, how tangled the code is, what reviews missed, which exceptions exist.
+description: "Answer from suwgate's data how shipping and the gate are doing: what is stuck or flaky, where the time goes, what a change costs, how tangled the code is, what reviews missed, which exceptions exist."
 when_to_use: The user asks for such a number or status; or you are about to propose a guard, an exception or a change of the gate.
 ---
 

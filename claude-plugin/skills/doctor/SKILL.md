@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: Check with suwgate doctor that the main branch takes only a change whose gate passed in CI: whether it is protected, or the gate can be bypassed.
+description: "Check with suwgate doctor that the main branch takes only a change whose gate passed in CI: whether it is protected, or the gate can be bypassed."
 ---
 
 # Doctor
