@@ -1,10 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
+import { commit, git, repository } from "../testRepository.ts";
 import { quickGreen } from "./quickGreen.ts";
 
 let root = "";
@@ -15,26 +14,15 @@ const green = () => {
     return Promise.resolve({ exitCode: 0, text: "PASS" });
 };
 
-function git(...args: string[]): void {
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
-}
-
 beforeEach(() => {
     runs = 0;
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-quick-green-"));
-    git("init", "-q");
-    writeFileSync(path.join(root, "a.txt"), "one");
-});
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    root = repository({ "a.txt": "one" });
 });
 
 describe("the quick gate shared by the Stop and pre-commit hooks", () => {
     it("does not run again when the files it passed on are committed unchanged", async () => {
         await quickGreen(root, green);
-        git("add", "a.txt");
-        git("commit", "-q", "-m", "one");
+        commit(root, {});
         await quickGreen(root, green);
 
         expect(runs).toBe(1);
@@ -53,7 +41,7 @@ describe("the quick gate shared by the Stop and pre-commit hooks", () => {
     it("runs again after a staged file was rewritten at the same size in the same second", async () => {
         for (let round = 0; round < 20; round++) {
             writeFileSync(path.join(root, "b.txt"), "p");
-            git("add", "b.txt");
+            git(root, "add", "b.txt");
             writeFileSync(path.join(root, "b.txt"), "q");
             await quickGreen(root, green);
             writeFileSync(path.join(root, "b.txt"), "p");

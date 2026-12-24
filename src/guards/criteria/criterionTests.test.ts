@@ -1,12 +1,11 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { criteriaOf, type Finding } from "../../gate/contract.ts";
 import { REWORDED_FILE } from "../../gate/contract.ts";
+import { commit, git, repository, write } from "../../testRepository.ts";
 import { confirmReworded, criterionTests, testLines } from "./criterionTests.ts";
 
 const id = (feature: string, number: number): string => ["AC", feature, String(number)].join("-");
@@ -19,20 +18,6 @@ const SPEC = "docs/visual/spec/2026-01-01-notes.html";
 const TEST = "src/notes.test.ts";
 
 let root = "";
-
-function git(...args: string[]): string {
-    return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-}
-
-function write(file: string, text: string): void {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), text);
-}
-
-function commit(message: string): void {
-    git("add", "-A");
-    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message);
-}
 
 function spec(first: string, second = "A note keeps its title."): string {
     return [
@@ -64,7 +49,7 @@ function tests(limit: number, title = "keeps"): string {
 }
 
 async function findings(): Promise<readonly Finding[]> {
-    const files = git("ls-files", "--cached", "--others", "--exclude-standard")
+    const files = git(root, "ls-files", "--cached", "--others", "--exclude-standard")
         .split("\n")
         .filter((file) => file !== "" && existsSync(path.join(root, file)));
     return await criterionTests.check({
@@ -79,22 +64,15 @@ async function findings(): Promise<readonly Finding[]> {
 }
 
 beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-criterion-tests-"));
-    git("init", "-q", "-b", "master");
-    write(SPEC, spec("A note has at most 50 characters."));
-    write(TEST, tests(50));
-    commit("notes");
-    git("checkout", "-qb", "feature/limit");
-});
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    root = repository();
+    commit(root, { [SPEC]: spec("A note has at most 50 characters."), [TEST]: tests(50) });
+    git(root, "checkout", "-qb", "feature/limit");
 });
 
 describe("criterion-tests", () => {
     it("AC-test-bindings-1: a criterion whose text changed while no test naming its id changed is red, with the id, both texts and the two ways out", async () => {
-        write(SPEC, spec("A note has at most 30 characters."));
-        write(TEST, tests(50, "still keeps"));
+        write(root, { [SPEC]: spec("A note has at most 30 characters.") });
+        write(root, { [TEST]: tests(50, "still keeps") });
 
         const [finding, ...more] = await findings();
 
@@ -107,35 +85,37 @@ describe("criterion-tests", () => {
     });
 
     it("AC-test-bindings-1: a changed test that names the id lets the criterion's new text through, also when committed", async () => {
-        write(SPEC, spec("A note has at most 30 characters."));
-        write(TEST, tests(30));
-        commit("limit 30");
+        write(root, { [SPEC]: spec("A note has at most 30 characters.") });
+        write(root, { [TEST]: tests(30) });
+        commit(root, {});
 
         expect(await findings()).toEqual([]);
     });
 
     it("AC-test-bindings-1: a new test file that names the id lets the criterion's new text through before it is ever staged", async () => {
-        write(SPEC, spec("A note has at most 30 characters."));
-        write("src/limit.test.ts", tests(30));
+        write(root, { [SPEC]: spec("A note has at most 30 characters.") });
+        write(root, { "src/limit.test.ts": tests(30) });
 
         expect(await findings()).toEqual([]);
     });
 
     it("AC-test-bindings-1: a confirmation in the repository covers exactly the confirmed text, so a later change of it is red again", async () => {
-        write(SPEC, spec("A note has at most fifty characters."));
+        write(root, { [SPEC]: spec("A note has at most fifty characters.") });
 
         expect(confirmReworded(root, NOTES_1).exitCode).toBe(0);
         expect(await findings()).toEqual([]);
-        expect(git("status", "--porcelain")).toContain(REWORDED_FILE);
+        expect(git(root, "status", "--porcelain")).toContain(REWORDED_FILE);
 
-        write(SPEC, spec("A note has at most 30 characters."));
+        write(root, { [SPEC]: spec("A note has at most 30 characters.") });
 
         expect((await findings()).map((finding) => finding.target)).toEqual([NOTES_1]);
     });
 
     it("asks nothing for a new criterion, a removed one, or a text left as it was", async () => {
-        write(SPEC, spec("A note has at most 50 characters.").replace(new RegExp(`\\s*<li><code>${NOTES_2}</code>.*</li>`), ""));
-        commit("drop 2");
+        write(root, {
+            [SPEC]: spec("A note has at most 50 characters.").replace(new RegExp(`\\s*<li><code>${NOTES_2}</code>.*</li>`), ""),
+        });
+        commit(root, {});
 
         expect(await findings()).toEqual([]);
     });

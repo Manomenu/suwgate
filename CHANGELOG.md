@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.52.1
+
+### Patch Changes
+
+- Only the tests of suwgate changed: they share one helper for temporary folders and git repositories, and the test of a Python tool that cannot be downloaded no longer depends on where Python is installed. Nothing changes for a repository that installs it.
+
 ## 0.52.0
 
 ### Minor Changes

@@ -1,28 +1,13 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { commit, git, repository } from "../testRepository.ts";
 import { check, step } from "./check.ts";
-import { readRuns } from "./history.ts";
 import type { Catalog } from "./config.ts";
 import type { Guard, Step } from "./contract.ts";
-
-const folders: string[] = [];
-
-function repository(files: Record<string, string>): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-check-"));
-    folders.push(root);
-    execFileSync("git", ["init", "-q", "-b", "master"], { cwd: root });
-    for (const [file, text] of Object.entries(files)) writeFileSync(path.join(root, file), text);
-    return root;
-}
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
+import { readRuns } from "./history.ts";
 
 const readme: Guard = {
     id: "has-readme",
@@ -443,10 +428,8 @@ describe("suwgate step", () => {
     });
 
     it("AC-dashboard-29: records the commit, whether the tree was clean and the version of suwgate with every run", async () => {
-        const root = repository({ "suwgate.yml": "profiles: [web]\n", "README.md": "" });
-        execFileSync("git", ["add", "."], { cwd: root });
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "first"], { cwd: root });
-        const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+        const root = repository();
+        const head = commit(root, { "suwgate.yml": "profiles: [web]\n", "README.md": "" });
         const base = {
             cwd: root,
             id: "e2e",
@@ -564,19 +547,15 @@ describe("one-time exceptions", () => {
             "exceptions:",
             "  - { guard: has-readme, target: README.md, once: true, reason: the owner approved it }",
         ].join("\n");
-        const root = repository({ "suwgate.yml": "profiles: [web]\n" });
-        const git = (...args: string[]) =>
-            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, stdio: "ignore" });
-        git("add", ".");
-        git("commit", "-q", "-m", "base");
-        git("checkout", "-q", "-b", "feature/x");
+        const root = repository();
+        commit(root, { "suwgate.yml": "profiles: [web]\n" });
+        git(root, "checkout", "-q", "-b", "feature/x");
         writeFileSync(path.join(root, "suwgate.yml"), config);
 
         const onTheBranch = await run(root);
-        git("add", ".");
-        git("commit", "-q", "-m", "approved");
-        git("checkout", "-q", "master");
-        git("merge", "-q", "--no-ff", "feature/x");
+        commit(root, {});
+        git(root, "checkout", "-q", "master");
+        git(root, "merge", "-q", "--no-ff", "feature/x");
         const afterTheMerge = await run(root);
         writeFileSync(path.join(root, "README.md"), "");
         const readmeAdded = await run(root);

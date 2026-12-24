@@ -1,10 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { git, temporaryFolder } from "../../testRepository.ts";
 import { agentsShared, READ_SHARED_RULES, SHARED_RULES, sharedRules, sharedRulesFindings, writeSharedRules } from "./stackRules.ts";
 import { findingsOf } from "./testRepository.ts";
 
@@ -39,7 +39,7 @@ describe("agents-shared", () => {
     });
 
     it("writes the copy, and leaves a current one alone", () => {
-        const root = mkdtempSync(path.join(tmpdir(), "agents-shared-"));
+        const root = temporaryFolder();
         expect(writeSharedRules(root)).toBe("written");
         expect(readFileSync(path.join(root, SHARED_RULES), "utf8")).toBe(sharedRules());
         expect(writeSharedRules(root)).toBe("current");
@@ -64,10 +64,7 @@ describe("agents-shared", () => {
         expect(rule).toContain("`gh pr view <branch> --json state`");
         expect(rule).not.toMatch(/`git\b[^`]*\b(pull|checkout|switch|merge|reset|rebase)\b(?!-)/);
 
-        const folder = mkdtempSync(path.join(tmpdir(), "branch-cleanup-"));
-        onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
-        const git = (cwd: string, ...args: string[]) =>
-            execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim();
+        const folder = temporaryFolder();
         const main = path.join(folder, "main");
         const worktree = path.join(folder, "worktree");
         git(folder, "init", "-q", "--bare", "-b", "master", "origin.git");

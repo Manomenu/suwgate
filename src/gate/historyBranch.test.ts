@@ -1,10 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { commit, git, temporaryFolder } from "../testRepository.ts";
 import { check } from "./check.ts";
 import type { Catalog } from "./config.ts";
 import { dashboardAsJson } from "./dashboardFile.ts";
@@ -15,26 +15,14 @@ const CLI = path.resolve(import.meta.dirname, "../cli.ts");
 const CLOUD = { CLAUDE_CODE_REMOTE: "true" };
 const LAPTOP = { CLAUDE_CODE_REMOTE: "" };
 const catalog: Catalog = { guards: [], dotnetGuards: [], stepsFor: () => [{ id: "lint", title: "lint", run: "true", quick: true }] };
-const folders: string[] = [];
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
-
-function git(cwd: string, ...args: string[]): string {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-}
 
 function origin(): { parent: string; bare: string } {
-    const parent = mkdtempSync(path.join(tmpdir(), "suwgate-history-branch-"));
-    folders.push(parent);
+    const parent = temporaryFolder();
     const bare = path.join(parent, "origin.git");
     git(parent, "init", "-q", "--bare", "-b", "master", bare);
     const seed = path.join(parent, "seed");
     git(parent, "clone", "-q", bare, seed);
-    writeFileSync(path.join(seed, "suwgate.yml"), "profiles: [library]\n");
-    git(seed, "add", ".");
-    git(seed, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "first");
+    commit(seed, { "suwgate.yml": "profiles: [library]\n" });
     git(seed, "push", "-q", "origin", "master");
     return { parent, bare };
 }

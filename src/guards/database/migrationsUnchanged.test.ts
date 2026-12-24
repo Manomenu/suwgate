@@ -1,24 +1,14 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { GuardContext } from "../../gate/contract.ts";
+import { commit, git, repository, write } from "../../testRepository.ts";
 import { migrationsUnchanged } from "./migrationsUnchanged.ts";
 
 const UP = "App/Database/Migrations/up";
 let root = "";
-
-function git(...args: string[]): void {
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, stdio: "ignore" });
-}
-
-function write(file: string, text: string): void {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), text);
-}
 
 async function findings(settings?: unknown) {
     const context: GuardContext = { root, files: [], profiles: ["database"], directories: {}, exceptions: [], settings, read: () => "" };
@@ -26,32 +16,24 @@ async function findings(settings?: unknown) {
 }
 
 beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), "suwgate-migrations-"));
-    git("init", "-q", "-b", "master");
-    write(`${UP}/0001_create_notes.sql`, "create table notes ();");
-    write(`${UP}/0002_add_index.sql`, "create index i on notes ();");
-    write("README.md", "x");
-    git("add", ".");
-    git("commit", "-q", "-m", "base");
-    git("checkout", "-q", "-b", "feature/x");
-});
-
-afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
+    root = repository();
+    commit(root, {
+        [`${UP}/0001_create_notes.sql`]: "create table notes ();",
+        [`${UP}/0002_add_index.sql`]: "create index i on notes ();",
+        "README.md": "x",
+    });
+    git(root, "checkout", "-q", "-b", "feature/x");
 });
 
 describe("migrations-unchanged", () => {
     it("passes a new script and a change elsewhere", async () => {
-        write(`${UP}/0003_add_tags.sql`, "create table tags ();");
-        write("README.md", "y");
-        git("add", ".");
-        git("commit", "-q", "-m", "new");
+        commit(root, { [`${UP}/0003_add_tags.sql`]: "create table tags ();", "README.md": "y" });
 
         expect(await findings()).toEqual([]);
     });
 
     it("fails a changed script, committed or not, with the fix", async () => {
-        write(`${UP}/0001_create_notes.sql`, "create table notes (id int);");
+        write(root, { [`${UP}/0001_create_notes.sql`]: "create table notes (id int);" });
 
         const found = await findings();
 
@@ -59,7 +41,7 @@ describe("migrations-unchanged", () => {
         expect(found[0]?.target).toBe(`${UP}/0001_create_notes.sql`);
         expect(found[0]?.message).toContain("add a new numbered script");
 
-        git("commit", "-q", "-am", "edit");
+        git(root, "commit", "-q", "-am", "edit");
         expect(await findings()).toHaveLength(1);
     });
 
@@ -73,17 +55,17 @@ describe("migrations-unchanged", () => {
     });
 
     it("looks only in the configured folders when the setting names them", async () => {
-        write(`${UP}/0001_create_notes.sql`, "changed");
-        write("db/sql/0001_x.sql", "new");
+        write(root, { [`${UP}/0001_create_notes.sql`]: "changed" });
+        write(root, { "db/sql/0001_x.sql": "new" });
 
         expect(await findings({ folders: ["db/sql"] })).toEqual([]);
         expect(await findings({ folders: [UP] })).toHaveLength(1);
     });
 
     it("passes where there is no master to compare with", async () => {
-        git("branch", "-m", "feature/x", "other");
-        git("branch", "-D", "master");
-        write(`${UP}/0001_create_notes.sql`, "changed");
+        git(root, "branch", "-m", "feature/x", "other");
+        git(root, "branch", "-D", "master");
+        write(root, { [`${UP}/0001_create_notes.sql`]: "changed" });
 
         expect(await findings()).toEqual([]);
     });

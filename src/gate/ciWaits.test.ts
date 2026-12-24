@@ -1,27 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { describe, expect, it } from "vitest";
 
-import { afterEach, describe, expect, it } from "vitest";
-
+import { repository } from "../testRepository.ts";
 import type { Gh } from "./ciHistory.ts";
 import { readCiWaits, syncCiWaits } from "./ciWaits.ts";
 
 const NOW = new Date("2026-12-03T12:00:00.000Z");
-const folders: string[] = [];
-
-afterEach(() => {
-    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
-});
-
-function repository(): string {
-    const root = mkdtempSync(path.join(tmpdir(), "suwgate-ci-waits-"));
-    folders.push(root);
-    execFileSync("git", ["init", "-q", "-b", "master", root]);
-    return root;
-}
-
 function ciRun(id: number, created: string, more: Record<string, unknown> = {}) {
     return {
         id,
