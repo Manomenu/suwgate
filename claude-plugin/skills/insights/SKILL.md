@@ -1,7 +1,7 @@
 ---
 name: insights
-description: Answer questions about where a repository's shipping loses time and what needs the owner, from data, not from guesses: whether anything is stuck or flaky, whether the gate can be bypassed, what a change costs and whether it grows, whether a cleaning pays off, where the agent's time goes, why ship runs again, what stops the agent for a yes, how tangled the code is, what mistakes got past the review, which exceptions to the rules exist. Reads suwgate dashboard --json and changes nothing.
-when_to_use: The user asks how shipping or the gate is doing, what is broken or stuck, whether the main branch is protected, where the time goes, whether a change helped, or asks for a status of the repository's method; or you are about to propose a guard, an exception or a change of the gate or of the way of shipping.
+description: Answer from suwgate's data how shipping and the gate are doing: what is stuck or flaky, where the time goes, what a change costs, how tangled the code is, what reviews missed, which exceptions exist.
+when_to_use: The user asks for such a number or status; or you are about to propose a guard, an exception or a change of the gate.
 ---
 
 # Insights

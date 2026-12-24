@@ -1,6 +1,6 @@
 ---
 name: dashboard-open
-description: Write the suwgate dashboard of the current repository and open it in the user's browser (/suwgate:dashboard writes it without opening a tab). Start it only when the user types /suwgate:dashboard-open or explicitly asks to open the dashboard, never on your own initiative.
+description: Write the suwgate dashboard and open it in the user's browser. Start it only when the user asks to open the dashboard.
 ---
 
 # Open the dashboard

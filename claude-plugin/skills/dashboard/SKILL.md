@@ -1,6 +1,6 @@
 ---
 name: dashboard
-description: Write the suwgate dashboard of the current repository, the page that shows where shipping loses time and what to change, and give the user its path, without opening a browser tab (/suwgate:dashboard-open does that). Start it only when the user explicitly asks for it (by name or by plain words), never on your own initiative.
+description: Write the suwgate dashboard page of the repository and give its path, without opening a tab. Start it only when the user asks for it.
 ---
 
 # Dashboard
