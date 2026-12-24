@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { gh, replace, type Gh } from "./ciHistory.ts";
-import { isGardenBranch } from "./dashboardGarden.ts";
+import { isGardenPull } from "./dashboardGarden.ts";
 import type { MergedPull } from "./dashboardSpeed.ts";
 import { askAll, askPage, PAGE_SIZE } from "./githubPages.ts";
 import { inCommonDir } from "./history.ts";
@@ -22,7 +22,7 @@ const LEFT = /^left:\s*(.+)$/;
 const LEFT_IN_TEXT = /\bleft unfixed\b[^:\n]*:[ \t]*(.*)$/i;
 const NONE = /^none\b/i;
 const NOTHING_LEFT = /\bnothing\b[^:\n]*\bleft unfixed\b/i;
-const CACHE_VERSION = 4;
+const CACHE_VERSION = 5;
 const NO_REVIEW = /\bno review\b/i;
 const BUG_FIX = /^[^\w\n]*(?:behaviour unchanged|kind)[^\w\n]*:[^\w\n]*bug fix\b/im;
 const FIX_TITLE = /^fix(?:\([^)]*\))?!?:/i;
@@ -203,6 +203,7 @@ function listedPull(value: unknown): ListedPull | null {
         ...(typeof mergeCommit === "string" ? { mergeCommit } : {}),
         bugFix:
             (typeof item.title === "string" && FIX_TITLE.test(item.title)) || (typeof item.body === "string" && BUG_FIX.test(item.body)),
+        garden: isGardenPull(branch, typeof item.title === "string" ? item.title : ""),
         body: typeof item.body === "string" ? item.body : "",
     };
 }
@@ -300,6 +301,7 @@ interface OpenListed {
     number: number;
     branch: string;
     commit: string;
+    title: string;
     body: string;
 }
 
@@ -307,16 +309,29 @@ async function openPulls(root: string, run: Gh): Promise<OpenListed[] | null> {
     const items = await askAll(root, "pulls?state=open", run);
     if (typeof items === "string") return null;
     return items.flatMap((item) => {
-        const { number, head, body } = item as { number?: unknown; head?: { ref?: unknown; sha?: unknown } | null; body?: unknown };
+        const { number, head, title, body } = item as {
+            number?: unknown;
+            title?: unknown;
+            head?: { ref?: unknown; sha?: unknown } | null;
+            body?: unknown;
+        };
         return typeof number === "number" && typeof head?.ref === "string" && typeof head.sha === "string"
-            ? [{ number, branch: head.ref, commit: head.sha, body: typeof body === "string" ? body : "" }]
+            ? [
+                  {
+                      number,
+                      branch: head.ref,
+                      commit: head.sha,
+                      title: typeof title === "string" ? title : "",
+                      body: typeof body === "string" ? body : "",
+                  },
+              ]
             : [];
     });
 }
 
 export async function openGardenPulls(root: string, run: Gh = gh): Promise<{ number: number; branch: string }[] | null> {
     const listed = await openPulls(root, run);
-    return listed?.flatMap(({ number, branch }) => (isGardenBranch(branch) ? [{ number, branch }] : [])) ?? null;
+    return listed?.flatMap(({ number, branch, title }) => (isGardenPull(branch, title) ? [{ number, branch }] : [])) ?? null;
 }
 
 const PROOF_LINK = /PR proof[\s\S]{0,400}?https?:\/\/\S+/i;

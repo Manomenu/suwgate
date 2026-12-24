@@ -290,6 +290,22 @@ describe("readMergedPulls", () => {
         ]);
     });
 
+    it("AC-garden-trigger-6: takes a merged pull request for a cleaning by its branch or by a title that starts with Garden:, whatever its branch", async () => {
+        const at = "2026-12-10T10:00:00Z";
+        const read = await readMergedPulls(
+            repository(),
+            github([
+                { number: 1, mergedAt: at, body: "", title: "Garden: the docs match the code" },
+                { number: 2, mergedAt: at, body: "", title: "Garden runs in a thread of its own" },
+            ]).run,
+        );
+
+        expect(read.pulls.map((pull) => [pull.number, pull.garden])).toEqual([
+            [1, true],
+            [2, false],
+        ]);
+    });
+
     it("keeps what it read and says why when gh fails, and keeps every pull request it read for good", async () => {
         const root = repository();
         await readMergedPulls(
@@ -334,6 +350,7 @@ describe("open pull requests", () => {
         { number: 138, head: { ref: "feature/b", sha: "b" }, body: "**PR proof:** https://claude.ai/artifact/def" },
         { number: 140, head: { ref: "chore/garden-2026-12-17", sha: "c" }, body: "Behaviour unchanged: refactor, CI green." },
         { number: 139, head: { ref: "feature/e", sha: "e" }, body: "**PR proof:** https://claude.ai/artifact/jkl" },
+        { number: 137, head: { ref: "claude/thread-x", sha: "g" }, title: "Garden: the docs match the code", body: "" },
     ];
     const github = () =>
         rest((path) => {
@@ -351,12 +368,16 @@ describe("open pull requests", () => {
             { number: 138, branch: "feature/b", proof: true, green: false, checkedAt: "2026-12-17T03:10:00Z" },
             { number: 140, branch: "chore/garden-2026-12-17", proof: false, green: false, checkedAt: null },
             { number: 139, branch: "feature/e", proof: true, green: false, checkedAt: "2026-12-17T04:10:00Z" },
+            { number: 137, branch: "claude/thread-x", proof: false, green: false, checkedAt: null },
         ]);
         expect(await readOpenPulls("/repo", offline)).toEqual([]);
     });
 
-    it("AC-garden-trigger-5: finds the open cleaning pull request, and says it does not know when GitHub does not answer", async () => {
-        expect(await openGardenPulls("/repo", github().run)).toEqual([{ number: 140, branch: "chore/garden-2026-12-17" }]);
+    it("AC-garden-trigger-5: finds the open cleaning pull requests by their branch or their title, and says it does not know when GitHub does not answer", async () => {
+        expect(await openGardenPulls("/repo", github().run)).toEqual([
+            { number: 140, branch: "chore/garden-2026-12-17" },
+            { number: 137, branch: "claude/thread-x" },
+        ]);
         expect(await openGardenPulls("/repo", offline)).toBeNull();
     });
 });

@@ -117,7 +117,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            network, no gate run; empty output without a valid suwgate.yml; the plugin's SessionStart hook prints it
   suwgate dashboard        one self-contained, read-only HTML page with what needs the owner now (a wall check that does not
                            hold, an unwired hook, a live branch left red, flaky and machine-dependent tests, data not read), when a
-                           cleaning pays off, then the eight questions: Speed (cost of a change, where the agent's time goes, why
+                           garden is due, then the eight questions: Speed (cost of a change, where the agent's time goes, why
                            ship runs again, what stops the agent for your yes) and Quality (structure of the code,
                            mistakes, exceptions to the rules), each number with its change since the last cleaning and its trend;
                            written to suwgate-dashboard.html in the git common directory (--out <path> elsewhere, --open opens it),
@@ -126,7 +126,7 @@ const USAGE = `usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [
                            gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
-                           stdout (schemaVersion 8, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           stdout (schemaVersion 9, repository, days, generated, sources, now, later, garden, cost, work, rounds,
                            asked, structure, findings, exceptions, breakouts, flaky, machine, broken), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the

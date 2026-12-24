@@ -196,7 +196,7 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            network, no gate run; empty output without a valid suwgate.yml; the plugin's SessionStart hook prints it
   suwgate dashboard        one self-contained, read-only HTML page with what needs the owner now (a wall check that does not
                            hold, an unwired hook, a live branch left red, flaky and machine-dependent tests, data not read), when a
-                           cleaning pays off, then the eight questions: Speed (cost of a change, where the agent's time goes, why
+                           garden is due, then the eight questions: Speed (cost of a change, where the agent's time goes, why
                            ship runs again, what stops the agent for your yes) and Quality (structure of the code,
                            mistakes, exceptions to the rules), each number with its change since the last cleaning and its trend;
                            written to suwgate-dashboard.html in the git common directory (--out <path> elsewhere, --open opens it),
@@ -205,7 +205,7 @@ usage: suwgate check [--quick] [--verbose] | suwgate step [<id> [--only] [--verb
                            gate-history artifacts newer than the last one it read; --no-ci asks GitHub for nothing but the wall
   suwgate dashboard --json
                            the data of the page and more (worst files, flaky test names, other findings) as one JSON object on
-                           stdout (schemaVersion 8, repository, days, generated, sources, now, later, garden, cost, work, rounds,
+                           stdout (schemaVersion 9, repository, days, generated, sources, now, later, garden, cost, work, rounds,
                            asked, structure, findings, exceptions, breakouts, flaky, machine, broken), no file
   suwgate dev <db|logs|smoke|server|tmux|sibling|api-types|slow-tests|checkout-env>
                            the local stack of the repository (the dev section of suwgate.yml), and the images of the
@@ -281,7 +281,7 @@ Follow these steps in order; each has the form a person types in a session and t
 | `/suwgate:dashboard-open` | you                    | the same, and opens it in your browser                                     |
 | `/suwgate:doctor`         | you                    | runs `suwgate doctor` and reports each finding with its fix                |
 | `/suwgate:ship`           | you, or a refused push | takes a finished change to a pull request (agent `shipper`)                |
-| `/suwgate:garden`         | you or the context     | the cleaning when it pays off: documentation drift, the gate's own numbers |
+| `/suwgate:garden`         | you or the context     | the cleaning after every 50 pull requests: code, docs, slow tests          |
 | `/suwgate:update`         | you                    | updates the plugin and checks it against the repository's suwgate          |
 
 The plugin has one agent, the shipper, with its own clean context. `/suwgate:ship` decides by the size of the change whether the shipper simplifies it and the review runs; the sizes are what `suwgate ship --plan` says. The review and the PR proof are the suwagent skills `/suwagent:agent-review` and `/suwagent:pr-proof`; `/suwgate:ship` stops before pushing, with one message, when they are needed and suwagent is not installed.

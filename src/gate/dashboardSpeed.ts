@@ -25,6 +25,7 @@ export interface MergedPull {
     mergedAt: string;
     mergeCommit?: string;
     bugFix: boolean;
+    garden?: boolean;
 }
 
 interface Stop {

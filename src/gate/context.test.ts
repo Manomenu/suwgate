@@ -72,29 +72,7 @@ function recorded(root: string, shipped: readonly Shipped[]): void {
     appendFileSync(path.join(root, ".git", "suwgate-timing.jsonl"), lines(shipped.flatMap((item) => item.events)));
 }
 
-function fetchedFromCloud(root: string, shipped: readonly Shipped[]): void {
-    const env = { ...process.env, GIT_INDEX_FILE: path.join(root, ".git", "cloud-index") };
-    const git = (args: string[], input?: string) => execFileSync("git", args, { cwd: root, encoding: "utf8", input, env }).trim();
-    const records = [
-        ...shipped.flatMap((item) => item.runs).map((record) => ["runs", record] as const),
-        ...shipped.flatMap((item) => item.events).map((record) => ["timing", record] as const),
-    ];
-    records.forEach(([folder, record], index) => {
-        const blob = git(
-            ["hash-object", "-w", "--stdin"],
-            `${JSON.stringify(record)}
-`,
-        );
-        git(["update-index", "--add", "--cacheinfo", `100644,${blob},${folder}/${index}.json`]);
-    });
-    const commit = git(["-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", git(["write-tree"]), "-m", "cloud"]);
-    git(["update-ref", "refs/suwgate/history", commit]);
-}
-
-const costlier = (): Shipped[] => [
-    ...many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
-    ...many(2, 10, { kind: "feature", lines: 50, workMinutes: 60 }),
-];
+const enough = (): Shipped[] => many(50, 0);
 
 describe("suwgate context", () => {
     it("context: names the ship skill, the never-full-gate rule and leaves the sizes to the ship skill", () => {
@@ -173,29 +151,20 @@ describe("suwgate context", () => {
         expect(text).not.toContain("garden");
     });
 
-    it("AC-garden-trigger-4: tells the agent to run garden now, on its own branch, before other work, with both numbers, without asking the owner", async () => {
+    it("AC-garden-trigger-4: tells the agent to ask the project's coordinator for a thread that cleans, or to run garden itself without one, with the count, and never to ask the owner", async () => {
         const root = repository("garden-due");
-        const shipped = costlier();
+        const shipped = enough();
         recorded(root, shipped);
 
         const text = await readContext(requestFor(root, shipped), "0.17.0", path.join(root, "src", "cli.ts"));
 
         expect(text).toContain(
-            "- Time for garden: the pull requests since the last cleaning cost 4 PRs more than usual, and a cleaning costs 1 PR. Run /suwgate:garden now, on its own branch, before any other work, without asking the owner.",
+            "- Time for garden: 50 pull requests merged since the last cleaning, and one comes every 50. If this cleaning is your task, run /suwgate:garden. Otherwise, in a project with a coordinator, ask the coordinator once for a separate thread that runs it, and go on with your task; with no coordinator, run it now, before any other work. Do not ask the owner.",
         );
-        expect(text).not.toMatch(/ask the owner|offer/i);
-        const cheap = await readContext(requestFor(root, shipped.slice(0, 5)), "0.17.0", path.join(root, "src", "cli.ts"));
+        expect(text).toContain("Where to look:");
+        expect(text).toMatch(/shows the owner the page\.\n$/);
+        const cheap = await readContext(requestFor(root, shipped.slice(1)), "0.17.0", path.join(root, "src", "cli.ts"));
         expect(cheap).not.toContain("garden");
-    });
-
-    it("AC-garden-trigger-4: counts the work done in the cloud, which only the history branch holds, in the same sum", async () => {
-        const root = repository("garden-cloud");
-        const shipped = costlier();
-        fetchedFromCloud(root, shipped);
-
-        const text = await readContext(requestFor(root, shipped), "0.17.0", path.join(root, "src", "cli.ts"));
-
-        expect(text).toContain("Run /suwgate:garden now");
     });
 
     it("AC-dashboard-80: tells the agent to fix a flaky test at its cause, without asking the owner, and leaves it out of what needs the owner", async () => {
@@ -226,7 +195,7 @@ describe("suwgate context", () => {
 
     it("AC-garden-trigger-5: names the open cleaning pull request instead of calling garden a second time", async () => {
         const root = repository("garden-open");
-        const shipped = costlier();
+        const shipped = enough();
         recorded(root, shipped);
 
         const open = await readContext(
@@ -237,8 +206,8 @@ describe("suwgate context", () => {
         const unknown = await readContext(requestFor(root, shipped, null), "0.17.0", path.join(root, "src", "cli.ts"));
 
         expect(open).toContain("A cleaning is under way: pull request #42 (chore/garden-2026-12-17). Do not start /suwgate:garden again.");
-        expect(open).not.toContain("Run /suwgate:garden now");
-        expect(unknown).toContain("first check that no pull request of a chore/garden-* branch is open");
+        expect(open).not.toContain("run /suwgate:garden");
+        expect(unknown).toContain("first check that no pull request titled 'Garden: …' is open");
     });
 
     it("context: prints nothing without a suwgate.yml or with an invalid one, and exits 0", () => {

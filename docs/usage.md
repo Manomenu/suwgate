@@ -249,7 +249,7 @@ protection), with what to do. It needs the network and the owner's login, so it 
 ## Where shipping loses time: suwgate dashboard
 
 `suwgate dashboard [--days <n>] [--out <path>]` writes one self-contained HTML file and prints its absolute path. The spec is
-`docs/visual/spec/2026-12-02-dashboard.html`. The page tells the owner what needs him now, when a cleaning pays off and which part of
+`docs/visual/spec/2026-12-02-dashboard.html`. The page tells the owner what needs him now, when a cleaning is due and which part of
 shipping or of the code to look at, and only that: a question without solid data says "No data", and its ⓘ says what records it. A
 number from fewer than 5 samples is not shown.
 
@@ -269,13 +269,12 @@ The header is the repository's name; its ⓘ gives the period, when the page was
   a red CI run with no test named whose commit went green on a later CI run (a flaky step), with the CI minutes it cost;
   every open pull request with a PR proof in its description and green CI, with how long it has waited for the owner's yes;
   data that could not be read (CI, pull requests, review findings), with why and how far the data reaches; the pull requests merged
-  since the last cleaning with no record of agent work (unseen), which the garden sum cannot count, with its cause: the
+  since the last cleaning with no record of agent work (unseen), which questions 1 to 4 cannot count, with its cause: the
   agent work of that time was recorded under master instead, or none was recorded at all; the pull requests with agent work but no
-  recorded ship (uncounted), whose kind is unknown, so the garden sum leaves them out; the pull requests whose description neither lists
+  recorded ship (uncounted), whose kind is unknown, so question 1 leaves them out; the pull requests whose description neither lists
   what the review found nor says that no review ran (silent), whose mistakes question 6 misses; and, when master uses a newer suwgate than the one
   that counted the page (outdated), both versions.
-- **Keep in mind**: "time for garden", when the extra cost of the pull requests merged since the last cleaning reaches what that
-  cleaning cost, both in pull requests (each pull request adds its agent work divided by the usual work of its kind and size, minus 1);
+- **Keep in mind**: "time for garden", when 50 pull requests merged since the last cleaning, its own not counted;
   the branches (local or on `origin`) and worktrees of merged pull requests that still exist, and the local branches with commits not
   on `master` and no pull request, each with its age and no threshold.
 
@@ -289,7 +288,7 @@ Then a list of the two parts (at the left on a wide screen, under the panel othe
   never restarted by a cleaning), 6 mistakes (review findings the pull request fixed, per kind since the last cleaning and only from the
   first pull request recorded with kinds; the findings it left without a change, with their reason, as review noise; and the fixes of
   code written since then, each line followed by its content), 7 exceptions to the rules (workarounds, guards switched off, numbers without a reason, promises without a
-  guard), 8 what waits for garden and how near its threshold is.
+  guard), 8 what waits for garden and how many of the 50 pull requests that start it have merged.
 
 Every number with a history has its change since the last cleaning and a small line; a click opens its big chart, with one dashed line per day
 of cleanings and new versions of suwgate, whose text (e.g. "17 Dec: suwgate 0.36.0–0.40.6 · garden") shows on hover, tap or focus. The trend is a channel fitted before the last cleaning (the median slope of every pair
@@ -333,10 +332,10 @@ tests with the first line of their latest error, the broken runs, the findings o
 
 | Field                                        | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | :------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`                              | `8`; it changes when a field is renamed, removed or changes its shape                                                                                                                                                                                                                                                                                                                                                                          |
+| `schemaVersion`                              | `9`; it changes when a field is renamed, removed or changes its shape                                                                                                                                                                                                                                                                                                                                                                          |
 | `repository`, `days`, `generated`, `sources` | the repository's name, the period, when the data was read, what was read from GitHub or why not                                                                                                                                                                                                                                                                                                                                                |
 | `now`, `later`                               | the panel: `kind`, `text`, `fix` and, for an item with a list behind ▸, `list`                                                                                                                                                                                                                                                                                                                                                                 |
-| `garden`                                     | question 8: the extra cost since the last cleaning and its cost, in pull requests, whether it is due, `calledByPulls` the extra cost that called the last cleaning, `countedPulls` each pull request of the sum (kind, size, work, usual work, what it adds) and `queue` every item waiting for garden                                                                                                                                         |
+| `garden`                                     | question 8: `mergedPulls` the numbers of the pull requests merged since the last cleaning (`since`), `every` how many start the next one, `due`, and `queue` every item waiting for garden                                                                                                                                                                                                                                                     |
 | `gardens`, `versions`                        | the cleanings (`from`, `at`, `pulls`) and the new versions of suwgate the charts mark                                                                                                                                                                                                                                                                                                                                                          |
 | `flaky`, `machine`, `broken`                 | the tests of the Now items, with their step, the commits and `error`, the first line of the latest error (or `null`); a flaky test also with the `runs` it failed in, `lastFailed`, `passedSince` (passes in a row since), `passesNeeded` (to leave Now) and `fixedBy` (the merged bug fix that cleared it, or `null`); `broken` the runs where a step failed 5 or more tests, with when, the step, commit, environment, count and first error |
 | `flakyRuns`, `waiting`, `leftovers`          | the red CI runs with no test named that went green on the same commit (`steps`, `commit`, `seconds`, `run`), the open pull requests waiting for a yes on their proof (`number`, `since`), and `leftovers.merged` and `leftovers.unopened` (`what`, `name`, `remote`, `pull`, `since`)                                                                                                                                                          |
@@ -347,15 +346,15 @@ tests with the first line of their latest error, the broken runs, the findings o
 A number is `{unit, value, change, samples, trend}`, and `trend` has its daily `points`, the counts `before` and `after` the last
 cleaning, the fitted `channel` (or `null` when too few) and `off` (`worse`, `better` or `null`).
 
-What was not measured is `null`, never a default: `garden.costPulls` when a pull request of the last cleaning has no work record or
-no usual work to compare with (and then `due` is false), `usualMs` and `adds` of a counted pull request with fewer than 5 to compare
-with, and `count` of an exceptions group that only `suwgate-garden.yml` knows, in a repository without it.
+What was not measured is `null`, never a default: `count` of an exceptions group that only `suwgate-garden.yml` knows, in a repository
+without it.
 
-A cleaning is the pull requests of `chore/garden-<date>` and `chore/garden-<date>-<n>` branches merged on GitHub, one cleaning per
-`<date>`; the newest of them merged is the date of that cleaning. The dashboard and `suwgate context` read them from the same list of
+A cleaning is the merged pull requests whose title starts with `Garden:` or whose branch is `chore/garden-<date>`, one cleaning per
+day (the date of the branch, else of the merge); the newest of them merged is the date of that cleaning. The dashboard and `suwgate context` read them from the same list of
 merged pull requests, kept in `suwgate-merged-pulls.json` in the git common directory and read again only from the day of the newest
 one, so every machine, the cloud and CI count from the same last cleaning. When it is time for garden, `suwgate context` tells the
-agent at session start to run `/suwgate:garden` before other work, or names the open pull request of a cleaning under way.
+agent at session start to ask the project's coordinator for a thread that runs `/suwgate:garden`, or to run it itself where there is
+no coordinator, or names the open pull request of a cleaning under way.
 
 ## Holdout scenarios: tests the agent cannot see or edit
 

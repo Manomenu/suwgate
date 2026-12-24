@@ -205,17 +205,8 @@ export function sectionInfo(id: SectionId, data: DashboardData): string[] {
         case "garden":
             return [
                 watch("what will garden take on next, and how close is it?"),
-                counts([
-                    "sum",
-                    "each PR since the last garden adds its agent work ÷ the usual work of its kind and size where it ran, − 1",
-                    "a cheaper PR takes away",
-                ]),
-                counts(["threshold", "what the last garden cost, in the same PRs"]),
-                small(
-                    "a last garden with a PR that has no work record or no usual work to compare is not measured, and counts as 1 PR · no reference: fewer than 5 PRs of the same kind to compare with, so the PR adds nothing",
-                ),
-                small("like renting skis until the rent paid equals the price: never more than twice the best possible"),
-                grows([["sum reaches the threshold", "garden starts by itself in the next agent session"]]),
+                counts(["the count", "every PR merged since the last garden, whatever its size, except the garden's own"]),
+                grows([["the count reaches 50", "garden starts by itself in the next agent session"]]),
             ];
     }
 }
@@ -225,17 +216,14 @@ export function panelInfo(): string[] {
         watch("what to do before anything else"),
         map([
             ["Now", "it blocks or misleads every run until fixed"],
-            ["Keep in mind", "garden pays off, or something was left behind"],
+            ["Keep in mind", "it is time for garden, or something was left behind"],
             [
                 "flaky",
                 "a test both passed and failed on the same commit and machine, until its passes since its last failure cannot be luck or a merged bug fix changed its file",
             ],
             ["machine", "a test failed twice or more on one machine and passed twice or more on another, on the same commit"],
-            ["unseen", "a merged pull request with no record of agent work: the garden sum misses it"],
-            [
-                "uncounted",
-                "a merged pull request with agent work but no recorded ship: its kind is unknown, so the garden sum leaves it out",
-            ],
+            ["unseen", "a merged pull request with no record of agent work: questions 1 to 4 miss it"],
+            ["uncounted", "a merged pull request with agent work but no recorded ship: its kind is unknown, so question 1 leaves it out"],
             ["silent", "merged pull requests that do not say what the review found, or that none ran: question 6 misses them"],
             ["older suwgate", "this page follows older rules than the suwgate of master: update this folder"],
             ["flaky CI run", "a red CI run with no test named whose commit went green on a later run"],

@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.52.0
+
+### Minor Changes
+
+- It is time for garden once 50 pull requests merged since the last cleaning, whatever their kind; the sum of extra cost that called it before was noise and is gone with its chart. The session start tells the agent to ask the project's coordinator for a separate thread for the cleaning, or to run it itself where there is none. A pull request titled `Garden: …` counts as a cleaning on any branch. `/suwgate:garden` now has a goal instead of a list of steps: it looks at the code, the docs and the times on its own, reads what the pull requests recorded, and merges by itself what changes no behaviour. `/suwgate:ship` writes `## What got in the way` into every pull request. In `suwgate dashboard --json` (`schemaVersion` 9) `garden` has `mergedPulls` and `every` instead of `excessPulls`, `costPulls`, `costMeasured`, `calledByPulls`, `countedPulls` and `gardenPulls`.
+
 ## 0.51.0
 
 ### Minor Changes

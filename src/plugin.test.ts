@@ -157,11 +157,12 @@ describe("the suwgate plugin", () => {
     it("has a garden skill that reads the review findings from that section of the merged pull requests, never from a page", () => {
         const heading =
             /`(## [^`]+)`/.exec(skill("ship").split("7. **Push and open the pull request**")[1] ?? "")?.[1] ?? "no heading in ship";
-        const step = skill("garden").split("3. **Findings of the reviews")[1]?.split("4. **Mistakes")[0]?.replace(/\s+/g, " ") ?? "";
+        const step = skill("garden").split("**What was recorded.**")[1]?.split("## Fix")[0]?.replace(/\s+/g, " ") ?? "";
 
         expect(step).toContain(`\`${heading}\``);
+        for (const name of ["ship", "garden"]) expect(skill(name), name).toContain("`## What got in the way`");
         expect(step).toContain("pulls?state=closed&sort=updated");
-        expect(step).toContain("`garden.since`");
+        expect(skill("garden")).toContain("`garden.since`");
         expect(step).not.toMatch(/PR proof|docs\/visual|\bpage/);
     });
 

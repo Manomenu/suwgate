@@ -423,7 +423,7 @@ describe("the panel", () => {
 
         expect(unseenOf(now)).toEqual([
             [
-                "2 pull requests merged since the garden of 2026-10-10 have no record of agent work, here or on suwgate-history, so the garden sum does not see them",
+                "2 pull requests merged since the garden of 2026-10-10 have no record of agent work, here or on suwgate-history, so questions 1 to 4 do not see them",
                 ["#42", "#43"],
             ],
         ]);
@@ -431,7 +431,7 @@ describe("the panel", () => {
         expect(unseenOf(collected(gardened(withPulls([before, older]), 30)).now)).toEqual([]);
     });
 
-    it("AC-dashboard-76, AC-dashboard-12: raises the pull requests since the last garden with agent work and no recorded ship, which the garden sum leaves out", () => {
+    it("AC-dashboard-76, AC-dashboard-12: raises the pull requests since the last garden with agent work and no recorded ship, which question 1 leaves out", () => {
         const known = shipped(31, "feature/known", 31, { workMinutes: 30, kind: "feature" });
         const counted = shipped(32, "feature/counted", 32, { workMinutes: 30, kind: "feature" });
         const unshipped = shipped(40, "feature/unshipped", 40, { workMinutes: 30, reasons: [] });
@@ -507,128 +507,6 @@ describe("the panel", () => {
         expect(collected({ ci: { state: "off", syncedTo: null, reason: "" } }).now).toEqual([]);
     });
 
-    it("AC-dashboard-9: says it is time for garden once the PRs since the last garden, each against the first five of its kind and size after it, cost as much more as the garden's own PRs cost", () => {
-        const before = many(10, 0, { kind: "feature", lines: 50, workMinutes: 20 });
-        const cleaning = [16, 17].map((offset) =>
-            shipped(offset, `chore/garden-2026-09-26-${offset}`, offset, { kind: "refactor", lines: 50, workMinutes: 20 }),
-        );
-        const usual = many(5, 20, { kind: "feature", lines: 50, workMinutes: 20 });
-        const dear = (count: number) => many(count, 30, { kind: "feature", lines: 50, workMinutes: 40 });
-        const input = (count: number) => withPulls([...before, ...cleaning, ...usual, ...dear(count)]);
-
-        const due = collected(input(2));
-        const notYet = collected(input(1));
-
-        expect([due.garden.excessPulls, due.garden.costPulls, due.garden.due, due.garden.gardenPulls]).toEqual([2, 2, true, [16, 17]]);
-        expect(due.later.map((item) => [item.kind, item.text, item.fix])).toEqual([
-            [
-                "garden",
-                `time for garden: pull requests cost 2 PRs more than right after the garden of ${day(17).slice(0, 10)}, and that garden cost 2 PRs`,
-                "run /suwgate:garden",
-            ],
-        ]);
-        expect([notYet.garden.excessPulls, notYet.garden.due, notYet.later]).toEqual([1, false, []]);
-    });
-
-    it("AC-dashboard-9: compares each PR only with PRs of its own environment, so a slower machine adds nothing, and says where each counted PR was made, a record without one being the laptop", () => {
-        const before = [
-            ...many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
-            ...many(5, 5, { kind: "feature", lines: 50, workMinutes: 40, cloud: true }),
-        ];
-        const cleaning = shipped(12, "chore/garden-2026-09-22", 12, { kind: "refactor", lines: 50, workMinutes: 20 });
-        const laptop = shipped(20, "feature/on-laptop", 20, { kind: "feature", lines: 50, workMinutes: 30 });
-        const cloud = shipped(21, "feature/in-cloud", 21, { kind: "feature", lines: 50, workMinutes: 40, cloud: true });
-
-        const data = collected(withPulls([...before, cleaning, laptop, cloud]));
-
-        expect(data.garden.excessPulls).toBe(0.5);
-        expect(data.garden.countedPulls.map(({ number, environment }) => ({ number, environment }))).toEqual([
-            { number: 20, environment: "laptop" },
-            { number: 21, environment: "cloud" },
-        ]);
-    });
-
-    it("AC-dashboard-9: an environment with nothing before the garden compares with its own first five measurements, and has no reference before them", () => {
-        const before = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
-        const cleaning = shipped(6, "chore/garden-2026-09-16", 6, { kind: "refactor", lines: 50, workMinutes: 20 });
-        const cloud = (minutes: number[]) =>
-            minutes.map((work, index) =>
-                shipped(10 + index, `feature/c${index}`, 10 + index, { kind: "feature", lines: 50, workMinutes: work, cloud: true }),
-            );
-
-        const few = collected(withPulls([...before, cleaning, ...cloud([60, 60])]));
-        const five = collected(withPulls([...before, cleaning, ...cloud([60, 60, 60, 60, 60, 120])]));
-
-        expect(few.garden.countedPulls.map((pull) => [pull.environment, pull.usualMs, pull.adds])).toEqual([
-            ["cloud", null, null],
-            ["cloud", null, null],
-        ]);
-        expect([few.garden.excessPulls, few.garden.due]).toEqual([0, false]);
-        expect(five.garden.excessPulls).toBe(1);
-    });
-
-    it("AC-dashboard-9: compares a pull request only with pull requests of its own kind, never with another kind's mean", () => {
-        const docs = many(5, 0, { kind: "no code", workMinutes: 10 });
-        const feature = shipped(10, "feature/first", 10, { kind: "feature", lines: 50, workMinutes: 60 });
-
-        const { garden } = collected(withPulls([...docs, feature]));
-
-        expect(garden.countedPulls.filter((pull) => pull.number === 10).map((pull) => [pull.usualMs, pull.adds])).toEqual([[null, null]]);
-        expect([garden.excessPulls, garden.due]).toEqual([0, false]);
-    });
-
-    it("AC-dashboard-9: compares a PR with fewer than five PRs nowhere, so it adds nothing, and never borrows a smaller group's mean", () => {
-        const before = [
-            ...many(3, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
-            shipped(5, "feature/one-refactor", 5, { kind: "refactor", lines: 50, workMinutes: 10 }),
-        ];
-        const cleaning = shipped(8, "chore/garden-2026-09-18", 8, { kind: "refactor", lines: 50, workMinutes: 20 });
-        const refactor = shipped(12, "feature/refactor", 12, { kind: "refactor", lines: 50, workMinutes: 40 });
-
-        const { garden } = collected(withPulls([...before, cleaning, refactor]));
-
-        expect(garden.countedPulls.map((pull) => [pull.number, pull.usualMs, pull.adds])).toEqual([[12, null, null]]);
-        expect(garden.excessPulls).toBe(0);
-    });
-
-    it("AC-dashboard-9: prices the last garden only from work recorded on all its pull requests, and without that counts it as 1 PR", () => {
-        const before = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
-        const recorded = shipped(8, "chore/garden-2026-09-18", 8, { kind: "refactor", lines: 50, workMinutes: 20 });
-        const blind = { number: 9, branch: "chore/garden-2026-09-18-2", createdAt: day(8.5), mergedAt: day(8.6), bugFix: false };
-        const after = [20, 20, 20, 20, 20, 60].map((minutes, index) =>
-            shipped(20 + index, `feature/a${index}`, 20 + index, { kind: "feature", lines: 50, workMinutes: minutes }),
-        );
-
-        const data = collected(withPulls([...before, recorded, ...after], [blind]));
-        const priced = collected(withPulls([...before, recorded, ...after]));
-
-        expect([data.garden.costPulls, data.garden.costMeasured, data.garden.excessPulls, data.garden.due]).toEqual([1, false, 2, true]);
-        expect(data.later[0]?.text).toContain("that garden's cost was not measured, so a garden counts as 1 PR");
-        expect([priced.garden.costPulls, priced.garden.costMeasured, priced.garden.excessPulls, priced.garden.due]).toEqual([
-            1,
-            true,
-            2,
-            true,
-        ]);
-    });
-
-    it("AC-dashboard-9: before the first garden compares with the first measurements and prices the garden at one PR", () => {
-        const first = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
-        const later = (minutes: number[]) =>
-            minutes.map((work, index) =>
-                shipped(10 + index, `feature/l${index}`, 10 + index, { kind: "feature", lines: 50, workMinutes: work }),
-            );
-
-        const below = collected(withPulls([...first, ...later([30])]));
-        const above = collected(withPulls([...first, ...later([30, 50])]));
-
-        expect([below.garden.excessPulls, below.garden.costPulls, below.garden.due]).toEqual([0.5, 1, false]);
-        expect([above.garden.excessPulls, above.garden.due]).toEqual([2, true]);
-        expect(above.later[0]?.text).toBe(
-            "time for garden: pull requests cost 2 PRs more than at the first measurements, and a garden costs 1 PR",
-        );
-    });
-
     it("AC-garden-trigger-6: takes the last garden from the newest merged pull request of a chore/garden-* branch, one cleaning per day in its name", () => {
         const work = many(3, 0, { kind: "feature", workMinutes: 20 });
         const cleaning = [
@@ -641,23 +519,35 @@ describe("the panel", () => {
 
         expect(data.gardens).toEqual([{ from: cleaning[0]?.pull.mergedAt, at: cleaning[1]?.pull.mergedAt, pulls: [10, 11] }]);
         expect(data.garden.since).toBe(cleaning[1]?.pull.mergedAt);
-        expect(data.garden.countedPulls.map((pull) => [pull.number, pull.environment])).toEqual([[12, "laptop"]]);
+        expect(data.garden.mergedPulls).toEqual([12]);
     });
 
-    it("AC-garden-trigger-7: gives the extra cost that called the last cleaning and the work its pull requests used so far", () => {
-        const usual = [...many(5, 0, { kind: "refactor", workMinutes: 20 }), ...many(5, 5, { kind: "feature", workMinutes: 20 })];
-        const dear = shipped(10, "feature/dear", 10, { kind: "feature", workMinutes: 60 });
-        const cleaningPull = (offset: number, branch: string) => shipped(offset, branch, offset, { kind: "refactor", workMinutes: 20 });
-        const first = cleaningPull(12, "chore/garden-2026-09-20");
-        const second = cleaningPull(13, "chore/garden-2026-09-20-2");
+    it("AC-dashboard-9: says it is time for garden at the 50th pull request merged since the last one, of any size and place, the garden's own not counted", () => {
+        const before = many(60, 0);
+        const cleaning = shipped(61, "claude/project-thread-x", 61);
+        const after = [...many(48, 62), shipped(110, "feature/large", 110, { kind: "feature", lines: 900, workMinutes: 300, cloud: true })];
+        const input = (items: readonly Shipped[]) =>
+            withPulls([...before, { ...cleaning, pull: { ...cleaning.pull, garden: true } }, ...items]);
 
-        const calling = collected(withPulls([...usual, dear]));
-        const halfway = collected(withPulls([...usual, dear, first]));
-        const done = collected(withPulls([...usual, dear, first, second]));
+        const notYet = collected(input(after));
+        const due = collected(input([...after, ...many(1, 111)]));
 
-        expect([calling.garden.excessPulls, calling.garden.due]).toEqual([2, true]);
-        expect([halfway.garden.calledByPulls, halfway.garden.costPulls, halfway.garden.gardenPulls]).toEqual([2, 1, [12]]);
-        expect([done.garden.calledByPulls, done.garden.costPulls, done.garden.gardenPulls]).toEqual([2, 2, [12, 13]]);
+        expect([notYet.garden.mergedPulls.length, notYet.garden.due, notYet.later]).toEqual([49, false, []]);
+        expect([due.garden.mergedPulls.length, due.garden.every, due.garden.due]).toEqual([50, 50, true]);
+        expect(due.later.map((item) => [item.kind, item.text, item.fix])).toEqual([
+            [
+                "garden",
+                `time for garden: 50 pull requests merged since the garden of ${day(61).slice(0, 10)}, and a garden comes every 50`,
+                "run /suwgate:garden",
+            ],
+        ]);
+    });
+
+    it("AC-dashboard-9: before the first garden counts every merged pull request", () => {
+        const { garden, later } = collected(withPulls(many(50, 0)));
+
+        expect([garden.since, garden.mergedPulls.length, garden.due]).toEqual([null, 50, true]);
+        expect(later[0]?.text).toContain("50 pull requests merged with no garden before");
     });
 
     it("AC-dashboard-73: raises a red CI run with no test named that went green on a later run of the same commit, with the minutes it cost, and leaves out one followed by another commit", () => {
@@ -1467,27 +1357,6 @@ describe("question 8, what waits for garden", () => {
         expect([calm.garden.queue.noise, calm.garden.queue.other]).toEqual([[], []]);
         expect(busy.garden.queue.noise.map((one) => one.pull)).toEqual(after.map((one) => one.pull.number));
         expect(busy.garden.queue.other.map((one) => one.pull)).toEqual(after.map((one) => one.pull.number));
-    });
-
-    it("AC-dashboard-61: gives each counted pull request its kind, size, work, the usual work it was compared with and what it adds to the sum", () => {
-        const before = many(6, 0, { kind: "feature", lines: 50, workMinutes: 20 });
-        const after = [10, 10, 10, 10, 10, 30].map((minutes, index) =>
-            shipped(40 + index, `feature/a${index}`, 40 + index, { kind: "feature", lines: 50, workMinutes: minutes }),
-        );
-
-        const { garden } = collected(gardened(withPulls([...before, ...after]), 30));
-
-        expect(
-            garden.countedPulls.map((pull) => [pull.number, pull.kind, pull.workMs / 60_000, (pull.usualMs ?? 0) / 60_000, pull.adds]),
-        ).toEqual([
-            [40, "feature", 10, 10, 0],
-            [41, "feature", 10, 10, 0],
-            [42, "feature", 10, 10, 0],
-            [43, "feature", 10, 10, 0],
-            [44, "feature", 10, 10, 0],
-            [45, "feature", 30, 10, 2],
-        ]);
-        expect(garden.excessPulls).toBe(2);
     });
 });
 

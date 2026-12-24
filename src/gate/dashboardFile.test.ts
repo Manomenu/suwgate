@@ -218,8 +218,8 @@ describe("suwgate dashboard", () => {
         const now = Date.now();
         const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString();
         const merged: MergedPull[] = [
-            { number: 1, branch: "chore/garden-2026-12-01", createdAt: at(50), mergedAt: at(48), bugFix: false },
-            { number: 2, branch: "chore/garden-2026-12-01-2", createdAt: at(30), mergedAt: at(24), bugFix: false },
+            { number: 1, branch: "chore/garden-2026-12-01", createdAt: at(50), mergedAt: at(48), bugFix: false, garden: true },
+            { number: 2, branch: "chore/garden-2026-12-01-2", createdAt: at(30), mergedAt: at(24), bugFix: false, garden: true },
             { number: 3, branch: "feature/x", createdAt: at(20), mergedAt: at(10), bugFix: false },
         ];
 
@@ -530,7 +530,7 @@ describe("suwgate dashboard", () => {
 
         expect(result.exitCode).toBe(0);
         const json = JSON.parse(result.out) as { schemaVersion: number; days: number };
-        expect([json.schemaVersion, json.days]).toEqual([8, 7]);
+        expect([json.schemaVersion, json.days]).toEqual([9, 7]);
         expect(existsSync(path.join(root, ".git", "suwgate-dashboard.html"))).toBe(false);
         expect(readFileSync(history, "utf8")).toBe(before);
         expect(suwgate(root, "dashboard", "--json", "--out", path.join(parent, "x.html")).exitCode).toBe(2);
