@@ -16,10 +16,9 @@ import {
     type MergedPull,
     type Pull,
     type Rounds,
-    type Sizes,
     type WorkRow,
 } from "./dashboardSpeed.ts";
-import { gardenSum, gardensOf, isGardenBranch, type GardenSum, type GardenView } from "./dashboardGarden.ts";
+import { gardenDue, gardensOf, type GardenDue, type GardenView } from "./dashboardGarden.ts";
 import { exceptions, findings, structure, type CodePart, type Exceptions, type Findings, type StructurePart } from "./dashboardQuality.ts";
 import type { WorstFile } from "./coupling.ts";
 import type { FindingsView, ReviewFinding } from "./findings.ts";
@@ -172,9 +171,7 @@ export interface GardenQueue {
     other: ReviewFinding[];
 }
 
-interface GardenDue extends GardenSum {
-    due: boolean;
-    since: string | null;
+interface Garden extends GardenDue {
     breakouts: number;
     questions: number[];
     queue: GardenQueue;
@@ -197,7 +194,7 @@ export interface DashboardData {
     flakyRuns: FlakyRun[];
     waiting: WaitingPull[];
     leftovers: { merged: Leftover[]; unopened: Leftover[] };
-    garden: GardenDue;
+    garden: Garden;
     cost: Cost;
     work: WorkRow[];
     rounds: Rounds;
@@ -477,7 +474,7 @@ function unseen(merged: readonly MergedPull[], events: readonly TimingEvent[], f
     return [
         {
             kind: "unseen",
-            text: `${plural(numbers.length, "pull request")} merged ${period} ${numbers.length === 1 ? "has" : "have"} no record of agent work, here or on suwgate-history, so the garden sum does not see ${numbers.length === 1 ? "it" : "them"}`,
+            text: `${plural(numbers.length, "pull request")} merged ${period} ${numbers.length === 1 ? "has" : "have"} no record of agent work, here or on suwgate-history, so questions 1 to 4 do not see ${numbers.length === 1 ? "it" : "them"}`,
             fix: onMain
                 ? `the agent work of that time was recorded under ${MAIN_BRANCHES[0]}, the branch of the folder its session started in, not of the worktree it worked in; the timing hook now records the worktree's branch, so pull requests made from now on are seen, and these stay unseen until the next garden`
                 : "no agent work was recorded here in that time: run the suwgate plugin's hooks where pull requests are made; a Claude Code cloud session sends its records to suwgate-history",
@@ -493,14 +490,14 @@ function uncounted(merged: readonly MergedPull[], pulls: readonly Pull[], events
     const from = Math.max(frame.since, frame.garden === null ? 0 : time(frame.garden), time(first.mergedAt));
     const counted = new Set(kinds.filter((pull) => pull.workMs !== null).map((pull) => pull.number));
     const missed = merged
-        .filter((pull) => time(pull.mergedAt) > from && !isGardenBranch(pull.branch) && !counted.has(pull.number))
+        .filter((pull) => time(pull.mergedAt) > from && !pull.garden && !counted.has(pull.number))
         .filter((pull) => events.some((event) => event.branch === pull.branch && time(event.at) <= time(pull.mergedAt)))
         .map((pull) => `#${pull.number}`);
     if (missed.length === 0) return [];
     return [
         {
             kind: "uncounted",
-            text: `${plural(missed.length, "merged pull request")} ${missed.length === 1 ? "has" : "have"} agent work but no recorded ship, so the kind of the change is unknown and the garden sum leaves ${missed.length === 1 ? "it" : "them"} out`,
+            text: `${plural(missed.length, "merged pull request")} ${missed.length === 1 ? "has" : "have"} agent work but no recorded ship, so the kind of the change is unknown and question 1 leaves ${missed.length === 1 ? "it" : "them"} out`,
             fix: "take a change to its pull request through /suwgate:ship: only suwgate ship records the kind",
             list: missed,
         },
@@ -678,55 +675,18 @@ function breakoutsOf(data: Omit<DashboardData, "breakouts" | "garden" | "later">
     return all.filter((one) => one.figure.trend.off === "worse").map((one) => ({ ...one, question: QUESTION[one.section] }));
 }
 
-export interface GardenState {
-    merged: MergedPull[];
-    local: RunRecord[];
-    events: TimingEvent[];
-    gardens: GardenView[];
-    pulls: Pull[];
-    sizes: Sizes | null;
-    sum: GardenSum;
-    due: boolean;
-}
-
-export function gardenState(
-    merged: readonly MergedPull[],
-    runs: readonly RunRecord[],
-    events: readonly TimingEvent[],
-    waits: readonly CiWait[] = [],
-): GardenState {
-    const sorted = merged.toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
-    const gardens = gardensOf(sorted);
-    const local = runs.filter((run) => !run.ci).toSorted(oldestFirst);
-    const ci = runs.filter((run) => run.ci);
-    const ordered = events.toSorted(oldestFirst);
-    const raw = sorted.flatMap((pull) => pullOf(pull, sorted, local, ci, ordered, waits) ?? []);
-    const sizes = sizesOf(raw);
-    const pulls = raw.map((pull) => sized(pull, sizes));
-    const sum = gardenSum(pulls, gardens);
-    return {
-        merged: sorted,
-        local,
-        events: ordered,
-        gardens,
-        pulls,
-        sizes,
-        sum,
-        due: sum.countedPulls.some((pull) => pull.adds !== null) && sum.excessPulls >= sum.costPulls,
-    };
-}
-
 export function collectDashboard(input: DashboardInput): DashboardData {
     const now = input.now.getTime();
     const since = now - input.days * DAY_MS;
-    const { merged, local, events, gardens, pulls, sizes, sum, due } = gardenState(
-        input.pulls.pulls,
-        input.runs,
-        input.events,
-        input.ciWaits,
-    );
-    const last = gardens.at(-1) ?? null;
-    const frame: Frame = { since, now, garden: last?.at ?? null };
+    const merged = input.pulls.pulls.toSorted((a, b) => time(a.mergedAt) - time(b.mergedAt));
+    const gardens = gardensOf(merged);
+    const local = input.runs.filter((run) => !run.ci).toSorted(oldestFirst);
+    const ci = input.runs.filter((run) => run.ci);
+    const events = input.events.toSorted(oldestFirst);
+    const raw = merged.flatMap((pull) => pullOf(pull, merged, local, ci, events, input.ciWaits) ?? []);
+    const sizes = sizesOf(raw);
+    const pulls = raw.map((pull) => sized(pull, sizes));
+    const frame: Frame = { since, now, garden: gardens.at(-1)?.at ?? null };
     const withoutRuns =
         merged.filter((pull) => time(pull.mergedAt) >= since).length - pulls.filter((pull) => time(pull.mergedAt) >= since).length;
     const { flaky, machine, broken } = classifyTests(input.runs, since, input.fixedBy);
@@ -783,12 +743,12 @@ export function collectDashboard(input: DashboardInput): DashboardData {
     const breakouts = breakoutsOf(base);
     const questions = [...new Set(breakouts.map((one) => one.question))].sort((a, b) => a - b);
     const queue = queueOf(base, input.gateChanges, frame.garden);
-    const garden: GardenDue = { due, ...sum, since: frame.garden, breakouts: breakouts.length, questions, queue };
+    const garden: Garden = { ...gardenDue(merged, gardens), breakouts: breakouts.length, questions, queue };
     return {
         ...base,
         breakouts,
         garden,
-        later: [...(due ? [gardenItem(garden, last)] : []), ...leftoverItems(left, now)],
+        later: [...(garden.due ? [gardenItem(garden)] : []), ...leftoverItems(left, now)],
     };
 }
 
@@ -816,22 +776,15 @@ function list(numbers: readonly (number | string)[]): string {
     return numbers.length < 2 ? numbers.join("") : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
 }
 
-function gardenItem(garden: GardenDue, last: GardenView | null): AttentionItem {
-    const pulls = (value: number) => `${Number(value.toFixed(1))} ${Number(value.toFixed(1)) === 1 ? "PR" : "PRs"}`;
-    const reference = last === null ? "than at the first measurements" : `than right after the garden of ${last.at.slice(0, 10)}`;
-    const price =
-        last === null
-            ? "a garden costs"
-            : garden.costMeasured
-              ? "that garden cost"
-              : "that garden's cost was not measured, so a garden counts as";
+function gardenItem(garden: Garden): AttentionItem {
+    const period = garden.since === null ? "with no garden before" : `since the garden of ${garden.since.slice(0, 10)}`;
     const grows =
         garden.breakouts === 0
             ? ""
             : ` · ${plural(garden.breakouts, "number grows", "numbers grow")} faster than ${garden.breakouts === 1 ? "its" : "their"} trend, in ${garden.questions.length === 1 ? "question" : "questions"} ${list(garden.questions)}`;
     return {
         kind: "garden",
-        text: `time for garden: pull requests cost ${pulls(garden.excessPulls)} more ${reference}, and ${price} ${pulls(garden.costPulls)}${grows}`,
+        text: `time for garden: ${plural(garden.mergedPulls.length, "pull request")} merged ${period}, and a garden comes every ${garden.every}${grows}`,
         fix: "run /suwgate:garden",
     };
 }

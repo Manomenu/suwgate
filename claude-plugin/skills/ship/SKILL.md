@@ -2,7 +2,7 @@
 name: ship
 description: Take a finished change from its feature branch to a pull request with its PR proof, in a subagent: review, gate, push, CI until green.
 when_to_use: The change is built and committed; a push or `gh pr create` was refused for a missing ship record; or "ship", "shipuj", "wypchnij", "zrób PR".
-argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, bez upraszczania, with simplify; empty: the current branch, the size rule decides]"
+argument-hint: "[the absolute path of the repository or worktree that holds the change, when it is not the folder this session started in] [the owner's own words about this ship, e.g. without review, bez upraszczania, with simplify] [everything that got in your way while you made the change: what, where, what it cost; empty: the current branch, the size rule decides]"
 context: fork
 agent: suwgate:shipper
 ---
@@ -21,7 +21,7 @@ ship from a folder you did not check:
 
 1. When the arguments begin with an absolute path of a folder that exists, that is the repository:
    work there. Start every command with `cd <that path> &&` (or `git -C`), hand the same path to
-   every agent and skill you start, and treat the rest of the arguments as the owner's words.
+   every agent and skill you start, and treat the rest of the arguments as the owner's words and what got in the caller's way (step 7).
 2. Otherwise the current folder is the repository.
 3. Check it, in that folder: `git rev-parse --show-toplevel` answers, `suwgate.yml` is at that root,
    and the current branch is not `master` and has commits `master` on `origin` lacks
@@ -103,6 +103,9 @@ needs neither goes through without suwagent.
    counts as review noise, not as a mistake caught. `/suwgate:garden` and the dashboard read this section of the merged pull requests with `gh`, so it
    stays in the description, in this format, and nowhere else. A change that had no review gets the section too,
    with the single line `no review: <the size line>`: without the section nobody can tell a clean review from a missing one, and the dashboard counts the pull request as missing.
+   Under `## What got in the way` write everything that made this change harder than it had to be: one line
+   `- <what> (<where>) · <what it cost>` per obstacle, e.g. a doc that misled, a test that failed at random, the same thing kept in three
+   places. Take what the caller passed and add what you met yourself. Write `nothing` when nothing did: never make one up. `/suwgate:garden` reads it.
 8. **Wait for CI**: `gh pr checks --watch` (or `gh run watch --exit-status`). Red: read the
    failed job's log, fix, `suwgate step` for what failed, `suwgate ship`, push, wait again.
    CI runs a failed test once more by itself: one that passes then is flaky, not the change's fault: name it in the hand-back,

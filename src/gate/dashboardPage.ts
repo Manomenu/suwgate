@@ -1,4 +1,4 @@
-import { bigChart, changeText, day, duration, escapeHtml, spark, sumChart, sumSpark, valueText, type Marker } from "./dashboardChart.ts";
+import { bigChart, changeText, day, escapeHtml, spark, valueText, type Marker } from "./dashboardChart.ts";
 import {
     EXCEPTION_LABEL,
     PART_LABEL,
@@ -118,8 +118,6 @@ svg .dot.worse,svg .dot.better{stroke:none}
 svg .dot.worse{fill:var(--worse)}
 svg .dot.better{fill:var(--better)}
 svg .broke{fill:none;stroke:var(--worse);stroke-width:2}
-svg .threshold{stroke:var(--worse);stroke-dasharray:4 3}
-svg text.threshold{fill:var(--worse);stroke:none}
 .sumline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .sumline b{flex:1 1 auto}
 .sumline .num{color:var(--muted);font-variant-numeric:tabular-nums}
@@ -426,12 +424,6 @@ const QUEUE_ROWS: { readonly [K in keyof GardenQueue]: QueueRow<K> } = {
     },
 };
 
-const pullsText = (value: number): string => String(Number(value.toFixed(1)));
-const signed = (value: number): string => {
-    const rounded = Number(value.toFixed(2));
-    return rounded === 0 ? "0" : `${rounded > 0 ? "+" : "−"}${Math.abs(rounded)}`;
-};
-
 function queueRows<K extends keyof GardenQueue>(key: K, items: GardenQueue[K], css: string[]): string[] {
     if (items.length === 0) return [];
     const row: QueueRow<K> = QUEUE_ROWS[key];
@@ -444,41 +436,15 @@ function queueRows<K extends keyof GardenQueue>(key: K, items: GardenQueue[K], c
     return [head, ...sub];
 }
 
-function gardenBody(data: DashboardData, charts: Charts, css: string[]): string {
+function gardenBody(data: DashboardData, css: string[]): string {
     const { garden } = data;
-    let sum = 0;
-    const sums = garden.countedPulls.flatMap((pull) => (pull.adds === null ? [] : [(sum += pull.adds)]));
-    const since = garden.since === null ? "since the first measurements" : `since the garden of ${day(garden.since)}`;
-    const title = `Sum toward garden · each pull request ${since}`;
-    const source =
-        garden.since === null
-            ? "a garden before the first one"
-            : garden.costMeasured
-              ? "the last garden's cost"
-              : "the last garden's cost was not measured";
-    const threshold = `threshold ${pullsText(garden.costPulls)} · ${source}`;
-    const details = table([
-        `<tr class="head"><th class="lead">PR</th><th class="name">kind · size</th><th>where</th><th class="num">work</th><th class="num">usual</th><th class="num">adds</th></tr>`,
-        ...garden.countedPulls.map(
-            (pull) =>
-                `<tr><td class="lead">#${pull.number}</td><td class="name">${escapeHtml(SIZE_LABEL(pull.kind ?? "", pull.size))}</td><td>${escapeHtml(pull.environment)}</td><td class="num">${escapeHtml(duration(pull.workMs / 1000))}</td><td class="num">${pull.usualMs === null ? "no reference" : escapeHtml(duration(pull.usualMs / 1000))}</td><td class="num">${pull.adds === null ? "–" : escapeHtml(signed(pull.adds))}</td></tr>`,
-        ),
-    ]);
-    const small = sumSpark(sums, garden.costPulls);
-    const line =
-        garden.countedPulls.length === 0
-            ? small
-            : charts.open(small, title, `${sumChart(sums, garden.costPulls, threshold, title)}${details}`);
+    const since = garden.since === null ? "with no garden before" : `since the garden of ${day(garden.since)}`;
+    const count = `<div class="sumline"><b>pull requests merged ${escapeHtml(since)}</b><span class="num"><span class="sum">${garden.mergedPulls.length}</span> of ${garden.every}</span></div>`;
     const keys = Object.keys(QUEUE_ROWS) as (keyof GardenQueue)[];
     const rows = keys.flatMap((key) => queueRows(key, garden.queue[key], css));
-    const total = garden.countedPulls.length > 0 && sums.length === 0 ? "–" : pullsText(garden.excessPulls);
-    const cost = pullsText(garden.costPulls);
-    const unmeasured = garden.since !== null && !garden.costMeasured ? ` · ${source}` : "";
-    const of = ` of ${cost} ${cost === "1" ? "PR" : "PRs"}${unmeasured}`;
-    const sumLine = `<div class="sumline"><b>sum toward garden</b><span class="num"><span class="sum">${total}</span>${escapeHtml(of)}</span>${line}</div>`;
     return rows.length === 0
-        ? sumLine
-        : `${sumLine}${table([headRow("waits for garden", `<th class="num">items</th><th class="num">from</th>`), ...rows])}`;
+        ? `${count}<p class="empty">Nothing waits for garden</p>`
+        : `${count}${table([headRow("waits for garden", `<th class="num">items</th><th class="num">from</th>`), ...rows])}`;
 }
 
 function sourcesOf(data: DashboardData): string[] {
@@ -560,7 +526,7 @@ export function renderDashboard(data: DashboardData): string {
         section(data, "structure", (charts) => structureBody(data, charts)),
         section(data, "findings", (charts) => findingsBody(data, charts)),
         section(data, "exceptions", (charts) => exceptionsBody(data, charts)),
-        section(data, "garden", (charts) => gardenBody(data, charts, queueCss)),
+        section(data, "garden", () => gardenBody(data, queueCss)),
     ];
     const css = [...built.flatMap((one) => one.css), ...queueCss, itemCss(data)].join("");
     const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(data.name)}</title><style>${STYLE}${css}</style>`;

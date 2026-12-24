@@ -101,11 +101,8 @@ describe("the dashboard page", () => {
     });
 
     it("AC-dashboard-9: puts time for garden under Keep in mind", () => {
-        const before = many(5, 0, { kind: "feature", lines: 50, workMinutes: 20 });
-        const dear = many(2, 10, { kind: "feature", lines: 50, workMinutes: 60 });
-
-        expect(text(section(page(withPulls([...before, ...dear])), "attention"))).toContain(
-            "Keep in mind ⓘ garden time for garden: pull requests cost 4 PRs more than at the first measurements, and a garden costs 1 PR run /suwgate:garden",
+        expect(text(section(page(withPulls(many(50, 0))), "attention"))).toContain(
+            "Keep in mind ⓘ garden time for garden: 50 pull requests merged with no garden before, and a garden comes every 50 run /suwgate:garden",
         );
     });
 
@@ -165,7 +162,7 @@ describe("the dashboard page", () => {
         const colourful = rules.filter((rule) => /var\(--(worse|better)\)/.test(rule) && !rule.startsWith(":root"));
 
         expect(colourful.length).toBeGreaterThan(0);
-        expect(colourful.every((rule) => /^(\.mark|\.better|svg \.dot|svg \.broke|svg (text)?\.threshold)/.test(rule))).toBe(true);
+        expect(colourful.every((rule) => /^(\.mark|\.better|svg \.dot|svg \.broke)/.test(rule))).toBe(true);
         expect(css.replace(/:root[^{]*\{[^}]*\}/g, "").replace(/rgba\(0,0,0,\.12\)/, "")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsl/i);
         expect(css).toContain("prefers-color-scheme:dark");
         expect(html).toContain('<meta name="color-scheme" content="light dark">');
@@ -263,27 +260,6 @@ describe("the dashboard page", () => {
         expect(own).not.toContain("yes, at garden");
     });
 
-    it("AC-dashboard-61: counts an unmeasured garden cost as 1 PR and says so, and says no reference for a pull request with fewer than five to compare with", () => {
-        const own = section(
-            page(
-                withPulls(
-                    [
-                        ...many(3, 0, { kind: "feature", lines: 50, workMinutes: 20 }),
-                        shipped(20, "feature/late", 20, { kind: "feature", lines: 50, workMinutes: 20 }),
-                    ],
-                    [gardenPull(10)],
-                ),
-            ),
-            "garden",
-        );
-
-        expect(text(own)).toContain("sum toward garden – of 1 PR · the last garden's cost was not measured");
-        expect(own).toContain(
-            "a last garden with a PR that has no work record or no usual work to compare is not measured, and counts as 1 PR",
-        );
-        expect(text(own)).toContain("#20 feature laptop 20 min no reference –");
-    });
-
     it("AC-history-branch-5: shows the count of the unseen pull requests in the panel and their numbers only in a list opened by a click", () => {
         const html = page(
             gardened(withPulls([shipped(40, "feature/worked", 41, { workMinutes: 30 }), shipped(41, "feature/cloud", 43)]), 30),
@@ -328,20 +304,10 @@ describe("the dashboard page", () => {
         expect(html).toContain("tr.gq{display:none}");
     });
 
-    it("AC-dashboard-61: shows the sum of question 8 against its threshold, with a small line that opens the sum after each pull request with the threshold and a table", () => {
-        const html = page(busy());
-        const own = section(html, "garden");
+    it("AC-dashboard-61: shows how many pull requests merged since the last garden out of the number that starts the next", () => {
+        const own = section(page(gardened(withPulls(many(3, 40)), 30)), "garden");
 
-        expect(text(own)).toMatch(/sum toward garden \d+(\.\d)? of \d+(\.\d)? PRs?/);
-        expect(own).toMatch(
-            /<label class="opens pick" title="show its chart" for="garden-d0"[^>]*><svg class="spark"[^>]*><line class="threshold"/,
-        );
-        expect(own).toMatch(
-            /<div class="cr cr-garden-d0"><div class="crhead"><span>Sum toward garden · each pull request since the garden of [^<]+<\/span>/,
-        );
-        expect(own).toMatch(/<text class="label threshold"[^>]*>threshold [\d.]+ · the last garden&#39;s cost<\/text>/);
-        expect(text(own)).toContain("PR kind · size where work usual adds");
-        expect(text(own)).toContain("#40 feature · small laptop 60 min 60 min 0");
+        expect(text(own)).toMatch(/pull requests merged since the garden of [^<]+ 3 of 50/);
     });
 
     it("AC-dashboard-61, AC-gate-changes-3: lists in question 8 one row per kind of work with its count and source, its items behind a click, and no row for a kind without work", () => {

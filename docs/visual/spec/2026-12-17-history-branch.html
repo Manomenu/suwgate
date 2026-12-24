@@ -2062,29 +2062,21 @@
                     <p>
                         <b>Cel:</b> PR zrobiony przez agenta w chmurze Claude Code liczy się w dashboardzie na laptopie tak samo jak PR z
                         laptopa: z pracą agenta, rundami i środowiskiem „cloud”. Przykład: sesja w chmurze robi PR #150 w 40 minut; po jej
-                        końcu dashboard na laptopie ma #150 w sumie garden, porównany z innymi PR-ami z chmury.
+                        końcu dashboard na laptopie ma #150 w koszcie zmiany, z pracą agenta i środowiskiem „cloud”.
                     </p>
                     <ul class="leads">
                         <li>
-                            <b>ograniczenie:</b> Z chmury wypchniesz tylko gałąź: bez tagów, bez git notes, bez usuwania gałęzi.<span
-                                class="note"
-                                >dokumentacja Claude Code, GitHub proxy</span
-                            >
+                            <b>ograniczenie:</b> Z chmury wypchniesz tylko gałąź: bez tagów, bez git notes, bez usuwania gałęzi.<span class="note">Fakt: dokumentacja Claude Code, GitHub proxy</span>
                         </li>
                         <li>
-                            <b>ograniczenie:</b> Klon w chmurze znika razem z sesją, więc zapis, który nie wyszedł z niego, przepada.<span
-                                class="note"
-                                >dokumentacja Claude Code</span
-                            >
+                            <b>ograniczenie:</b> Klon w chmurze znika razem z sesją, więc zapis, który nie wyszedł z niego, przepada.<span class="note">Fakt: dokumentacja Claude Code</span>
                         </li>
                         <li>
-                            <b>fakt:</b> Sesja w chmurze ma ustawione <code>CLAUDE_CODE_REMOTE=true</code>.<span class="note"
-                                >dokumentacja Claude Code, zmienne środowiskowe</span
-                            >
+                            <b>fakt:</b> Sesja w chmurze ma ustawione <code>CLAUDE_CODE_REMOTE=true</code>.<span class="note">Fakt: dokumentacja Claude Code, zmienne środowiskowe</span>
                         </li>
                         <li>
                             <b>decyzja:</b> Historia z chmury idzie gałęzią <code>suwgate-history</code> w tym samym repo; za darmo, bez
-                            serwera.<span class="note">Ty, 2026-12-16</span>
+                            serwera.<span class="note">Twoja decyzja: 2026-12-16, za darmo i bez serwera</span>
                         </li>
                     </ul>
                 </section>
@@ -2115,7 +2107,7 @@
                         <li>
                             <code>AC-history-branch-5</code> <b>Ślepa plamka jest widoczna.</b> PR scalony od ostatniego sprzątania, dla
                             którego nie ma żadnego zapisu pracy agenta ani tu, ani na <code>suwgate-history</code>, stoi w panelu „Teraz”
-                            jako jedna pozycja z liczbą takich PR-ów, bo suma garden go nie widzi; liczą się tylko PR-y scalone od pierwszego
+                            jako jedna pozycja z liczbą takich PR-ów, bo pytania 1–4 go nie widzą; liczą się tylko PR-y scalone od pierwszego
                             PR-u z zapisem pracy agenta (włącznie), a ich numery są tylko w liście po kliknięciu i w <code>--json</code>.
                         </li>
                         <li><code>AC-history-branch-6</code> <b>Ślepa plamka mówi swoją przyczynę.</b> Gdy w czasie tych PR-ów są zapisy pracy agenta pod gałęzią
