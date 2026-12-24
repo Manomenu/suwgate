@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -8,6 +9,8 @@ import { formatStaged, PRETTIER_WRITE } from "./formatStaged.ts";
 import type { RunTool } from "./preCommit.ts";
 
 let root = "";
+
+const staged = (file: string): string => execFileSync("git", ["show", `:${file}`], { cwd: root, encoding: "utf8" });
 
 const upperCasing =
     (calls: string[][]): RunTool =>
@@ -36,8 +39,8 @@ describe("formatting the staged files on commit", () => {
 
         expect(formatted).toEqual(["App.Web/a.ts"]);
         expect(calls).toEqual([["pnpm", "App.Web", ...PRETTIER_WRITE, "a.ts"]]);
-        expect(git(root, "show", ":App.Web/a.ts")).toBe("A");
-        expect(git(root, "show", ":other/b.ts")).toBe("b");
+        expect(staged("App.Web/a.ts")).toBe("A\n");
+        expect(staged("other/b.ts")).toBe("b\n");
     });
 
     it("leaves a partly staged file alone, so the commit never takes changes that were not staged", async () => {
@@ -46,7 +49,7 @@ describe("formatting the staged files on commit", () => {
         write(root, { "a.ts": "a\nnot staged\n" });
 
         expect(await formatStaged(root, [""], upperCasing([]))).toEqual([]);
-        expect(git(root, "show", ":a.ts")).toBe("a");
+        expect(staged("a.ts")).toBe("a\n");
     });
 
     it("stages nothing when the formatter fails, and leaves the report to the gate", async () => {
@@ -55,6 +58,6 @@ describe("formatting the staged files on commit", () => {
         const failing: RunTool = () => Promise.resolve({ missing: false, exitCode: 2, text: "SyntaxError" });
 
         expect(await formatStaged(root, [""], failing)).toEqual([]);
-        expect(git(root, "show", ":a.ts")).toBe("a");
+        expect(staged("a.ts")).toBe("a\n");
     });
 });
