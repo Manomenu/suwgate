@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       runs-on:
-        description: The runner label of every job, e.g. a self-hosted runner's label while the account's Actions minutes are used up
+        description: The runner label of every job
         type: string
         default: ubuntu-24.04
       node-version:
