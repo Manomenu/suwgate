@@ -5,6 +5,7 @@
 ### Patch Changes
 
 - `suwgate ship` in a shallow clone, as every cloud session has, fetches the whole history first, so it checks there too that the branch holds the latest `master`. Until now it only said that it did not check.
+- When CI reruns the failed browser tests, the traces and screenshots of the first run stay for `gate-failure`. Until now the rerun emptied their folder, so a test that passed on the second try left nothing to explain why it had failed.
 
 ## 0.52.2
 

@@ -25,7 +25,8 @@ In the job `gate`, the pnpm and NuGet caches and `playwright install-deps` run o
 reports `self-hosted`, so it goes without them: the gate has always run there this way, and turning them on is a change to measure first.
 
 In CI the full gate reruns the failed tests of a red step once, alone, on the same commit (`vitest -t`, `playwright --grep`,
-`dotnet test --filter-method`, from the names the step's report holds); a step without test names is not rerun. The run stays red
+`dotnet test --filter-method`, from the names the step's report holds); a step without test names is not rerun.
+The rerun of browser tests writes its files to a folder of its own, so `gate-failure` keeps the traces of the first run. The run stays red
 whatever the result: the names that passed on the second try are recorded as `passedOnRerun` on that step of the run record, and such
 a test is flaky. Every run, in CI and on a machine, also records under `errors` the first line of each failed test's error, at most 200
 characters, with whatever looks like a connection string, a password, a token or credentials in an address replaced by `***`.
