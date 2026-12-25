@@ -28,10 +28,16 @@ type MainState = "contained" | "behind" | "unchecked";
 
 const FETCH_TIMEOUT_MS = 15_000;
 
+const WHOLE_HISTORY_TIMEOUT_MS = 120_000;
+
+function fetchMain(root: string): boolean {
+    const fetch = ["fetch", "--quiet", "--no-tags", "origin", "+refs/heads/master:refs/remotes/origin/master"];
+    if (git(root, ["rev-parse", "--is-shallow-repository"])?.trim() !== "true") return git(root, fetch, FETCH_TIMEOUT_MS) !== null;
+    return git(root, [...fetch, "--unshallow"], WHOLE_HISTORY_TIMEOUT_MS) !== null;
+}
+
 function mainState(root: string): MainState {
-    if (git(root, ["fetch", "--quiet", "--no-tags", "origin", "+refs/heads/master:refs/remotes/origin/master"], FETCH_TIMEOUT_MS) === null)
-        return "unchecked";
-    if (git(root, ["rev-parse", "--is-shallow-repository"])?.trim() !== "false") return "unchecked";
+    if (!fetchMain(root)) return "unchecked";
     return git(root, ["merge-base", "--is-ancestor", "origin/master", "HEAD"]) === null ? "behind" : "contained";
 }
 
@@ -54,7 +60,7 @@ export async function ship(root: string, steps: ShipSteps): Promise<ShipVerdict>
     if (main === "contained") return verdict;
     return {
         ...verdict,
-        message: `${verdict.message}\nship: could not fetch master from origin, or the clone is shallow, so it did not check that the branch has the latest master`,
+        message: `${verdict.message}\nship: could not fetch master from origin, so it did not check that the branch has the latest master`,
     };
 }
 

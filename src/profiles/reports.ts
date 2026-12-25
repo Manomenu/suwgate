@@ -238,6 +238,8 @@ export function failedTests(run: string, step: string): FailedTest[] {
         .map((test) => ({ ...test, name: test.name.slice(0, NAME_LENGTH) }));
 }
 
+const RERUN_FILES = "rerun-files";
+
 function reportFiles(run: string, step: string): string[] {
     return (["vitest", "playwright", "xunit"] as const).map((format) => reportLocation(run, step, format));
 }
@@ -259,7 +261,7 @@ export function rerunArguments(run: string, step: string): string[] {
     const vitest = named(vitestFailed(parsed(reportLocation(run, step, "vitest"))));
     if (vitest.length > 0) return ["-t", regexAlternatives(vitest)];
     const playwright = named(playwrightFailed(parsed(reportLocation(run, step, "playwright"))));
-    if (playwright.length > 0) return ["--grep", regexAlternatives(playwright)];
+    if (playwright.length > 0) return ["--grep", regexAlternatives(playwright), `--output=${path.join(run, RERUN_FILES)}`];
     const xunit = named(
         files(reportLocation(run, step, "xunit"), ".xml").flatMap((report) => xunitFailed(readFileSync(report, "utf8"))),
     ).map(xunitMethod);

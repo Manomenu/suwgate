@@ -184,4 +184,14 @@ describe("the names of the tests that failed", () => {
         clearReports(run, "unit-tests");
         expect(passedTests(run, "unit-tests")).toEqual([]);
     });
+
+    it("reruns the browser tests with a folder of their own for traces, because Playwright empties the one of the failed run", () => {
+        const run = folder();
+        mkdirSync(path.join(run, "e2e"));
+        const spec = { title: "saves a note", tests: [{ status: "unexpected", results: [] }] };
+        const report = { suites: [{ title: "a.e2e.ts", file: "a.e2e.ts", specs: [spec] }] };
+        writeFileSync(path.join(run, "e2e", "playwright.json"), JSON.stringify(report));
+
+        expect(rerunArguments(run, "e2e")).toEqual(["--grep", "(saves a note)", `--output=${path.join(run, "rerun-files")}`]);
+    });
 });

@@ -166,16 +166,23 @@ describe("ship", () => {
         expect(record()).toBe(git(root, "rev-parse", "HEAD^{tree}"));
     });
 
-    it("AC-test-bindings-4: ship goes on in a shallow clone, where it cannot tell whether the branch holds master, and says it did not check", async () => {
+    it("AC-test-bindings-4: ship in a shallow clone, as in the cloud, fetches the whole history and refuses a branch behind master", async () => {
         git(root, "checkout", "-qb", "feature/x");
         commit(root, { "c.txt": "c.txt" });
         git(root, "push", "-q", "origin", "feature/x");
+        git(root, "checkout", "-q", "master");
+        commit(root, { "d.txt": "d.txt" });
+        git(root, "push", "-q", "origin", "master");
         git(folder, "clone", "-q", "--depth", "1", "--branch", "feature/x", `file://${path.join(folder, "origin.git")}`, "shallow");
         const shallow = path.join(folder, "shallow");
 
-        const verdict = await ship(shallow, { changedFiles: () => changedFiles(shallow), gate: green, e2e: green });
+        const behind = await ship(shallow, { changedFiles: () => changedFiles(shallow), gate: green, e2e: green });
+        git(shallow, "merge", "-q", "--no-edit", "origin/master");
+        const merged = await ship(shallow, { changedFiles: () => changedFiles(shallow), gate: green, e2e: green });
 
-        expect(verdict.exitCode).toBe(0);
-        expect(verdict.message).toContain("so it did not check that the branch has the latest master");
+        expect(behind.exitCode).toBe(1);
+        expect(behind.message).toContain("the branch is behind master on origin");
+        expect(merged.exitCode).toBe(0);
+        expect(merged.message).not.toContain("did not check");
     });
 });
