@@ -562,8 +562,8 @@ exec node_modules/.bin/suwgate hook pre-push
 - `suwgate ship --plan` runs nothing and says what shipping the branch takes: the size, the kind, what the PR proof shows and the
   phases of `/suwgate:ship`. Small is at most 50 lines of product code with no spec changed; 50 is a starting threshold, which the owner may change.
 - `suwgate ship` (on a clean tree) first fetches `master` from `origin` and refuses a branch that does not hold it, because CI tests
-  the pull request merged with that `master`: merge it into the branch (a plain merge, never a rebase) and ship again. When the
-  fetch fails or the clone is shallow it goes on and says in one line that it did not check. Then it runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran); a new or changed e2e test runs 10 times in a row without retries, and one failure stops
+  the pull request merged with that `master`: merge it into the branch (a plain merge, never a rebase) and ship again. In a
+  shallow clone, as in the cloud, it fetches the whole history first. When the fetch fails it goes on and says in one line that it did not check. Then it runs every step of the gate except the e2e tests whose files did not change on the branch (CI runs those, and the check that every criterion's test ran); a new or changed e2e test runs 10 times in a row without retries, and one failure stops
   ship as flaky before merge. Each of the 10 is a run of the e2e step of its own, so each gets a fresh database and server, as CI's one run does: a test that adds fixed data passes every run. Then it records the tree in the git directory. It is the only way to a push: `/suwgate:ship` runs it for an agent, a person runs it by hand.
 - `hook pre-push` refuses a push of a branch whose tree has no ship record; tags and branch deletions pass.
 - `hook guard-pr` refuses an agent's `gh pr create`, and the commands of `settings.hooks.prCommands`, while the tree of HEAD has no

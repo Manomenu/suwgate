@@ -1,5 +1,11 @@
 # @maniumek/suwgate
 
+## 0.52.3
+
+### Patch Changes
+
+- `suwgate ship` in a shallow clone, as every cloud session has, fetches the whole history first, so it checks there too that the branch holds the latest `master`. Until now it only said that it did not check.
+
 ## 0.52.2
 
 ### Patch Changes
